@@ -712,3 +712,18 @@ dialog { position: fixed; }
   color: #fff7cc; border-radius: 999px; padding: 5px 10px; font: 600 11.5px Inter, sans-serif; cursor: pointer;
 }
 .bet-chip b { color: #ffdf1b; }
+
+/* Barra de accesos rápidos en Inicio */
+.quick-strip {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px;
+}
+.qbtn {
+  appearance: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  padding: 10px 4px; border-radius: 16px; cursor: pointer;
+  background: linear-gradient(160deg, rgba(16, 28, 25, .82), rgba(8, 16, 14, .88));
+  border: 1px solid rgba(255, 255, 255, .12); color: var(--text);
+  font: 700 11px Inter, sans-serif; box-shadow: 0 8px 20px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.14);
+  transition: transform .18s cubic-bezier(.34, 1.56, .64, 1), border-color .18s ease;
+}
+.qbtn span { font-size: 20px; line-height: 1; }
+.qbtn:active { transform: scale(.94); border-color: rgba(255, 216, 77, .5); }

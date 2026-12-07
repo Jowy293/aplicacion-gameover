@@ -1,11 +1,11 @@
 {
-  "version": "36",
+  "version": "37",
   "iconsVersion": "4",
-  "notes": "Bet365 ampliado: cuotas de jugadores (goles, doblete, tarjetas, titulares, MVP) y Especiales Game Over",
+  "notes": "Login multidispositivo con correo (PC/tablet/móvil), cuotas personalizadas de admin en Bet365 y accesos rápidos",
   "changes": [
-    "👟 Bet365 Jugadores: apuesta quién marca gol, quién hace doblete (2+), quién ve tarjeta, quién sale titular o quién será el MVP del partido.",
-    "📊 Cuotas personalizadas por jugador: calculadas en vivo según los goles y tarjetas reales que lleva cada compañero esta temporada.",
-    "🔥 Bet365 Especiales: Hat-Trick de Game Over, tarjeta roja, 3+ tarjetas en el partido o goleada por 3+ goles.",
-    "🎟️ Boleto interactivo: combina hasta 5 selecciones entre partido, jugadores y especiales con bonus combinada de hasta +35%."
+    "🔐 Login multidispositivo con correo: vincula tu correo y entra con tu mismo perfil desde PC, tablet y móvil.",
+    "👟 Nueva cuota especial en Bet365: «A Enrique se le desata el cordón +3 veces (@3.50)».",
+    "⚙️ Cuotas personalizadas para admins: crea, edita y resuelve cualquier cuota especial desde Bet365 → 🔥 Especiales.",
+    "⚡ Nueva barra de accesos rápidos en Inicio para saltar en 1 toque a Bet365, Entreno, Clasificación y Hucha."
   ]
 }

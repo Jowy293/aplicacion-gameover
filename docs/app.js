@@ -2,7 +2,10 @@
 //  GAME OVER FC · App del equipo (PWA para Android e iOS)
 // =====================================================================
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {
+  getAuth, signInAnonymously, onAuthStateChanged,
+  EmailAuthProvider, linkWithCredential, signInWithEmailAndPassword, signOut, sendPasswordResetEmail,
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getFirestore, doc, getDoc, getDocs, query, where, increment, collection, collectionGroup, onSnapshot, runTransaction, updateDoc, setDoc,
   deleteDoc, writeBatch, serverTimestamp, Timestamp, deleteField,
@@ -24,9 +27,9 @@ const auth = getAuth(fb);
 const db = getFirestore(fb);
 
 const S = {
-  uid: null, me: null, players: new Map(), matches: [], trainings: [],
+  uid: null, email: null, isAnon: true, me: null, players: new Map(), matches: [], trainings: [],
   cfg: { pollWeekday: 3, pollHour: 20, trainingTime: "20:00", trainingOpenHour: 9, trainingPlace: "", trainingAuto: true },
-  loaded: {}, entered: false, albums: {}, photos: new Map(), fullCache: new Map(), fines: [], fineTypes: null, clas: null, ratings: new Map(), myKeys: {}, preds: new Map(), tab: "partidos", adminTab: "partidos", unsub: [], swReg: null,
+  loaded: {}, entered: false, albums: {}, photos: new Map(), fullCache: new Map(), fines: [], fineTypes: null, clas: null, betCustom: null, ratings: new Map(), myKeys: {}, preds: new Map(), tab: "partidos", adminTab: "partidos", unsub: [], swReg: null,
 };
 
 // ---------- utilidades ----------
@@ -121,7 +124,14 @@ function jersey(p, { size = 200 } = {}) {
 // ---------- arranque ----------
 onAuthStateChanged(auth, async (user) => {
   if (!user) { signInAnonymously(auth).catch((e) => fatal("No se pudo conectar: " + e.message)); return; }
+  // Limpiar suscripciones anteriores si se cambia de cuenta
+  S.unsub.forEach((u) => { try { u(); } catch (_) {} });
+  S.unsub = [];
+  started = false;
   S.uid = user.uid;
+  S.email = user.email || null;
+  S.isAnon = !!user.isAnonymous;
+  S.me = null;
   registerSW();
   try {
     const u = await getDoc(doc(db, "users", S.uid));
@@ -151,7 +161,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "36";
+const APP_VERSION = "37";
 const ICONS_VERSION = "4";
 let pendingUpdate = null;
 
@@ -257,18 +267,61 @@ function renderWelcome() {
         ${p.fullName && p.fullName.toUpperCase() !== String(p.name).toUpperCase() ? `<div class="welcome-full">${esc(p.fullName)}</div>` : ""}
         <div class="muted small" style="margin-top:4px">${sub}</div>
         ${p.role === "admin" ? `<div style="margin-top:8px"><span class="tag wine">👑 ADMIN</span></div>` : ""}
+        ${S.email ? `<div class="muted small" style="margin-top:8px">📧 ${esc(S.email)}</div>` : ""}
         <button class="btn primary block welcome-btn" data-act="enter-app">⚽ Iniciar sesión</button>
+        <div style="margin-top:10px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+          ${S.email
+            ? `<button type="button" class="btn sm ghost" data-act="logout">🚪 Cambiar de cuenta</button>`
+            : `<button type="button" class="btn sm" data-act="link-email">🔐 Vincular correo (PC / tablet)</button>`}
+        </div>
       </div>
     </div>
     <button type="button" class="welcome-version" data-act="check-update" title="Comprobar actualizaciones">v${APP_VERSION}</button>`;
+}
+
+// ---------- login / vinculación multidispositivo con correo ----------
+function authErrorText(e) {
+  const c = e?.code || "";
+  if (c === "auth/operation-not-allowed") return "El admin debe activar «Correo electrónico/contraseña» en Firebase → Authentication → Sign-in method.";
+  if (c === "auth/invalid-credential" || c === "auth/wrong-password" || c === "auth/user-not-found") return "Correo o contraseña incorrectos.";
+  if (c === "auth/email-already-in-use" || c === "auth/credential-already-in-use") return "Ese correo ya está en uso por otra cuenta. Usa «Entrar con correo».";
+  if (c === "auth/weak-password") return "La contraseña debe tener al menos 6 caracteres.";
+  if (c === "auth/invalid-email") return "El formato del correo no es válido.";
+  return e?.message || "No se pudo completar la operación";
+}
+
+function linkEmailModal() {
+  openModal(`<form data-form="link-email">
+    <h3>🔐 Vincular correo a tu jugador</h3>
+    <p class="muted small">Al vincular tu correo y contraseña podrás entrar con <b>tu mismo perfil, votos y estadísticas</b> desde el móvil, tablet u ordenador.</p>
+    <label>Tu correo electrónico</label><input type="email" name="email" required placeholder="tunombre@gmail.com" autocomplete="email">
+    <label>Crea una contraseña (mín. 6 caracteres)</label><input type="password" name="pass" required minlength="6" placeholder="••••••" autocomplete="new-password">
+    <div class="acts"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn primary" type="submit">Vincular cuenta</button></div>
+  </form>`);
+}
+
+function emailLoginModal() {
+  openModal(`<form data-form="email-login">
+    <h3>🔐 Iniciar sesión con correo</h3>
+    <p class="muted small">Entra con el correo y contraseña que vinculaste en tu móvil para usar tu cuenta desde cualquier PC, tablet o teléfono.</p>
+    <label>Correo electrónico</label><input type="email" name="email" required placeholder="tunombre@gmail.com" autocomplete="email">
+    <label>Contraseña</label><input type="password" name="pass" required placeholder="••••••" autocomplete="current-password">
+    <div style="text-align:right;margin-top:8px"><button type="button" class="btn sm ghost" data-act="reset-pass">¿Olvidaste tu contraseña?</button></div>
+    <div class="acts"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn primary" type="submit">Entrar</button></div>
+  </form>`);
 }
 
 // ---------- selección de usuario ----------
 function renderPick() {
   const list = sortedPlayers();
   $app.innerHTML = `
-    <div class="section-title"><h2>¿Quién eres?</h2></div>
-    <p class="muted small">Elige tu camiseta. <b>Solo se puede elegir una vez</b>: después nadie más podrá usar tu usuario.</p>
+    <div class="card hero" style="text-align:center;margin-bottom:14px">
+      <div style="font-weight:700;margin-bottom:6px">💻 ¿Ya tienes cuenta en otro dispositivo?</div>
+      <p class="muted small" style="margin:0 0 10px">Inicia sesión con tu correo para entrar con tu mismo jugador desde PC, tablet o móvil.</p>
+      <button type="button" class="btn primary block" data-act="email-login">🔐 Entrar con correo y contraseña</button>
+    </div>
+    <div class="section-title"><h2>¿Primera vez? ¿Quién eres?</h2></div>
+    <p class="muted small">Elige tu camiseta. Después podrás vincular tu correo para entrar desde cualquier dispositivo.</p>
     <div class="pick-grid">
       ${list.map((p) => `
         <div class="pick ${p.uid ? "taken" : ""}" data-act="pick" data-id="${p.id}">
@@ -323,6 +376,7 @@ function startMain() {
   S.unsub.push(onSnapshot(doc(db, "config", "app"), (s) => { if (s.exists()) Object.assign(S.cfg, s.data()); render(); }));
   S.unsub.push(onSnapshot(doc(db, "config", "clasificacion"), (s) => { S.clas = s.exists() ? s.data() : null; render(); }));
   S.unsub.push(onSnapshot(doc(db, "config", "calendario_liga"), (s) => { S.leagueCal = s.exists() ? s.data() : null; render(); }));
+  S.unsub.push(onSnapshot(doc(db, "config", "bet_custom"), (s) => { S.betCustom = s.exists() ? s.data() : null; render(); }));
   // Valoraciones ANÓNIMAS: matches/{partido}/ratings/{código aleatorio}. Solo mi móvil sabe cuál es mi código
   // (users/{uid}.ratingKeys, que solo puede leer el propio usuario).
   S.unsub.push(onSnapshot(doc(db, "users", S.uid), (s) => { S.myKeys = s.data()?.ratingKeys || {}; render(); refreshMatchModal(); }));
@@ -654,6 +708,12 @@ function viewMatches() {
   return `${notifBanner()}
     ${toggle}
     ${clubHudHtml()}
+    <div class="quick-strip">
+      <button type="button" class="qbtn" data-act="go-bet"><span>🎰</span>Bet365</button>
+      <button type="button" class="qbtn" data-act="tab" data-tab="entrenos"><span>🏃</span>Entreno</button>
+      <button type="button" class="qbtn" data-act="tab" data-tab="clasif"><span>🏆</span>Clasif.</button>
+      <button type="button" class="qbtn" data-act="tab" data-tab="multas"><span>🐷</span>Hucha</button>
+    </div>
     ${lp && !lpRated && wentTo(lp, S.me) ? `<div class="banner">⭐ ¿Qué tal fue contra ${esc(lp.rival)}? Valora a tus compañeros.<button class="btn sm primary" data-act="rate" data-id="${lp.id}">Valorar</button></div>` : ""}
     ${nx ? matchCard(nx, true) : `<div class="card empty">No hay partidos pendientes ahora mismo.</div>`}
     <div class="section-title"><h2>Temporada 26/27</h2><span class="muted small">${W}V · ${D}E · ${L}D</span></div>
@@ -1142,13 +1202,75 @@ function playerPropOdds(pid) {
   };
 }
 
+const DEFAULT_CUSTOM_SPECIALS = [
+  { id: "cordon-enrique", label: "👟 A Enrique se le desata el cordón +3 veces", odd: 3.50, bonus: true },
+];
+
 function betSpecials() {
-  return [
+  const builtin = [
     { code: "bet:sp:hat", label: "🎩 Hat-Trick de un jugador GO", odd: 5.80, bonus: true },
     { code: "bet:sp:red", label: "🟥 Tarjeta roja en Game Over", odd: 4.90, bonus: true },
     { code: "bet:sp:tar3", label: "🟨 3+ tarjetas en Game Over", odd: 2.65, bonus: false },
     { code: "bet:sp:gol3", label: "💥 Goleada: GO gana por 3+", odd: 5.20, bonus: true },
   ];
+  const custom = (S.betCustom?.specials ?? DEFAULT_CUSTOM_SPECIALS).map((c) => ({
+    code: `bet:cu:${c.id}`,
+    id: c.id,
+    label: c.label,
+    odd: Math.max(1.05, +c.odd || 2.0),
+    bonus: c.bonus !== false,
+    custom: true,
+  }));
+  return [...custom, ...builtin];
+}
+
+function betAdminForm() {
+  const list = S.betCustom?.specials ?? DEFAULT_CUSTOM_SPECIALS;
+  const row = (c = {}) => `<div class="ft-row"><input name="bl" placeholder="Ej: A Enrique se le desata el cordón +3 veces" value="${esc(c.label || "")}"><input name="bo" type="number" step="0.05" inputmode="decimal" min="1.05" placeholder="Cuota" value="${esc(c.odd ?? "")}"><input type="hidden" name="bi" value="${esc(c.id || "")}"><button type="button" class="btn sm" data-act="ft-del">✕</button></div>`;
+  openModal(`<form data-form="betcustom">
+    <h3>⚙️ Cuotas especiales Bet365</h3>
+    <p class="muted small">Crea cuotas personalizadas para el equipo (las verán todos en <b>Bet365 → 🔥 Especiales</b>). Al terminar el partido podrás marcar cuáles se cumplieron.</p>
+    <div id="ftRows">${list.map(row).join("")}</div>
+    <button type="button" class="btn sm" data-act="ft-add">➕ Añadir cuota nueva</button>
+    <template id="ftTpl">${row()}</template>
+    <div class="acts"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn primary" type="submit">Guardar cuotas</button></div>
+  </form>`);
+}
+
+async function saveBetCustom(form) {
+  const fd = new FormData(form);
+  const labels = fd.getAll("bl"), odds = fd.getAll("bo"), ids = fd.getAll("bi");
+  const specials = labels.map((l, i) => ({
+    id: (ids[i] || slug(l).slice(0, 24) || "cuota-" + i),
+    label: l.trim(),
+    odd: Math.max(1.05, Math.round((parseFloat(String(odds[i] || "2").replace(",", ".")) || 2) * 100) / 100),
+    bonus: true,
+  })).filter((x) => x.label);
+  await setDoc(doc(db, "config", "bet_custom"), { specials, updatedAt: serverTimestamp() });
+  toast("🎰 Cuotas especiales guardadas");
+}
+
+function betResolveForm(mid) {
+  const m = S.matches.find((x) => x.id === mid);
+  if (!m) return;
+  const customs = betSpecials().filter((s) => s.custom);
+  const hits = m.customHits || {};
+  openModal(`<form data-form="betresolve" data-id="${mid}">
+    <h3>✅ Resolver cuotas especiales · ${esc(m.rival)}</h3>
+    <p class="muted small">Marca las cuotas especiales que SÍ se cumplieron en este partido para calcular los puntos de Bet365:</p>
+    ${customs.map((c) => `<label class="check"><input type="checkbox" name="ch_${esc(c.id)}" ${hits[c.id] === true ? "checked" : ""}> ${esc(c.label)} (@${c.odd.toFixed(2)})</label>`).join("") || `<p class="muted small">No hay cuotas personalizadas.</p>`}
+    <div class="acts"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn primary" type="submit">Guardar resolución</button></div>
+  </form>`);
+}
+
+async function saveBetResolve(form) {
+  const mid = form.dataset.id;
+  const fd = new FormData(form);
+  const customs = betSpecials().filter((s) => s.custom);
+  const customHits = {};
+  for (const c of customs) customHits[c.id] = fd.has(`ch_${c.id}`);
+  await updateDoc(doc(db, "matches", mid), { customHits, updatedAt: serverTimestamp() });
+  toast("✅ Cuotas especiales resueltas");
 }
 
 function betCodeLabel(code, m) {
@@ -1223,6 +1345,11 @@ function evalBetCode(m, code) {
   if (code === "bet:sp:red") return Object.values(m.cards || {}).some((c) => (+c?.r || 0) >= 1);
   if (code === "bet:sp:tar3") return Object.values(m.cards || {}).reduce((a, c) => a + (+c?.y || 0) + (+c?.r || 0), 0) >= 3;
   if (code === "bet:sp:gol3") return (go - rv) >= 3;
+  if (code.startsWith("bet:cu:")) {
+    const cid = code.slice(7);
+    if (m.customHits && typeof m.customHits[cid] === "boolean") return m.customHits[cid];
+    return null;
+  }
   return null;
 }
 
@@ -1421,7 +1548,10 @@ function viewBet365(open, played) {
       </div>`;
 
     const specialsHtml = `<div class="bet-mk">
-      <div class="bet-mk-t">🔥 Especiales Game Over FC (cuotas altas)</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+        <div class="bet-mk-t" style="margin:0">🔥 Especiales Game Over FC</div>
+        ${isAdmin() ? `<button type="button" class="btn sm" data-act="bet-admin">⚙️ Poner cuotas</button>` : ""}
+      </div>
       <div class="bet-opts" style="grid-template-columns:1fr 1fr">
         ${betSpecials().map((s) => {
           const on = draft.picks.includes(s.code);
@@ -1481,7 +1611,8 @@ function viewBet365(open, played) {
         <b>${m.isHome !== false ? "vs" : "@"} ${esc(m.rival)} (${m.golesGO}-${m.golesRival})</b>
         <span class="tag ${slip.won ? "ok" : "ko"}">${slip.won ? `+${slip.payout} pts ✅` : "Fallado ❌"}</span>
       </div>
-      <div class="chips">${slip.detailed.map((x) => `<span class="chip-s ${x.hit ? "ok" : "ko"}">${esc(x.label)} @${x.odd.toFixed(2)}</span>`).join("")}</div>
+      <div class="chips">${slip.detailed.map((x) => `<span class="chip-s ${x.hit === true ? "ok" : x.hit === false ? "ko" : ""}">${esc(x.label)} @${x.odd.toFixed(2)}</span>`).join("")}</div>
+      ${isAdmin() && slip.detailed.some((x) => x.code.startsWith("bet:cu:")) ? `<button type="button" class="btn sm" style="margin-top:8px" data-act="bet-resolve" data-id="${m.id}">✅ Resolver cuotas especiales</button>` : ""}
     </div>`;
   }).filter(Boolean).join("");
 
@@ -2623,6 +2754,24 @@ document.addEventListener("click", async (e) => {
         S.entered = true; window.scrollTo(0, 0); route(); setTimeout(() => showPatchNotes(false), 450); return;
       }
       case "check-update": return checkForUpdates(true).then(() => showPatchNotes(true));
+      case "link-email": return linkEmailModal();
+      case "email-login": return emailLoginModal();
+      case "logout": {
+        if (!(await confirmBox("¿Cambiar de cuenta?", "Podrás volver a entrar con tu correo y contraseña cuando quieras."))) return;
+        S.entered = false;
+        await signOut(auth);
+        return;
+      }
+      case "reset-pass": {
+        const email = $modal.querySelector('input[name="email"]')?.value?.trim();
+        if (!email) return toast("Escribe primero tu correo arriba");
+        try { await sendPasswordResetEmail(auth, email); toast("📧 Te hemos enviado un correo para cambiar la contraseña"); }
+        catch (err) { toast(authErrorText(err)); }
+        return;
+      }
+      case "go-bet": S.tab = "fantasy"; S.fxTab = "bet365"; window.scrollTo(0, 0); return render();
+      case "bet-admin": return betAdminForm();
+      case "bet-resolve": return betResolveForm(id);
       case "tab": if (b.dataset.tab === "fotos" && S.tab === "fotos") S.albumOpen = null; S.tab = b.dataset.tab; window.scrollTo(0, 0); return render();
       case "atab": S.adminTab = b.dataset.tab; return render();
       case "ctab": S.clasTab = b.dataset.tab; return render();
@@ -2774,6 +2923,27 @@ document.addEventListener("submit", async (e) => {
     }
     if (kind === "fine") await saveFine(form);
     if (kind === "finetypes") await saveFineTypes(form);
+    if (kind === "betcustom") await saveBetCustom(form);
+    if (kind === "betresolve") await saveBetResolve(form);
+    if (kind === "link-email") {
+      const f = Object.fromEntries(new FormData(form));
+      try {
+        const cred = EmailAuthProvider.credential(f.email.trim(), f.pass);
+        await linkWithCredential(auth.currentUser, cred);
+        S.email = auth.currentUser.email;
+        S.isAnon = false;
+        toast("✅ ¡Correo vinculado! Ya puedes entrar desde PC, tablet o móvil.");
+        route();
+      } catch (err) { return toast(authErrorText(err)); }
+    }
+    if (kind === "email-login") {
+      const f = Object.fromEntries(new FormData(form));
+      try {
+        await signInWithEmailAndPassword(auth, f.email.trim(), f.pass);
+        S.entered = true;
+        toast("⚽ ¡Sesión iniciada!");
+      } catch (err) { return toast(authErrorText(err)); }
+    }
     if (kind === "fxadmin") await saveFxAdmin(form);
     if (kind === "fxpts") {
       const f = Object.fromEntries(new FormData(form));
