@@ -1,12 +1,11 @@
 {
-  "version": "35",
+  "version": "36",
   "iconsVersion": "4",
-  "notes": "Acabado visual premium en toda la app: cabecera con insignia 4ª DIV, marcador LED, podio iluminado y formularios estilo iOS",
+  "notes": "Bet365 ampliado: cuotas de jugadores (goles, doblete, tarjetas, titulares, MVP) y Especiales Game Over",
   "changes": [
-    "🏆 Cabecera renovada con insignia brillante «4ª DIV» y degradado continuo verde estadio.",
-    "📺 Marcador LED en la tarjeta de partido con borde dorado y profundidad de estadio.",
-    "🥇 Podio de goleadores con pedestales efecto cristal y foco dorado para el Pichichi.",
-    "💎 Tarjetas de estadísticas del jugador y formularios estilo iOS con halo dorado al escribir.",
-    "🎰 Bet365 Crear Apuesta con cuotas dinámicas según goles marcados/encajados y bonus combinada."
+    "👟 Bet365 Jugadores: apuesta quién marca gol, quién hace doblete (2+), quién ve tarjeta, quién sale titular o quién será el MVP del partido.",
+    "📊 Cuotas personalizadas por jugador: calculadas en vivo según los goles y tarjetas reales que lleva cada compañero esta temporada.",
+    "🔥 Bet365 Especiales: Hat-Trick de Game Over, tarjeta roja, 3+ tarjetas en el partido o goleada por 3+ goles.",
+    "🎟️ Boleto interactivo: combina hasta 5 selecciones entre partido, jugadores y especiales con bonus combinada de hasta +35%."
   ]
 }

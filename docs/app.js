@@ -151,7 +151,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "35";
+const APP_VERSION = "36";
 const ICONS_VERSION = "4";
 let pendingUpdate = null;
 
@@ -1126,6 +1126,31 @@ function computeMatchOdds(m) {
   };
 }
 
+function playerPropOdds(pid) {
+  const played = Math.max(1, S.matches.filter(resultOf).length);
+  const g = playerGoals(pid).total;
+  const gRate = Math.max(0.08, (g + 0.45) / (played + 1.5));
+  const cRow = cardsTable().find(([id]) => id === pid)?.[1];
+  const cTot = (cRow?.y || 0) + (cRow?.r || 0) * 1.5;
+  const cRate = Math.max(0.07, (cTot + 0.35) / (played + 2));
+  return {
+    gol: probToOdd(Math.min(0.68, gRate), g === 0 ? 1.15 : 1),
+    dob: probToOdd(Math.min(0.32, gRate * gRate * 0.72), 1.18),
+    tar: probToOdd(Math.min(0.55, cRate), cTot === 0 ? 1.15 : 1),
+    tit: 1.75,
+    mvp: 5.50,
+  };
+}
+
+function betSpecials() {
+  return [
+    { code: "bet:sp:hat", label: "🎩 Hat-Trick de un jugador GO", odd: 5.80, bonus: true },
+    { code: "bet:sp:red", label: "🟥 Tarjeta roja en Game Over", odd: 4.90, bonus: true },
+    { code: "bet:sp:tar3", label: "🟨 3+ tarjetas en Game Over", odd: 2.65, bonus: false },
+    { code: "bet:sp:gol3", label: "💥 Goleada: GO gana por 3+", odd: 5.20, bonus: true },
+  ];
+}
+
 function betCodeLabel(code, m) {
   if (code === "bet:res:1") return "Gana Game Over";
   if (code === "bet:res:X") return "Empate";
@@ -1140,6 +1165,17 @@ function betCodeLabel(code, m) {
   if (code === "bet:btts:no") return "Portería a cero";
   if (code.startsWith("bet:def:u")) return `GO encaja menos de ${code.slice(9)}`;
   if (code.startsWith("bet:cs:")) return `Marcador exacto ${code.slice(7)} (GO-Rival)`;
+  if (code.startsWith("bet:p:")) {
+    const [, , kind, pid] = code.split(":");
+    const nm = pname(pid);
+    if (kind === "gol") return `⚽ ${nm} marca gol`;
+    if (kind === "dob") return `🔥🔥 ${nm} marca doblete (2+)`;
+    if (kind === "tar") return `🟨 ${nm} ve tarjeta`;
+    if (kind === "tit") return `👟 ${nm} sale titular`;
+    if (kind === "mvp") return `🌟 ${nm} MVP del partido`;
+  }
+  const sp = betSpecials().find((s) => s.code === code);
+  if (sp) return sp.label;
   return code;
 }
 
@@ -1166,7 +1202,44 @@ function evalBetCode(m, code) {
     const [eg, er] = code.slice(7).split("-").map(Number);
     return go === eg && rv === er;
   }
+  if (code.startsWith("bet:p:")) {
+    const [, , kind, pid] = code.split(":");
+    if (kind === "gol") return (+(m.goals?.[pid]) || 0) >= 1;
+    if (kind === "dob") return (+(m.goals?.[pid]) || 0) >= 2;
+    if (kind === "tar") return ((+(m.cards?.[pid]?.y) || 0) + (+(m.cards?.[pid]?.r) || 0)) >= 1;
+    if (kind === "tit") {
+      if (!m.lineup?.starters?.length && !m.lineup?.gk) return null;
+      return m.lineup.gk === pid || (m.lineup.starters || []).includes(pid);
+    }
+    if (kind === "mvp") {
+      const r = matchRatings(m.id);
+      const entries = Object.entries(r).filter(([, v]) => v.avg != null);
+      if (!entries.length) return null;
+      const maxAvg = Math.max(...entries.map(([, v]) => v.avg));
+      return r[pid]?.avg != null && r[pid].avg >= maxAvg - 1e-6;
+    }
+  }
+  if (code === "bet:sp:hat") return Object.values(m.goals || {}).some((n) => +n >= 3);
+  if (code === "bet:sp:red") return Object.values(m.cards || {}).some((c) => (+c?.r || 0) >= 1);
+  if (code === "bet:sp:tar3") return Object.values(m.cards || {}).reduce((a, c) => a + (+c?.y || 0) + (+c?.r || 0), 0) >= 3;
+  if (code === "bet:sp:gol3") return (go - rv) >= 3;
   return null;
+}
+
+function betOddForCode(code, oddsData) {
+  const o = oddsData.markets.flatMap((g) => g.opts).find((x) => x.code === code);
+  if (o) return o.odd;
+  if (code.startsWith("bet:cs:")) {
+    const [eg, er] = code.slice(7).split("-").map(Number);
+    return oddsData.exactOdd(eg, er);
+  }
+  if (code.startsWith("bet:p:")) {
+    const [, , kind, pid] = code.split(":");
+    return playerPropOdds(pid)[kind] || 2.5;
+  }
+  const sp = betSpecials().find((s) => s.code === code);
+  if (sp) return sp.odd;
+  return 1.80;
 }
 
 function comboBoostFor(n) {
@@ -1180,21 +1253,17 @@ function parseBetSlip(m, pr) {
   const oddTok = toks.find((t) => t.startsWith("bet:odd:"));
   const stake = stakeTok ? Math.max(10, Math.min(200, +stakeTok.split(":")[2] || 25)) : 25;
   const oddsData = computeMatchOdds(m);
-  const allOpts = oddsData.markets.flatMap((g) => g.opts);
-  const detailed = picks.map((code) => {
-    const o = allOpts.find((x) => x.code === code);
-    let odd = o?.odd;
-    if (!odd && code.startsWith("bet:cs:")) {
-      const [eg, er] = code.slice(7).split("-").map(Number);
-      odd = oddsData.exactOdd(eg, er);
-    }
-    return { code, label: o?.label || betCodeLabel(code, m), odd: odd || 1.65, hit: evalBetCode(m, code) };
-  });
+  const detailed = picks.map((code) => ({
+    code,
+    label: betCodeLabel(code, m),
+    odd: betOddForCode(code, oddsData),
+    hit: evalBetCode(m, code),
+  }));
   const boost = comboBoostFor(detailed.length);
   const calcMult = Math.round(detailed.reduce((a, x) => a * x.odd, 1) * boost * 100) / 100;
   const mult = oddTok ? (+oddTok.split(":")[2] || calcMult) : calcMult;
   const potential = detailed.length ? Math.round(stake * mult) : 0;
-  const settled = !!resultOf(m) && detailed.length > 0;
+  const settled = !!resultOf(m) && detailed.length > 0 && detailed.every((x) => x.hit !== null);
   const won = settled && detailed.every((x) => x.hit === true);
   return { picks, detailed, stake, boost, mult, potential, settled, won, payout: won ? potential : 0 };
 }
@@ -1261,24 +1330,18 @@ function fantasyOpenCard(nx) {
 }
 function viewBet365(open, played) {
   const lb = betLeaderboard();
+  const fp = fieldPlayers();
   const cards = open.map((m) => {
     const mine = S.preds.get(m.id)?.get(S.me);
     const saved = parseBetSlip(m, mine);
     const csSaved = saved.picks.find((p) => p.startsWith("bet:cs:"));
     const [csG0, csR0] = csSaved ? csSaved.slice(7).split("-").map(Number) : [3, 2];
-    const draft = (S.betDraft ||= {})[m.id] || { picks: [...saved.picks], stake: saved.stake, csG: csG0, csR: csR0 };
+    const draft = (S.betDraft ||= {})[m.id] || { picks: [...saved.picks], stake: saved.stake, csG: csG0, csR: csR0, cat: "partido", propKind: "gol" };
     S.betDraft[m.id] = draft;
+    const cat = draft.cat || "partido";
+    const propKind = draft.propKind || "gol";
     const odds = computeMatchOdds(m);
-    const allOpts = odds.markets.flatMap((g) => g.opts);
-    const selDetailed = draft.picks.map((c) => {
-      const o = allOpts.find((x) => x.code === c);
-      if (o) return o;
-      if (c.startsWith("bet:cs:")) {
-        const [eg, er] = c.slice(7).split("-").map(Number);
-        return { code: c, label: `Marcador ${eg}-${er}`, odd: odds.exactOdd(eg, er) };
-      }
-      return null;
-    }).filter(Boolean);
+    const selDetailed = draft.picks.map((c) => ({ code: c, label: betCodeLabel(c, m), odd: betOddForCode(c, odds) }));
     const boost = comboBoostFor(selDetailed.length);
     const mult = Math.round(selDetailed.reduce((a, o) => a * o.odd, 1) * boost * 100) / 100;
     const pot = selDetailed.length ? Math.round(draft.stake * mult) : 0;
@@ -1287,35 +1350,25 @@ function viewBet365(open, played) {
     const csOn = draft.picks.includes(csCode);
     const csOdd = odds.exactOdd(draft.csG, draft.csR);
 
-    return `<div class="card bet-card">
-      <div class="bet-head">
-        <div class="bet-brand">bet<b>365</b> <span>CREAR APUESTA · PUNTOS VIRTUALES</span></div>
-        <span class="tag ok">ABIERTO</span>
-      </div>
-      <div class="vs" style="margin:10px 0">
-        <div class="team ${m.isHome !== false ? "go" : ""}">${crestImg(ch, "lg")}${esc(h)}</div>
-        <div class="score">vs</div>
-        <div class="team ${m.isHome === false ? "go" : ""}">${crestImg(ca, "lg")}${esc(a)}</div>
-      </div>
-      <div class="bet-stats">
-        <span>📊 <b>GO (#${odds.go.pos}):</b> ${odds.go.gfAvg.toFixed(1)} GF · ${odds.go.gcAvg.toFixed(1)} GC</span>
-        <span><b>${esc(m.rival)} (#${odds.rv.pos}):</b> ${odds.rv.gfAvg.toFixed(1)} GF · ${odds.rv.gcAvg.toFixed(1)} GC</span>
-      </div>
-      <p class="countdown" style="margin-bottom:10px">⏳ ${predDeadlineText(m)}</p>
-      ${odds.markets.map((mk) => `
-        <div class="bet-mk">
-          <div class="bet-mk-t">${esc(mk.title)}</div>
-          <div class="bet-opts" style="grid-template-columns:repeat(${mk.opts.length},1fr)">
-            ${mk.opts.map((o) => {
-              const on = draft.picks.includes(o.code);
-              return `<button type="button" class="bet-opt ${on ? "on" : ""}" data-act="bet-pick" data-id="${m.id}" data-g="${mk.group}" data-c="${o.code}">
-                <span class="bo-l">${esc(o.label)}</span>
-                <b class="bo-o">${o.odd.toFixed(2)}</b>
-                ${o.bonus ? `<span class="bo-b">🔥 BONUS</span>` : ""}
-              </button>`;
-            }).join("")}
-          </div>
-        </div>`).join("")}
+    const catBar = `<div class="bet-cats">
+      ${[["partido", "⚽ Partido"], ["jugadores", "👟 Jugadores"], ["especiales", "🔥 Especiales"]].map(([k, l]) =>
+        `<button type="button" class="bet-cat ${cat === k ? "on" : ""}" data-act="bet-cat" data-id="${m.id}" data-cat="${k}">${l}</button>`).join("")}
+    </div>`;
+
+    const matchMarketsHtml = `${odds.markets.map((mk) => `
+      <div class="bet-mk">
+        <div class="bet-mk-t">${esc(mk.title)}</div>
+        <div class="bet-opts" style="grid-template-columns:repeat(${mk.opts.length},1fr)">
+          ${mk.opts.map((o) => {
+            const on = draft.picks.includes(o.code);
+            return `<button type="button" class="bet-opt ${on ? "on" : ""}" data-act="bet-pick" data-id="${m.id}" data-g="${mk.group}" data-c="${o.code}">
+              <span class="bo-l">${esc(o.label)}</span>
+              <b class="bo-o">${o.odd.toFixed(2)}</b>
+              ${o.bonus ? `<span class="bo-b">🔥 BONUS</span>` : ""}
+            </button>`;
+          }).join("")}
+        </div>
+      </div>`).join("")}
       <div class="bet-mk">
         <div class="bet-mk-t">🎯 Crea tu marcador exacto (cuota especial)</div>
         <div class="bet-cs">
@@ -1341,12 +1394,69 @@ function viewBet365(open, played) {
             <span class="bo-b">⚡ EXACTA</span>
           </button>
         </div>
+      </div>`;
+
+    const propTabs = [
+      ["gol", "⚽ Marca gol"],
+      ["dob", "🔥 Doblete 2+"],
+      ["tar", "🟨 Tarjeta"],
+      ["tit", "👟 Titular"],
+      ["mvp", "🌟 MVP"],
+    ];
+    const playerMarketsHtml = `
+      <div class="bet-prop-tabs">
+        ${propTabs.map(([k, l]) => `<button type="button" class="btn sm ${propKind === k ? "primary" : ""}" data-act="bet-pk" data-id="${m.id}" data-k="${k}">${l}</button>`).join("")}
       </div>
+      <div class="bet-pgrid">
+        ${fp.map((p) => {
+          const po = playerPropOdds(p.id);
+          const odd = po[propKind];
+          const code = `bet:p:${propKind}:${p.id}`;
+          const on = draft.picks.includes(code);
+          return `<button type="button" class="bet-opt ${on ? "on" : ""}" data-act="bet-pick" data-id="${m.id}" data-g="p-${propKind}-${p.id}" data-c="${code}">
+            <span class="bo-l">#${esc(p.number)} ${esc(p.name)}</span>
+            <b class="bo-o">${odd.toFixed(2)}</b>
+          </button>`;
+        }).join("")}
+      </div>`;
+
+    const specialsHtml = `<div class="bet-mk">
+      <div class="bet-mk-t">🔥 Especiales Game Over FC (cuotas altas)</div>
+      <div class="bet-opts" style="grid-template-columns:1fr 1fr">
+        ${betSpecials().map((s) => {
+          const on = draft.picks.includes(s.code);
+          return `<button type="button" class="bet-opt ${on ? "on" : ""}" data-act="bet-pick" data-id="${m.id}" data-g="sp-${s.code}" data-c="${s.code}">
+            <span class="bo-l">${esc(s.label)}</span>
+            <b class="bo-o">${s.odd.toFixed(2)}</b>
+            ${s.bonus ? `<span class="bo-b">🔥 ESPECIAL</span>` : ""}
+          </button>`;
+        }).join("")}
+      </div>
+    </div>`;
+
+    return `<div class="card bet-card">
+      <div class="bet-head">
+        <div class="bet-brand">bet<b>365</b> <span>CREAR APUESTA · PUNTOS VIRTUALES</span></div>
+        <span class="tag ok">ABIERTO</span>
+      </div>
+      <div class="vs" style="margin:10px 0">
+        <div class="team ${m.isHome !== false ? "go" : ""}">${crestImg(ch, "lg")}${esc(h)}</div>
+        <div class="score">vs</div>
+        <div class="team ${m.isHome === false ? "go" : ""}">${crestImg(ca, "lg")}${esc(a)}</div>
+      </div>
+      <div class="bet-stats">
+        <span>📊 <b>GO (#${odds.go.pos}):</b> ${odds.go.gfAvg.toFixed(1)} GF · ${odds.go.gcAvg.toFixed(1)} GC</span>
+        <span><b>${esc(m.rival)} (#${odds.rv.pos}):</b> ${odds.rv.gfAvg.toFixed(1)} GF · ${odds.rv.gcAvg.toFixed(1)} GC</span>
+      </div>
+      <p class="countdown" style="margin-bottom:10px">⏳ ${predDeadlineText(m)}</p>
+      ${catBar}
+      ${cat === "partido" ? matchMarketsHtml : cat === "jugadores" ? playerMarketsHtml : specialsHtml}
       <div class="bet-slip">
         <div class="bet-slip-top">
-          <span>🎟️ Tu apuesta (${selDetailed.length} ${selDetailed.length === 1 ? "selección" : "selecciones"})</span>
-          <b>${selDetailed.length ? `Cuota ${mult.toFixed(2)}x` : "Elige cuotas arriba"}</b>
+          <span>🎟️ Tu apuesta (${selDetailed.length}/5)</span>
+          <b>${selDetailed.length ? `Cuota ${mult.toFixed(2)}x` : "Elige hasta 5 cuotas"}</b>
         </div>
+        ${selDetailed.length ? `<div class="bet-picked">${selDetailed.map((x) => `<button type="button" class="bet-chip" data-act="bet-rem" data-id="${m.id}" data-c="${x.code}">${esc(x.label)} <b>@${x.odd.toFixed(2)}</b> ✕</button>`).join("")}</div>` : ""}
         ${boost > 1 ? `<div class="bet-boost">🚀 Bonus combinada aplicado: <b>+${Math.round((boost - 1) * 100)}%</b> extra</div>` : ""}
         <div class="bet-stakes">
           ${[10, 25, 50, 100].map((st) => `<button type="button" class="btn sm ${draft.stake === st ? "primary" : ""}" data-act="bet-stake" data-id="${m.id}" data-s="${st}">${st} pts</button>`).join("")}
@@ -2522,9 +2632,31 @@ document.addEventListener("click", async (e) => {
         const d = (S.betDraft ||= {})[id] || { picks: [], stake: 25 };
         const g = b.dataset.g, c = b.dataset.c;
         const has = d.picks.includes(c);
-        d.picks = d.picks.filter((x) => !x.startsWith(`bet:${g}:`));
-        if (!has) d.picks.push(c);
+        const isExclusive = ["res", "tot", "go", "def", "cs"].includes(g);
+        if (isExclusive) d.picks = d.picks.filter((x) => !x.startsWith(`bet:${g}:`));
+        else d.picks = d.picks.filter((x) => x !== c);
+        if (!has) {
+          if (d.picks.length >= 5) return toast("Máximo 5 selecciones por boleto");
+          d.picks.push(c);
+        }
         S.betDraft[id] = d;
+        return render();
+      }
+      case "bet-cat": {
+        const d = (S.betDraft ||= {})[id] || { picks: [], stake: 25 };
+        d.cat = b.dataset.cat;
+        S.betDraft[id] = d;
+        return render();
+      }
+      case "bet-pk": {
+        const d = (S.betDraft ||= {})[id] || { picks: [], stake: 25 };
+        d.propKind = b.dataset.k;
+        S.betDraft[id] = d;
+        return render();
+      }
+      case "bet-rem": {
+        const d = (S.betDraft ||= {})[id];
+        if (d) d.picks = d.picks.filter((x) => x !== b.dataset.c);
         return render();
       }
       case "bet-stake": {
