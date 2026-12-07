@@ -1,4 +1,6 @@
 service-account.json
 *.json.key
 scripts/debug/
+scripts/node_modules/
+scripts/sync.log
 __pycache__/

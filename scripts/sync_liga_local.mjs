@@ -1,0 +1,607 @@
+/**
+ * Sincronizador local (Node.js) para Game Over FC -> Firebase Firestore.
+ * Lee ligacomarcal.com desde tu conexión local, actualiza clasificación, calendario completo
+ * de la liga y partidos de Game Over FC, y envía notificaciones push cuando se publica
+ * o cambia la hora de un partido.
+ *
+ * Uso:
+ *   node sync_liga_local.mjs            -> sincroniza con Firebase (necesita scripts/service-account.json)
+ *   node sync_liga_local.mjs --dry-run  -> solo lee la web y muestra los datos sin tocar Firebase
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_LEAGUE_URL = "https://ligacomarcal.com/competicion/lc-cuarta-division-26-27-mtizb4nd/clasificacion";
+const DEFAULT_APP_URL = "https://jowy293.github.io/aplicacion-gameover/";
+const TZ = "Europe/Madrid";
+
+const TEAM_RE = /game\s*over/i;
+const DATE_RE = /\b(\d{1,2})[/\-.](\d{1,2})(?:[/\-.](\d{2,4}))?\b/;
+const DATE_TXT_RE = /\b(\d{1,2})\s+(?:de\s+)?(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)[a-z]*\.?(?:\s+(?:de\s+)?(\d{4}))?/i;
+const TIME_RE = /\b([01]?\d|2[0-3]):([0-5]\d)\b/;
+const SCORE_RE = /^\s*(\d{1,2})\s*[-–]\s*(\d{1,2})\s*$/;
+const MESES_SHORT = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const DIAS_ES = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const MESES_ES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+
+const LOCAL_CRESTS = new Set([
+  "atletico-salesiano", "bar-ferrocarril-fs", "birrarreal-fs", "buena-onda-fs-b",
+  "cd-santa-rosa-copisan", "colpet-fs", "dkv-brownsea-fs", "fc-racing-alcoy",
+  "game-over-fc", "la-cuina-de-jairo", "pd-juan-xxiii-b", "sercomac-fc", "tex-textiles-fs",
+]);
+
+const HEADERS = {
+  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  "Accept-Language": "es-ES,es;q=0.9,en;q=0.8",
+  "Referer": "https://ligacomarcal.com/",
+};
+
+function decodeEntities(s) {
+  return String(s || "")
+    .replace(/&quot;/g, '"')
+    .replace(/&#x27;|&#39;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&nbsp;/g, " ");
+}
+
+function stripTags(html) {
+  return decodeEntities(String(html || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+}
+
+function norm(s) {
+  return String(s || "")
+    .replace(/\./g, "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+function crestFor(name) {
+  const k = norm(name);
+  return LOCAL_CRESTS.has(k) ? `crests/${k}.png` : "";
+}
+
+function seasonYear(month) {
+  return month >= 8 ? 2026 : 2027;
+}
+
+/** Crea un Date UTC exacto a partir de una fecha/hora en zona Europe/Madrid (incluye horario de verano/invierno). */
+function madridDate(year, month, day, hour = 0, minute = 0) {
+  // Estimación inicial en UTC y ajuste exacto según el offset real de Europe/Madrid en ese instante
+  const guess = new Date(Date.UTC(year, month - 1, day, hour, minute, 0));
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: TZ,
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hour12: false,
+  }).formatToParts(guess);
+  const get = (t) => Number(parts.find((p) => p.type === t)?.value || 0);
+  const asIfUtc = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour") === 24 ? 0 : get("hour"), get("minute"), 0);
+  const offsetMs = asIfUtc - guess.getTime();
+  return new Date(Date.UTC(year, month - 1, day, hour, minute, 0) - offsetMs);
+}
+
+function madridParts(date) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: TZ,
+    weekday: "short", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hour12: false,
+  }).formatToParts(date);
+  const get = (t) => parts.find((p) => p.type === t)?.value || "";
+  const wdMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  const h = Number(get("hour"));
+  return {
+    year: Number(get("year")),
+    month: Number(get("month")),
+    day: Number(get("day")),
+    hour: h === 24 ? 0 : h,
+    minute: Number(get("minute")),
+    dow: wdMap[get("weekday")] ?? 0,
+  };
+}
+
+function human(date, withTime = true) {
+  const p = madridParts(date);
+  const s = `${DIAS_ES[p.dow]} ${p.day} de ${MESES_ES[p.month - 1]}`;
+  if (!withTime) return s;
+  return `${s} a las ${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
+}
+
+function computeDeadline(matchDate, cfg) {
+  const p = madridParts(matchDate);
+  const isoDow = (p.dow + 6) % 7; // lunes=0 ... domingo=6
+  const targetOffset = Number(cfg.pollWeekday || 3) - 1;
+  const mondayUtc = Date.UTC(p.year, p.month - 1, p.day - isoDow);
+  const targetDay = new Date(mondayUtc + targetOffset * 86400_000);
+  const dl = madridDate(
+    targetDay.getUTCFullYear(),
+    targetDay.getUTCMonth() + 1,
+    targetDay.getUTCDate(),
+    Number(cfg.pollHour ?? 20),
+    0
+  );
+  return dl > matchDate ? matchDate : dl;
+}
+
+async function fetchHtml(url) {
+  const res = await fetch(url, { headers: HEADERS });
+  if (!res.ok) throw new Error(`HTTP ${res.status} al leer ${url}`);
+  return await res.text();
+}
+
+// ---------------------------------------------------------------- Clasificación
+function parseStandings(html) {
+  const start = html.indexOf("Descenso");
+  const end = html.indexOf("<footer", start > 0 ? start : 0);
+  const sub = start > 0 ? html.slice(start, end > start ? end : undefined) : html;
+  const txt = stripTags(sub);
+  const re = /\b(\d{1,2})\s+(.{2,55}?)\s+(\d{1,3})\s+Pts\s+PJ\s*(\d+)\s+G\s*(\d+)\s+E\s*(\d+)\s+P\s*(\d+)\s+DG\s*([+\-−]?\d+)((?:\s+[GEP](?=\s|$))*)/gi;
+  const teams = [];
+  const seen = new Set();
+  for (const m of txt.matchAll(re)) {
+    const pos = Number(m[1]);
+    if (seen.has(pos) || pos > 30) continue;
+    seen.add(pos);
+    teams.push({
+      pos,
+      name: m[2].replace(/\s+/g, " ").trim(),
+      pts: Number(m[3]),
+      pj: Number(m[4]),
+      g: Number(m[5]),
+      e: Number(m[6]),
+      p: Number(m[7]),
+      dg: Number(m[8].replace("−", "-")),
+      form: m[9].replace(/\s+/g, ""),
+    });
+  }
+  teams.sort((a, b) => a.pos - b.pos);
+  return teams;
+}
+
+// ---------------------------------------------------------------- Calendario completo
+function discoverJornadas(html) {
+  const jornadas = [];
+  let selected = null;
+  const selMatch = html.match(/<select[^>]*aria-label="[^"]*jornada[^"]*"[^>]*>([\s\S]*?)<\/select>/i);
+  if (selMatch) {
+    for (const opt of selMatch[1].matchAll(/<option[^>]*value="(\d+)"([^>]*)>/gi)) {
+      const n = Number(opt[1]);
+      jornadas.push(n);
+      if (/selected/i.test(opt[2])) selected = n;
+    }
+  }
+  const fg = html.match(/fase=([^&"]+)&(?:amp;)?grupo=([^&"]+)/i);
+  const unique = [...new Set(jornadas)].sort((a, b) => a - b);
+  return {
+    jornadas: unique.length ? unique : [selected || 1],
+    selected: selected ?? unique[0] ?? 1,
+    fase: fg?.[1] || null,
+    grupo: fg?.[2] || null,
+  };
+}
+
+function parseDateTime(dateStr, timeStr) {
+  let y = null, mo = null, d = null;
+  if (dateStr) {
+    const m = dateStr.match(DATE_RE);
+    if (m) {
+      d = Number(m[1]);
+      mo = Number(m[2]);
+      y = m[3] ? (m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])) : seasonYear(mo);
+    } else {
+      const mt = dateStr.match(DATE_TXT_RE);
+      if (mt) {
+        d = Number(mt[1]);
+        mo = MESES_SHORT.indexOf(mt[2].toLowerCase().slice(0, 3)) + 1;
+        y = mt[3] ? Number(mt[3]) : seasonYear(mo);
+      }
+    }
+  }
+  let cleanTime = null;
+  let timeKnown = false;
+  let hh = 0, mm = 0;
+  if (timeStr) {
+    const tm = timeStr.match(TIME_RE);
+    if (tm && !(tm[1] === "00" && tm[2] === "00")) {
+      hh = Number(tm[1]);
+      mm = Number(tm[2]);
+      cleanTime = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+      if (y && mo && d) timeKnown = true;
+    }
+  }
+  const date = y && mo && d ? madridDate(y, mo, d, hh, mm) : null;
+  const dateLabel = y && mo && d ? `${String(d).padStart(2, "0")}/${String(mo).padStart(2, "0")}/${y}` : "";
+  return { date, dateLabel, cleanTime, timeKnown };
+}
+
+function parseJornadaPage(html, jornadaNum, calUrl) {
+  const matches = [];
+  const seenUrls = new Set();
+
+  // Localizar los encabezados de polideportivo (📍 ...) y su posición en el HTML
+  const venues = [];
+  for (const vm of html.matchAll(/<span[^>]*aria-hidden="true"[^>]*>📍<\/span>\s*<span[^>]*>([\s\S]*?)<\/span>/g)) {
+    venues.push({ idx: vm.index, name: stripTags(vm[1]) });
+  }
+
+  for (const cm of html.matchAll(/<a\b[^>]*class="[^"]*\blc-card\b[^"]*"[^>]*href="(\/partido\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/g)) {
+    const href = cm[1];
+    if (seenUrls.has(href)) continue;
+    seenUrls.add(href);
+    const body = cm[2];
+
+    // Polideportivo más cercano anterior a esta tarjeta
+    let polideportivo = "";
+    for (const v of venues) {
+      if (v.idx < cm.index) polideportivo = v.name;
+      else break;
+    }
+
+    // Equipos y marcador: los 2 <span> de equipo y el div lc-num del marcador
+    const teamSpans = [...body.matchAll(/<span[^>]*overflow-wrap:break-word[^>]*>([\s\S]*?)<\/span>/g)].map((x) => stripTags(x[1]));
+    if (teamSpans.length < 2) continue;
+    const home = teamSpans[0];
+    const away = teamSpans[1];
+
+    const scoreMatch = body.match(/<div[^>]*class="[^"]*lc-num[^"]*text-center[^"]*"[^>]*>([\s\S]*?)<\/div>/);
+    const scoreTxt = scoreMatch ? stripTags(scoreMatch[1]) : "";
+    let golesHome = null, golesAway = null;
+    const sm = scoreTxt.match(SCORE_RE);
+    if (sm) {
+      golesHome = Number(sm[1]);
+      golesAway = Number(sm[2]);
+    }
+
+    // Fecha y hora del bloque izquierdo
+    const fullText = stripTags(body);
+    const dateM = fullText.match(DATE_RE) || fullText.match(DATE_TXT_RE);
+    const timeM = fullText.match(TIME_RE);
+    const { date, dateLabel, cleanTime, timeKnown } = parseDateTime(dateM?.[0] || "", timeM?.[0] || "");
+
+    // Pista / Campo
+    let pista = "";
+    const pm = fullText.match(/Campo:\s*([^|]+?)(?:\s+(?:Final|Programado|Aplazado|En juego|Suspendido)\b|$)/i);
+    if (pm) pista = pm[1].replace(/[·|\-\s]+$/, "").trim();
+    const venue = polideportivo && pista && !polideportivo.toLowerCase().includes(pista.toLowerCase())
+      ? `${polideportivo} · ${pista}`
+      : (polideportivo || pista);
+
+    let status = "Programado";
+    for (const st of ["Final", "En juego", "Aplazado", "Suspendido", "Programado"]) {
+      if (new RegExp(`\\b${st}\\b`, "i").test(fullText)) {
+        status = st;
+        break;
+      }
+    }
+    if (golesHome !== null && status === "Programado") status = "Final";
+
+    matches.push({
+      jornada: jornadaNum,
+      date,
+      dateLabel,
+      time: cleanTime,
+      timeKnown,
+      home,
+      away,
+      golesHome,
+      golesAway,
+      venue,
+      status,
+      url: new URL(href, calUrl).href,
+      isGameOver: TEAM_RE.test(home) || TEAM_RE.test(away),
+    });
+  }
+
+  // Equipo que descansa
+  let descansa = null;
+  const dIdx = html.indexOf(">Descansa<");
+  if (dIdx > 0) {
+    const slice = html.slice(Math.max(0, dIdx - 1200), dIdx);
+    const sp = [...slice.matchAll(/<span[^>]*overflow-wrap:break-word[^>]*>([\s\S]*?)<\/span>/g)];
+    if (sp.length) descansa = stripTags(sp[sp.length - 1][1]);
+  }
+
+  return { numero: jornadaNum, matches, descansa };
+}
+
+function toGoMatch(m) {
+  const isHome = TEAM_RE.test(m.home);
+  const rival = (isHome ? m.away : m.home).slice(0, 60);
+  const res = {
+    rival,
+    isHome,
+    date: m.date,
+    timeKnown: m.timeKnown,
+    jornada: m.jornada,
+    venue: m.venue,
+    crest: crestFor(rival),
+    matchUrl: m.url,
+    status: m.status,
+  };
+  if (m.golesHome !== null && m.golesAway !== null) {
+    res.golesGO = isHome ? m.golesHome : m.golesAway;
+    res.golesRival = isHome ? m.golesAway : m.golesHome;
+  }
+  return res;
+}
+
+async function fetchAllLeagueData(leagueUrl) {
+  const base = leagueUrl.replace(/\/clasificacion\/?$/, "").replace(/\/$/, "");
+  const clasUrl = `${base}/clasificacion`;
+  const calUrl = `${base}/calendario`;
+
+  const clasHtml = await fetchHtml(clasUrl);
+  const teams = parseStandings(clasHtml);
+
+  const calHtml = await fetchHtml(calUrl);
+  const { jornadas, selected, fase, grupo } = discoverJornadas(calHtml);
+
+  const jornadasData = [];
+  const goMatches = [];
+  for (const j of jornadas) {
+    const jHtml = j === selected
+      ? calHtml
+      : await fetchHtml(fase && grupo ? `${calUrl}?fase=${fase}&grupo=${grupo}&j=${j}` : `${calUrl}?j=${j}`);
+    const jd = parseJornadaPage(jHtml, j, calUrl);
+    jornadasData.push(jd);
+    for (const m of jd.matches) {
+      if (m.isGameOver) goMatches.push(toGoMatch(m));
+    }
+  }
+  return { teams, jornadasData, selected, goMatches, clasUrl, calUrl };
+}
+
+// ---------------------------------------------------------------- Firestore + Push
+function findExistingDoc(existing, m) {
+  const rivalSlug = norm(m.rival);
+  if (m.jornada != null) {
+    for (const [id, d] of existing) {
+      if (d.jornada === m.jornada) return [id, d];
+    }
+  }
+  const cands = [...existing.entries()].filter(([, d]) => norm(d.rival) === rivalSlug);
+  if (cands.length === 1) return cands[0];
+  if (cands.length > 1) {
+    const sameSide = cands.filter(([, d]) => (d.isHome !== false) === m.isHome);
+    if (sameSide.length === 1) return sameSide[0];
+    if (m.date) {
+      const pool = sameSide.length ? sameSide : cands;
+      pool.sort((a, b) => {
+        const da = a[1].date?.toDate ? a[1].date.toDate() : a[1].date;
+        const db = b[1].date?.toDate ? b[1].date.toDate() : b[1].date;
+        return Math.abs((da ? da.getTime() : 9e15) - m.date.getTime()) - Math.abs((db ? db.getTime() : 9e15) - m.date.getTime());
+      });
+      return pool[0];
+    }
+    return cands[0];
+  }
+  return [null, null];
+}
+
+function newMatchId(m) {
+  if (m.date) {
+    const p = madridParts(m.date);
+    return `m-${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}-${norm(m.rival)}`;
+  }
+  return `j${String(m.jornada || 0).padStart(2, "0")}-${norm(m.rival)}`;
+}
+
+async function sendPush(db, messaging, title, body, link) {
+  const snap = await db.collection("tokens").get();
+  const tokens = [];
+  for (const doc of snap.docs) {
+    const t = doc.data();
+    if (t.token) tokens.push({ uid: doc.id, token: t.token });
+  }
+  if (!tokens.length) {
+    console.log("  (no hay móviles con notificaciones activadas)");
+    return 0;
+  }
+  let ok = 0;
+  for (let i = 0; i < tokens.length; i += 500) {
+    const chunk = tokens.slice(i, i + 500);
+    const resp = await messaging.sendEachForMulticast({
+      tokens: chunk.map((c) => c.token),
+      webpush: {
+        headers: { Urgency: "high", TTL: "86400" },
+        data: { title, body, link: link || "" },
+        notification: { title, body, icon: "icons/icon-192.png", badge: "icons/icon-96.png" },
+        fcmOptions: link ? { link } : undefined,
+      },
+    });
+    for (let k = 0; k < resp.responses.length; k++) {
+      const r = resp.responses[k];
+      if (r.success) ok++;
+      else if (["messaging/registration-token-not-registered", "messaging/mismatched-credential"].includes(r.error?.code)) {
+        await db.collection("tokens").doc(chunk[k].uid).delete().catch(() => {});
+      }
+    }
+  }
+  console.log(`  notificación enviada a ${ok}/${tokens.length} móviles`);
+  return ok;
+}
+
+async function main() {
+  const dryRun = process.argv.includes("--dry-run");
+  const stamp = new Date().toLocaleString("es-ES", { timeZone: TZ });
+  console.log(`\n[${stamp}] Iniciando sincronización Liga Comarcal...`);
+
+  if (dryRun) {
+    const { teams, jornadasData, selected, goMatches } = await fetchAllLeagueData(DEFAULT_LEAGUE_URL);
+    console.log(`Clasificación: ${teams.length} equipos`);
+    for (const t of teams) {
+      console.log(`  ${String(t.pos).padStart(2)}. ${t.name.padEnd(26)} ${String(t.pts).padStart(2)} pts | PJ ${t.pj} | DG ${String(t.dg).padStart(3)} | ${t.form}`);
+    }
+    console.log(`\nCalendario: ${jornadasData.length} jornadas (actual: J${selected})`);
+    for (const jd of jornadasData) {
+      console.log(`  J${String(jd.numero).padStart(2, "0")}: ${jd.matches.length} partidos · descansa: ${jd.descansa || "—"}`);
+    }
+    console.log(`\nPartidos Game Over FC (${goMatches.length}):`);
+    for (const m of goMatches) {
+      const d = m.date ? (m.timeKnown ? human(m.date) : human(m.date, false) + " (sin hora)") : "sin fecha";
+      const sc = m.golesGO != null ? `${m.golesGO}-${m.golesRival}` : "—";
+      console.log(`  J${String(m.jornada).padStart(2, "0")} | ${m.isHome ? "vs" : "@"} ${m.rival.padEnd(26)} | ${sc.padEnd(5)} | ${d} | ${m.venue}`);
+    }
+    return;
+  }
+
+  const keyPath = process.env.GOOGLE_APPLICATION_CREDENTIALS || path.join(__dirname, "service-account.json");
+  if (!fs.existsSync(keyPath)) {
+    console.error(`ERROR: No encuentro el archivo de credenciales en:\n  ${keyPath}`);
+    console.error("Consulta GUIA_SYNC_LOCAL.md para ver cómo descargarlo desde Firebase.");
+    process.exit(1);
+  }
+
+  const admin = (await import("firebase-admin")).default;
+  const serviceAccount = JSON.parse(fs.readFileSync(keyPath, "utf8"));
+  if (!admin.apps.length) {
+    admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
+  }
+  const db = admin.firestore();
+  const messaging = admin.messaging();
+
+  const cfgSnap = await db.collection("config").doc("app").get();
+  const cfg = {
+    pollWeekday: 3, pollHour: 20, leagueUrl: DEFAULT_LEAGUE_URL, leagueSync: true,
+    ...(cfgSnap.exists ? cfgSnap.data() : {}),
+  };
+  if (cfg.leagueSync === false) {
+    console.log("Sincronización desactivada en Admin -> Ajustes (leagueSync = false).");
+    return;
+  }
+
+  const { teams, jornadasData, selected, goMatches, clasUrl, calUrl } = await fetchAllLeagueData(cfg.leagueUrl || DEFAULT_LEAGUE_URL);
+
+  if (teams.length) {
+    await db.collection("config").doc("clasificacion").set({
+      teams, url: clasUrl, updatedAt: new Date(), source: "liga",
+    });
+    console.log(`✔ Clasificación actualizada: ${teams.length} equipos`);
+  }
+
+  if (jornadasData.length) {
+    const serialized = jornadasData.map((jd) => ({
+      numero: jd.numero,
+      descansa: jd.descansa,
+      matches: jd.matches.map((m) => ({
+        date: m.date ? m.date.toISOString() : null,
+        dateLabel: m.dateLabel,
+        time: m.time,
+        timeKnown: m.timeKnown,
+        home: m.home,
+        away: m.away,
+        golesHome: m.golesHome,
+        golesAway: m.golesAway,
+        venue: m.venue,
+        status: m.status,
+        url: m.url,
+        isGameOver: m.isGameOver,
+      })),
+    }));
+    await db.collection("config").doc("calendario_liga").set({
+      jornadas: serialized,
+      currentJornada: selected,
+      totalJornadas: serialized.length,
+      url: calUrl,
+      updatedAt: new Date(),
+    });
+    const total = serialized.reduce((a, j) => a + j.matches.length, 0);
+    console.log(`✔ Calendario de toda la liga actualizado: ${serialized.length} jornadas · ${total} partidos`);
+  }
+
+  // Upsert de partidos de Game Over FC
+  const existingSnap = await db.collection("matches").get();
+  const existing = new Map(existingSnap.docs.map((d) => [d.id, d.data()]));
+  let changed = 0;
+  for (const m of goMatches) {
+    const [docId, old] = findExistingDoc(existing, m);
+    const ref = db.collection("matches").doc(docId || newMatchId(m));
+
+    if (old && old.manual && old.source !== "calendario") {
+      const extra = {};
+      if (m.jornada && !old.jornada) extra.jornada = m.jornada;
+      if (m.matchUrl && !old.matchUrl) extra.matchUrl = m.matchUrl;
+      if (Object.keys(extra).length) { await ref.update(extra); changed++; }
+      continue;
+    }
+
+    const data = {};
+    for (const [k, v] of Object.entries(m)) {
+      if (v !== null && v !== undefined && v !== "") data[k] = v;
+    }
+    data.source = "liga";
+    data.manual = false;
+    if (old?.crest && !data.crest) delete data.crest;
+
+    const oldDate = old?.date?.toDate ? old.date.toDate() : (old?.date || null);
+    const dateChanged = Boolean(old && oldDate?.getTime() !== m.date?.getTime());
+    if (m.date && m.timeKnown && (dateChanged || !old?.pollDeadline)) {
+      data.pollDeadline = computeDeadline(m.date, cfg);
+    }
+
+    if (!old) {
+      data.votes = {};
+      data.notified = false;
+      await ref.set(data);
+      existing.set(ref.id, data);
+      changed++;
+    } else {
+      const diff = {};
+      for (const [k, v] of Object.entries(data)) {
+        const ov = old[k]?.toDate ? old[k].toDate() : old[k];
+        if (v instanceof Date && ov instanceof Date) {
+          if (v.getTime() !== ov.getTime()) diff[k] = v;
+        } else if (ov !== v) {
+          diff[k] = v;
+        }
+      }
+      if (Object.keys(diff).length) {
+        await ref.update(diff);
+        Object.assign(old, diff);
+        changed++;
+      }
+    }
+  }
+  console.log(`✔ Partidos Game Over FC: ${goMatches.length} leídos · ${changed} actualizados`);
+
+  // Notificaciones push si hay hora publicada o cambiada
+  const limit = new Date(Date.now() - 3 * 3600_000);
+  const pendingSnap = await db.collection("matches").where("timeKnown", "==", true).get();
+  for (const snap of pendingSnap.docs) {
+    const m = snap.data();
+    const d = m.date?.toDate ? m.date.toDate() : null;
+    if (!d || d < limit) continue;
+    if (m.golesGO != null && m.golesRival != null) continue;
+    const updates = {};
+    let dl = m.pollDeadline?.toDate ? m.pollDeadline.toDate() : null;
+    if (!dl) {
+      dl = computeDeadline(d, cfg);
+      updates.pollDeadline = dl;
+    }
+    const dStamp = d.toISOString();
+    if (m.notifiedFor !== dStamp) {
+      const isChange = Boolean(m.notifiedFor);
+      const lugar = m.isHome !== false ? "en casa 🏠" : "fuera 🚌";
+      const donde = m.venue ? ` en ${m.venue}` : "";
+      const title = isChange ? "🕘 Cambio de hora del partido" : "⚽ ¡Hora del partido publicada!";
+      const body = `Vuestro partido contra ${m.rival} (${lugar}) es el ${human(d)}${donde}. ¡Empezad a apuntaros a la lista antes del ${human(dl)}!`;
+      console.log(`🔔 Notificando: ${body}`);
+      await sendPush(db, messaging, title, body, process.env.APP_URL || DEFAULT_APP_URL);
+      updates.notified = true;
+      updates.notifiedFor = dStamp;
+    }
+    if (Object.keys(updates).length) await snap.ref.update(updates);
+  }
+  console.log("Sincronización completada.");
+}
+
+main().catch((err) => {
+  console.error("ERROR:", err);
+  process.exit(1);
+});
