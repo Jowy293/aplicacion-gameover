@@ -2,8 +2,8 @@
 // Las notificaciones las muestra SIEMPRE este archivo (con la app abierta o cerrada, en Android y en iPhone),
 // sin depender de la librería de Firebase en segundo plano.
 
-const CACHE = "gofc-v39";
-const SHELL = ["./", "./index.html", "./styles.css?v=39", "./app.js?v=39", "./firebase-config.js",
+const CACHE = "gofc-v41";
+const SHELL = ["./", "./index.html", "./styles.css?v=41", "./app.js?v=41", "./firebase-config.js",
   "./manifest.json?v=7", "./icons/logo.png?v=5", "./icons/icon-192.png?v=4"];
 
 self.addEventListener("message", (e) => {
@@ -46,7 +46,7 @@ self.addEventListener("fetch", (e) => {
 
 function parsePush(e) {
   let p = {};
-  try { p = e.data ? e.data.json() : {}; } catch (_) { try { p = { notification: { body: e.data.text() } }; } catch (__) {} }
+  try { p = e.data ? e.data.json() : {}; } catch (_) { try { p = { notification: { body: e.data.text() } }; } catch (__) { } }
   const d = p.data || {};
   const n = p.notification || {};
   return {
@@ -70,7 +70,7 @@ self.addEventListener("notificationclick", (e) => {
   e.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
     for (const c of list) {
       if (c.url.startsWith(self.registration.scope) && "focus" in c) {
-        if ("navigate" in c && link !== self.registration.scope) c.navigate(link).catch(() => {});
+        if ("navigate" in c && link !== self.registration.scope) c.navigate(link).catch(() => { });
         return c.focus();
       }
     }

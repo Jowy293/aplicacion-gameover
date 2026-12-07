@@ -1,10 +1,11 @@
 {
-  "version": "39",
+  "version": "41",
   "iconsVersion": "4",
-  "notes": "Roles de Fotógrafo, Entrenador, Entrenador de porteros e Invitado + control editable de permisos y pestañas visibles",
+  "notes": "Motor de cuotas 100% estadístico en Over 365 basado en clasificación, goles, tarjetas, titularidades y notas medias",
   "changes": [
-    "🎭 Nuevos roles seleccionables: Administrador, Entrenador, Entrenador de porteros, Fotógrafo, Jugador e Invitado (con preajustes automáticos).",
-    "🔑 Control total de qué puede hacer cada usuario: votar asistencia, valorar, jugar Fantasy/Bet365, subir fotos, editar partidos, multas, cuotas o avisos.",
-    "📱 Control de pestañas visibles: elige exactamente qué pestañas (Partidos, Entrenos, Fantasy, Fotos, Clasif., Multas) puede ver cada usuario."
+    "📊 Over 365 100% estadístico: todas las cuotas (1X2, goles, marcador exacto, jugadores y especiales) se calculan con datos reales de la liga y del equipo.",
+    "⚽ Cuotas de goleadores ajustadas al ataque de Game Over frente a la defensa real de cada rival.",
+    "🟨 Cuotas de tarjetas y roja calculadas según la media real de tarjetas por partido del equipo y de cada jugador.",
+    "👟 Cuotas de titularidad y 🌟 MVP calculadas con las alineaciones previas y las notas medias reales de la temporada."
   ]
 }

@@ -59,7 +59,7 @@ const ROLE_LABELS = {
 const ALL_TABS = [
   ["partidos", "⚽ Partidos"],
   ["entrenos", "🏃 Entrenos"],
-  ["fantasy", "🎯 Fantasy / Bet365"],
+  ["fantasy", "🎯 Fantasy / Over 365"],
   ["fotos", "📷 Fotos"],
   ["clasif", "🏆 Clasificación"],
   ["multas", "🐷 Multas"],
@@ -182,7 +182,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "39";
+const APP_VERSION = "41";
 const ICONS_VERSION = "4";
 let pendingUpdate = null;
 
@@ -722,7 +722,7 @@ function viewMatches() {
     ${toggle}
     ${clubHudHtml()}
     <div class="quick-strip">
-      ${canSeeTab("fantasy") ? `<button type="button" class="qbtn" data-act="go-bet"><span>🎰</span>Bet365</button>` : ""}
+      ${canSeeTab("fantasy") ? `<button type="button" class="qbtn" data-act="go-bet"><span>🎰</span>Over 365</button>` : ""}
       ${canSeeTab("entrenos") ? `<button type="button" class="qbtn" data-act="tab" data-tab="entrenos"><span>🏃</span>Entreno</button>` : ""}
       ${canSeeTab("clasif") ? `<button type="button" class="qbtn" data-act="tab" data-tab="clasif"><span>🏆</span>Clasif.</button>` : ""}
       ${canSeeTab("multas") ? `<button type="button" class="qbtn" data-act="tab" data-tab="multas"><span>🐷</span>Hucha</button>` : ""}
@@ -1125,19 +1125,31 @@ function computeMatchOdds(m) {
   const expRV = Math.max(0.8, Math.min(6.5, ((rv.gfAvg + go.gcAvg) / 2) / homeAdv));
   const expTot = expGO + expRV;
 
-  // Probabilidades 1 X 2 desde Poisson + fuerza en clasificación y racha
-  let p1 = 0, pX = 0, p2 = 0;
+  // Probabilidades 1 X 2 desde Poisson + posición real en tabla + puntos/partido + racha
+  let p1 = 0, pX = 0, p2 = 0, pGol3 = 0;
   for (let i = 0; i <= 12; i++) {
     const pi = poissonProb(expGO, i);
     for (let j = 0; j <= 12; j++) {
       const p = pi * poissonProb(expRV, j);
       if (i > j) p1 += p; else if (i === j) pX += p; else p2 += p;
+      if (i - j >= 3) pGol3 += p;
     }
   }
-  const strDiff = ((go.pts / go.pj) - (rv.pts / rv.pj)) * 0.08 + (go.formPts - rv.formPts) * 0.008;
-  p1 = Math.max(0.08, Math.min(0.84, p1 + strDiff));
-  p2 = Math.max(0.08, Math.min(0.84, p2 - strDiff));
-  pX = Math.max(0.09, 1 - p1 - p2);
+  const posDiff = (rv.pos - go.pos) * 0.015; // positivo si GO está mejor clasificado
+  const strDiff = ((go.pts / go.pj) - (rv.pts / rv.pj)) * 0.08 + posDiff + (go.formPts - rv.formPts) * 0.008;
+  p1 = Math.max(0.07, Math.min(0.85, p1 + strDiff));
+  p2 = Math.max(0.07, Math.min(0.85, p2 - strDiff));
+  pX = Math.max(0.08, 1 - p1 - p2);
+
+  // Estadísticas reales de tarjetas de Game Over FC en los partidos jugados
+  const playedGO = S.matches.filter(resultOf);
+  const nPlayed = Math.max(1, playedGO.length);
+  const totCards = playedGO.reduce((a, x) => a + Object.values(x.cards || {}).reduce((s, c) => s + (+c?.y || 0) + (+c?.r || 0), 0), 0);
+  const totReds = playedGO.reduce((a, x) => a + Object.values(x.cards || {}).reduce((s, c) => s + (+c?.r || 0), 0), 0);
+  const cardsAvg = totCards / nPlayed;
+  const redRate = Math.max(0.05, Math.min(0.45, (totReds + 0.3) / (nPlayed + 2)));
+  const hatCount = playedGO.filter((x) => Object.values(x.goals || {}).some((n) => +n >= 3)).length;
+  const hatProb = Math.max(0.04, Math.min(0.45, ((hatCount + 0.35) / (nPlayed + 2.5)) * (expGO / Math.max(1.5, go.gfAvg))));
 
   // Bonificación extra al equipo con menos probabilidades (underdog bonus)
   const boost1 = p1 < 0.34 ? 1.25 : p1 < 0.44 ? 1.12 : 1;
@@ -1160,7 +1172,7 @@ function computeMatchOdds(m) {
   const pBtts = poissonAtLeast(expGO, 1) * poissonAtLeast(expRV, 1);
 
   return {
-    go, rv, expGO, expRV, expTot,
+    go, rv, expGO, expRV, expTot, cardsAvg, redRate, hatProb, pGol3,
     underdog: p1 < p2 - 0.08 ? "GO" : p2 < p1 - 0.08 ? "RV" : null,
     exactOdd: (g, r) => probToOdd(poissonProb(expGO, g) * poissonProb(expRV, r), 1.15),
     markets: [
@@ -1199,19 +1211,34 @@ function computeMatchOdds(m) {
   };
 }
 
-function playerPropOdds(pid) {
-  const played = Math.max(1, S.matches.filter(resultOf).length);
+function playerPropOdds(pid, oddsData) {
+  const playedMs = S.matches.filter(resultOf);
+  const played = Math.max(1, playedMs.length);
   const g = playerGoals(pid).total;
-  const gRate = Math.max(0.08, (g + 0.45) / (played + 1.5));
+  const attackFactor = oddsData ? Math.max(0.65, Math.min(1.5, oddsData.expGO / Math.max(1.5, oddsData.go.gfAvg))) : 1;
+  const gRate = Math.max(0.06, ((g + 0.35) / (played + 1.5)) * attackFactor);
   const cRow = cardsTable().find(([id]) => id === pid)?.[1];
   const cTot = (cRow?.y || 0) + (cRow?.r || 0) * 1.5;
-  const cRate = Math.max(0.07, (cTot + 0.35) / (played + 2));
+  const cRate = Math.max(0.06, (cTot + 0.3) / (played + 2));
+
+  // Probabilidad real de ser titular según alineaciones previas + asistencia
+  const withLineup = playedMs.filter((m) => m.lineup?.starters?.length || m.lineup?.gk);
+  const starts = withLineup.filter((m) => m.lineup?.gk === pid || (m.lineup?.starters || []).includes(pid)).length;
+  const titRate = withLineup.length
+    ? Math.max(0.15, Math.min(0.85, (starts + 0.6) / (withLineup.length + 1.5)))
+    : 0.48;
+
+  // Probabilidad real de ser MVP según su nota media de temporada
+  const sr = seasonRatings();
+  const avg = sr[pid]?.avg ?? 6.2;
+  const mvpProb = Math.max(0.06, Math.min(0.38, 0.12 + (avg - 6.2) * 0.08));
+
   return {
-    gol: probToOdd(Math.min(0.68, gRate), g === 0 ? 1.15 : 1),
-    dob: probToOdd(Math.min(0.32, gRate * gRate * 0.72), 1.18),
-    tar: probToOdd(Math.min(0.55, cRate), cTot === 0 ? 1.15 : 1),
-    tit: 1.75,
-    mvp: 5.50,
+    gol: probToOdd(Math.min(0.72, gRate), g === 0 ? 1.15 : 1),
+    dob: probToOdd(Math.min(0.34, gRate * gRate * 0.72), 1.18),
+    tar: probToOdd(Math.min(0.58, cRate), cTot === 0 ? 1.15 : 1),
+    tit: probToOdd(titRate),
+    mvp: probToOdd(mvpProb, 1.12),
   };
 }
 
@@ -1219,12 +1246,13 @@ const DEFAULT_CUSTOM_SPECIALS = [
   { id: "cordon-enrique", label: "👟 A Enrique se le desata el cordón +3 veces", odd: 3.50, bonus: true },
 ];
 
-function betSpecials() {
+function betSpecials(oddsData) {
+  const pTar3 = oddsData ? poissonAtLeast(Math.max(0.8, oddsData.cardsAvg), 3) : 0.34;
   const builtin = [
-    { code: "bet:sp:hat", label: "🎩 Hat-Trick de un jugador GO", odd: 5.80, bonus: true },
-    { code: "bet:sp:red", label: "🟥 Tarjeta roja en Game Over", odd: 4.90, bonus: true },
-    { code: "bet:sp:tar3", label: "🟨 3+ tarjetas en Game Over", odd: 2.65, bonus: false },
-    { code: "bet:sp:gol3", label: "💥 Goleada: GO gana por 3+", odd: 5.20, bonus: true },
+    { code: "bet:sp:hat", label: "🎩 Hat-Trick de un jugador GO", odd: probToOdd(oddsData?.hatProb ?? 0.16, 1.12), bonus: true },
+    { code: "bet:sp:red", label: "🟥 Tarjeta roja en Game Over", odd: probToOdd(oddsData?.redRate ?? 0.18, 1.10), bonus: true },
+    { code: "bet:sp:tar3", label: `🟨 3+ tarjetas GO (media ${oddsData ? oddsData.cardsAvg.toFixed(1) : "2.0"}/part.)`, odd: probToOdd(pTar3), bonus: false },
+    { code: "bet:sp:gol3", label: "💥 Goleada: GO gana por 3+", odd: probToOdd(Math.max(0.04, oddsData?.pGol3 ?? 0.18), 1.15), bonus: true },
   ];
   const custom = (S.betCustom?.specials ?? DEFAULT_CUSTOM_SPECIALS).map((c) => ({
     code: `bet:cu:${c.id}`,
@@ -1241,8 +1269,8 @@ function betAdminForm() {
   const list = S.betCustom?.specials ?? DEFAULT_CUSTOM_SPECIALS;
   const row = (c = {}) => `<div class="ft-row"><input name="bl" placeholder="Ej: A Enrique se le desata el cordón +3 veces" value="${esc(c.label || "")}"><input name="bo" type="number" step="0.05" inputmode="decimal" min="1.05" placeholder="Cuota" value="${esc(c.odd ?? "")}"><input type="hidden" name="bi" value="${esc(c.id || "")}"><button type="button" class="btn sm" data-act="ft-del">✕</button></div>`;
   openModal(`<form data-form="betcustom">
-    <h3>⚙️ Cuotas especiales Bet365</h3>
-    <p class="muted small">Crea cuotas personalizadas para el equipo (las verán todos en <b>Bet365 → 🔥 Especiales</b>). Al terminar el partido podrás marcar cuáles se cumplieron.</p>
+    <h3>⚙️ Cuotas especiales Over 365</h3>
+    <p class="muted small">Crea cuotas personalizadas para el equipo (las verán todos en <b>Over 365 → 🔥 Especiales</b>). Al terminar el partido podrás marcar cuáles se cumplieron.</p>
     <div id="ftRows">${list.map(row).join("")}</div>
     <button type="button" class="btn sm" data-act="ft-add">➕ Añadir cuota nueva</button>
     <template id="ftTpl">${row()}</template>
@@ -1270,7 +1298,7 @@ function betResolveForm(mid) {
   const hits = m.customHits || {};
   openModal(`<form data-form="betresolve" data-id="${mid}">
     <h3>✅ Resolver cuotas especiales · ${esc(m.rival)}</h3>
-    <p class="muted small">Marca las cuotas especiales que SÍ se cumplieron en este partido para calcular los puntos de Bet365:</p>
+    <p class="muted small">Marca las cuotas especiales que SÍ se cumplieron en este partido para calcular los puntos de Over 365:</p>
     ${customs.map((c) => `<label class="check"><input type="checkbox" name="ch_${esc(c.id)}" ${hits[c.id] === true ? "checked" : ""}> ${esc(c.label)} (@${c.odd.toFixed(2)})</label>`).join("") || `<p class="muted small">No hay cuotas personalizadas.</p>`}
     <div class="acts"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn primary" type="submit">Guardar resolución</button></div>
   </form>`);
@@ -1375,9 +1403,9 @@ function betOddForCode(code, oddsData) {
   }
   if (code.startsWith("bet:p:")) {
     const [, , kind, pid] = code.split(":");
-    return playerPropOdds(pid)[kind] || 2.5;
+    return playerPropOdds(pid, oddsData)[kind] || 2.5;
   }
-  const sp = betSpecials().find((s) => s.code === code);
+  const sp = betSpecials(oddsData).find((s) => s.code === code);
   if (sp) return sp.odd;
   return 1.80;
 }
@@ -1549,7 +1577,7 @@ function viewBet365(open, played) {
       </div>
       <div class="bet-pgrid">
         ${fp.map((p) => {
-          const po = playerPropOdds(p.id);
+          const po = playerPropOdds(p.id, odds);
           const odd = po[propKind];
           const code = `bet:p:${propKind}:${p.id}`;
           const on = draft.picks.includes(code);
@@ -1566,7 +1594,7 @@ function viewBet365(open, played) {
         ${hasPerm("canManageBet") ? `<button type="button" class="btn sm" data-act="bet-admin">⚙️ Poner cuotas</button>` : ""}
       </div>
       <div class="bet-opts" style="grid-template-columns:1fr 1fr">
-        ${betSpecials().map((s) => {
+        ${betSpecials(odds).map((s) => {
           const on = draft.picks.includes(s.code);
           return `<button type="button" class="bet-opt ${on ? "on" : ""}" data-act="bet-pick" data-id="${m.id}" data-g="sp-${s.code}" data-c="${s.code}">
             <span class="bo-l">${esc(s.label)}</span>
@@ -1579,7 +1607,7 @@ function viewBet365(open, played) {
 
     return `<div class="card bet-card">
       <div class="bet-head">
-        <div class="bet-brand">bet<b>365</b> <span>CREAR APUESTA · PUNTOS VIRTUALES</span></div>
+        <div class="bet-brand">over<b>365</b> <span>CREAR APUESTA · PUNTOS VIRTUALES</span></div>
         <span class="tag ok">ABIERTO</span>
       </div>
       <div class="vs" style="margin:10px 0">
@@ -1588,8 +1616,8 @@ function viewBet365(open, played) {
         <div class="team ${m.isHome === false ? "go" : ""}">${crestImg(ca, "lg")}${esc(a)}</div>
       </div>
       <div class="bet-stats">
-        <span>📊 <b>GO (#${odds.go.pos}):</b> ${odds.go.gfAvg.toFixed(1)} GF · ${odds.go.gcAvg.toFixed(1)} GC</span>
-        <span><b>${esc(m.rival)} (#${odds.rv.pos}):</b> ${odds.rv.gfAvg.toFixed(1)} GF · ${odds.rv.gcAvg.toFixed(1)} GC</span>
+        <span>📊 <b>GO (#${odds.go.pos} · ${odds.go.pts}pts):</b> ${odds.go.gfAvg.toFixed(1)} GF · ${odds.go.gcAvg.toFixed(1)} GC · 🟨 ${odds.cardsAvg.toFixed(1)}/p</span>
+        <span><b>${esc(m.rival)} (#${odds.rv.pos} · ${odds.rv.pts}pts):</b> ${odds.rv.gfAvg.toFixed(1)} GF · ${odds.rv.gcAvg.toFixed(1)} GC</span>
       </div>
       <p class="countdown" style="margin-bottom:10px">⏳ ${predDeadlineText(m)}</p>
       ${catBar}
@@ -1630,7 +1658,7 @@ function viewBet365(open, played) {
   }).filter(Boolean).join("");
 
   return `${cards}
-    <div class="section-title"><h3>🏆 Ranking Bet365 (Puntos virtuales)</h3></div>
+    <div class="section-title"><h3>🏆 Ranking Over 365 (Puntos virtuales)</h3></div>
     <div class="card" style="padding:4px 12px">${lb.length ? lb.map(([pid, v], i) => `<div class="rate-row flat ${pid === S.me ? "meRow" : ""}" data-act="player" data-id="${pid}">
       <span class="rk">${["🥇", "🥈", "🥉"][i] || i + 1}</span><span class="nm">${esc(pname(pid))}</span>
       <span class="muted small">${v.won}/${v.n} boletos</span><span class="avg hi">${v.pts}</span></div>`).join("")
@@ -1660,14 +1688,14 @@ async function saveBetSlip(mid, lockedOdd) {
 
 function viewFantasy() {
   const ft = S.fxTab || "quinteto";
-  const toggle = `<div class="subtabs" style="margin-top:4px">${[["quinteto", "🎯 Quinteto"], ["bet365", "🎰 Bet365"]].map(([k, l]) => `<button class="btn sm ${ft === k ? "on" : ""}" data-act="ftab" data-tab="${k}">${l}</button>`).join("")}</div>`;
+  const toggle = `<div class="subtabs" style="margin-top:4px">${[["quinteto", "🎯 Quinteto"], ["bet365", "🎰 Over 365"]].map(([k, l]) => `<button class="btn sm ${ft === k ? "on" : ""}" data-act="ftab" data-tab="${k}">${l}</button>`).join("")}</div>`;
   // abiertos a mano + el siguiente partido en automático
   const manual = S.matches.filter((m) => fxStatus(m) === "open" && predOpen(m));
   const auto = S.matches.find((m) => fxStatus(m) === "auto" && autoOpen(m) && toDate(m.date));
   const open = [...manual, ...(auto && !manual.includes(auto) ? [auto] : [])].sort((a, b) => (toDate(a.date)?.getTime() ?? 9e15) - (toDate(b.date)?.getTime() ?? 9e15));
   const t = fantasyTable();
   const played = S.matches.filter((m) => resultOf(m) && fxStatus(m) !== "off" && S.preds.get(m.id)?.size).reverse();
-  if (ft === "bet365") return `<div class="section-title"><h2>🎰 Bet365</h2><span class="muted small">Juego virtual</span></div>${toggle}${viewBet365(open, played)}`;
+  if (ft === "bet365") return `<div class="section-title"><h2>🎰 Over 365</h2><span class="muted small">Juego virtual</span></div>${toggle}${viewBet365(open, played)}`;
   const next = open.length ? open.map(fantasyOpenCard).join("")
     : `<div class="card empty">No hay ningún Fantasy abierto ahora mismo.${isAdmin() ? `<br><button class="btn sm primary" style="margin-top:10px" data-act="atab-fx">⚙️ Abrir uno (Admin → Fantasy)</button>` : ""}</div>`;
   return `<div class="section-title"><h2>🎯 Fantasy</h2></div>
@@ -2671,11 +2699,11 @@ function trainingForm(t = {}) {
 const PERM_DEFS = [
   ["canVote", "✋ Puede votar asistencia (partidos y entrenos)", true],
   ["canRate", "⭐ Puede valorar y comentar tras el partido", true],
-  ["canPlayFantasy", "🎯 Puede participar en Fantasy / Bet365", true],
+  ["canPlayFantasy", "🎯 Puede participar en Fantasy / Over 365", true],
   ["canUploadPhotos", "📷 Puede subir fotos y vídeos", false],
   ["canEditMatches", "📅 Puede editar partidos y resultados", false],
   ["canManageFines", "💸 Puede gestionar multas y precios", false],
-  ["canManageBet", "🎰 Puede poner y resolver cuotas Bet365", false],
+  ["canManageBet", "🎰 Puede poner y resolver cuotas Over 365", false],
   ["canSendPush", "🔔 Puede enviar avisos push", false],
 ];
 
