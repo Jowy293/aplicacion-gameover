@@ -598,7 +598,53 @@ async function main() {
     }
     if (Object.keys(updates).length) await snap.ref.update(updates);
   }
+
+  // Encuesta automática del entreno: martes a partir de las 09:00 (para el miércoles a las 20:00)
+  await ensureAutoTraining(db, messaging, cfg);
   console.log("Sincronización completada.");
+}
+
+async function ensureAutoTraining(db, messaging, cfg) {
+  if (cfg.trainingAuto === false) return;
+  const nowDate = new Date();
+  const p = madridParts(nowDate);
+  const openHour = Number(cfg.trainingOpenHour ?? 9);
+  const dlHour = Number(cfg.trainingDeadlineHour ?? 14);
+  const isTuesdayOpen = p.dow === 2 && p.hour >= openHour;
+  const isWednesdayCatchup = p.dow === 3 && p.hour < dlHour;
+  if (!isTuesdayOpen && !isWednesdayCatchup) return;
+
+  const daysUntilWed = p.dow === 3 ? 0 : ((3 - p.dow + 7) % 7 || 7);
+  const wedUtc = new Date(Date.UTC(p.year, p.month - 1, p.day + daysUntilWed));
+  const wy = wedUtc.getUTCFullYear();
+  const wm = wedUtc.getUTCMonth() + 1;
+  const wd = wedUtc.getUTCDate();
+  const isoDay = `${wy}-${String(wm).padStart(2, "0")}-${String(wd).padStart(2, "0")}`;
+
+  const ref = db.collection("trainings").doc(`t-${isoDay}`);
+  if ((await ref.get()).exists) return;
+  if (cfg.lastAutoTraining === isoDay) return;
+
+  const [hh, mm] = String(cfg.trainingTime || "20:00").split(":").map((x) => Number(x) || 0);
+  const start = madridDate(wy, wm, wd, hh, mm);
+  const dlRaw = madridDate(wy, wm, wd, dlHour, 0);
+  const deadline = dlRaw > start ? start : dlRaw;
+
+  await ref.set({
+    date: start,
+    time: `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`,
+    place: cfg.trainingPlace || "",
+    note: "",
+    pollDeadline: deadline,
+    votes: {},
+    notified: true,
+    source: "auto",
+  });
+  await db.collection("config").doc("app").set({ lastAutoTraining: isoDay }, { merge: true });
+  const title = p.dow === 3 ? "🏃 Entreno de hoy" : "🏃 Entreno de mañana";
+  const body = `¿Vienes al entreno del ${human(start)}? Vota antes de las ${String(dlHour).padStart(2, "0")}:00 del ${human(deadline, false)}.`;
+  console.log(`✔ Encuesta de entreno creada: ${body}`);
+  await sendPush(db, messaging, title, body, process.env.APP_URL || DEFAULT_APP_URL);
 }
 
 main().catch((err) => {

@@ -1,5 +1,5 @@
 {
-  "version": "22",
+  "version": "25",
   "iconsVersion": "4",
-  "notes": "Sincronización automática con ligacomarcal.com, calendario de toda la liga y auto-actualización"
+  "notes": "Encuesta automática de entrenos los martes a las 09:00 para el miércoles a las 20:00"
 }

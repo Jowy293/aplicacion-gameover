@@ -6,8 +6,8 @@ on:
     - cron: "17 * * * *"          # cada hora: avisos pendientes (hora del partido, Fantasy, fotos)
     - cron: "*/5 * * * *"         # cada 5 min: avisos (admin, partido, Fantasy, fotos) y recordatorios a quien no ha votado
     - cron: "*/15 7-21 * * 3"     # los miércoles cada 15 min: detectar la hora del partido cuanto antes
-    - cron: "0 8 * * 2"           # martes 10:00 Madrid en verano (UTC+2): encuesta del entreno
-    - cron: "0 9 * * 2"           # martes 10:00 Madrid en invierno (UTC+1): encuesta del entreno
+    - cron: "0 7 * * 2"           # martes 09:00 Madrid en verano (UTC+2): encuesta del entreno
+    - cron: "0 8 * * 2"           # martes 09:00 Madrid en invierno (UTC+1): encuesta del entreno
   workflow_dispatch:
     inputs:
       tarea:
@@ -45,7 +45,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then echo "tarea=${{ inputs.tarea }}" >> "$GITHUB_OUTPUT";
           elif [ "${{ github.event.schedule }}" = "*/5 * * * *" ]; then echo "tarea=avisos" >> "$GITHUB_OUTPUT";
-          elif [ "${{ github.event.schedule }}" = "0 9 * * 2" ] || [ "${{ github.event.schedule }}" = "0 8 * * 2" ]; then echo "tarea=entreno" >> "$GITHUB_OUTPUT";
+          elif [ "${{ github.event.schedule }}" = "0 8 * * 2" ] || [ "${{ github.event.schedule }}" = "0 7 * * 2" ]; then echo "tarea=entreno" >> "$GITHUB_OUTPUT";
           else echo "tarea=sync" >> "$GITHUB_OUTPUT"; fi
 
       - if: steps.t.outputs.tarea == 'inicializar'
@@ -61,7 +61,7 @@ jobs:
       - if: steps.t.outputs.tarea == 'publicar-reglas'
         run: python deploy_rules.py
       - if: steps.t.outputs.tarea == 'ajustes-entreno'
-        run: python -c "from common import init; init().collection('config').document('app').set({'trainingTime':'20:00','trainingDeadlineHour':14,'trainingOpenHour':10,'trainingAuto':True}, merge=True); print('Ajustes de entreno guardados')"
+        run: python -c "from common import init; init().collection('config').document('app').set({'trainingTime':'20:00','trainingDeadlineHour':14,'trainingOpenHour':9,'trainingAuto':True}, merge=True); print('Ajustes de entreno guardados')"
       - if: steps.t.outputs.tarea == 'migrar'
         run: python migrate.py
       - if: steps.t.outputs.tarea == 'avisos'

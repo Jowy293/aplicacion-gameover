@@ -25,8 +25,8 @@ const db = getFirestore(fb);
 
 const S = {
   uid: null, me: null, players: new Map(), matches: [], trainings: [],
-  cfg: { pollWeekday: 3, pollHour: 20, trainingTime: "20:00", trainingOpenHour: 10, trainingPlace: "", trainingAuto: true },
-  loaded: {}, albums: {}, photos: new Map(), fullCache: new Map(), fines: [], fineTypes: null, clas: null, ratings: new Map(), myKeys: {}, preds: new Map(), tab: "partidos", adminTab: "partidos", unsub: [], swReg: null,
+  cfg: { pollWeekday: 3, pollHour: 20, trainingTime: "20:00", trainingOpenHour: 9, trainingPlace: "", trainingAuto: true },
+  loaded: {}, entered: false, albums: {}, photos: new Map(), fullCache: new Map(), fines: [], fineTypes: null, clas: null, ratings: new Map(), myKeys: {}, preds: new Map(), tab: "partidos", adminTab: "partidos", unsub: [], swReg: null,
 };
 
 // ---------- utilidades ----------
@@ -145,12 +145,13 @@ function route() {
   if (mine && mine.uid === S.uid) S.justClaimed = null; // el servidor ya confirma la elección
   // el admin ha liberado el usuario (se ignora el instante en que la elección aún no ha llegado del servidor)
   if (mine && mine.uid !== S.uid && !(S.justClaimed === S.me && !mine.uid)) S.me = null;
-  if (!S.me) { started = false; $tabs.classList.add("hidden"); renderPick(); return; }
+  if (!S.me) { started = false; S.entered = false; $tabs.classList.add("hidden"); renderPick(); return; }
+  if (!S.entered) { $tabs.classList.add("hidden"); renderWelcome(); return; }
   if (!started) { started = true; startMain(); }
   render();
 }
 
-const APP_VERSION = "22";
+const APP_VERSION = "25";
 const ICONS_VERSION = "4";
 let pendingUpdate = null;
 
@@ -216,6 +217,28 @@ async function registerSW() {
   setInterval(checkForUpdates, 15 * 60 * 1000);
 }
 
+// ---------- pantalla de bienvenida / inicio de sesión ----------
+function renderWelcome() {
+  const p = me();
+  if (!p) return;
+  const sub = isStaff(p)
+    ? `${esc(p.position)} · GAME OVER FC`
+    : `Dorsal #${esc(p.number)}${p.position && p.position !== "Jugador" ? " · " + esc(p.position) : ""} · GAME OVER FC`;
+  $app.innerHTML = `
+    <div class="welcome-screen">
+      <div class="card hero welcome-card">
+        <span class="tag gold">BIENVENIDO</span>
+        <div class="welcome-jersey">${jersey(p, { size: 220 })}</div>
+        <h2 class="welcome-name">${esc(p.name)}</h2>
+        ${p.fullName && p.fullName.toUpperCase() !== String(p.name).toUpperCase() ? `<div class="welcome-full">${esc(p.fullName)}</div>` : ""}
+        <div class="muted small" style="margin-top:4px">${sub}</div>
+        ${p.role === "admin" ? `<div style="margin-top:8px"><span class="tag gold">ADMIN</span></div>` : ""}
+        <button class="btn primary block welcome-btn" data-act="enter-app">⚽ Iniciar sesión</button>
+      </div>
+    </div>
+    <button type="button" class="welcome-version" data-act="check-update" title="Comprobar actualizaciones">v${APP_VERSION}</button>`;
+}
+
 // ---------- selección de usuario ----------
 function renderPick() {
   const list = sortedPlayers();
@@ -229,7 +252,8 @@ function renderPick() {
           ${jersey(p)}
           <div class="lbl">${esc(p.fullName || p.name)}</div>
         </div>`).join("")}
-    </div>`;
+    </div>
+    <button type="button" class="welcome-version" data-act="check-update" title="Comprobar actualizaciones">v${APP_VERSION}</button>`;
 }
 
 async function claim(pid) {
@@ -247,6 +271,7 @@ async function claim(pid) {
     });
     S.me = pid;
     S.justClaimed = pid;
+    S.entered = true;
     const local = S.players.get(pid);
     if (local) local.uid = S.uid; // actualizar ya la copia local, sin esperar al servidor
     S.tab = "partidos";
@@ -368,7 +393,7 @@ function render() {
   setTimeout(() => { renderQueued = false; paint(); }, 25); // agrupa varias actualizaciones seguidas en un solo pintado
 }
 function paint() {
-  if (!S.me) return;
+  if (!S.me || !S.entered) return;
   if (S.tab === "admin" && !isAdmin()) S.tab = "partidos";
   renderTabs();
   const views = { partidos: viewMatches, entrenos: viewTrainings, fantasy: viewFantasy, fotos: viewPhotos, clasif: viewClas, mas: viewMore, perfil: viewProfile, multas: viewFines, admin: viewAdmin };
@@ -434,9 +459,11 @@ const CRESTS = {
   "dkv-brownsea-fs": "DKV-Brownsea FS", "fc-racing-alcoy": "FC Racing Alcoy", "la-cuina-de-jairo": "La Cuina de Jairo",
   "pd-juan-xxiii-b": "PD Juan XXIII B", "sercomac-fc": "Sercomac FC", "tex-textiles-fs": "Tex-Textiles FS",
 };
-const crestImg = (src, cls = "") => src
-  ? `<img class="crest-img ${cls}" src="${esc(src)}" alt="" loading="lazy">`
-  : `<span class="crest-img ph ${cls}">⚽</span>`;
+const crestImg = (src, cls = "") => {
+  if (!src) return `<span class="crest-img ph ${cls}">⚽</span>`;
+  const url = /^crests\//.test(src) && !src.includes("?v=") ? `${src}?v=5` : src;
+  return `<img class="crest-img ${cls}" src="${esc(url)}" alt="" loading="lazy">`;
+};
 const crests = (m) => m.isHome !== false ? [GO_CREST, m.crest] : [m.crest, GO_CREST];
 const score = (m) => resultOf(m) ? (m.isHome !== false ? `${m.golesGO} - ${m.golesRival}` : `${m.golesRival} - ${m.golesGO}`) : "vs";
 
@@ -644,7 +671,7 @@ function viewTrainings() {
   };
   return `${notifBanner()}
     <div class="section-title"><h2>Entrenos</h2></div>
-    ${current.length ? current.map(card).join("") : `<div class="card empty">La encuesta del entreno se abre el martes a las ${S.cfg.trainingOpenHour ?? 10}:00 y se cierra el miércoles a las ${S.cfg.trainingDeadlineHour ?? 14}:00. 💪</div>`}
+    ${current.length ? current.map(card).join("") : `<div class="card empty">La encuesta del entreno se abre el martes a las ${S.cfg.trainingOpenHour ?? 9}:00 y se cierra el miércoles a las ${S.cfg.trainingDeadlineHour ?? 14}:00. 💪</div>`}
     ${past.length ? `<div class="section-title"><h3>Anteriores</h3></div><div class="card" style="padding:4px 12px">${past.map((t) => {
       const y = Object.values(t.votes || {}).filter((v) => v === "si").length;
       return `<div class="admin-item"><span>${cap(fmtDay(toDate(t.date)))}</span><span class="tag ok">${y} fueron</span></div>`;
@@ -1435,7 +1462,12 @@ function piggyBank() {
     <div class="small">${total >= goal ? `🎉 ¡Objetivo conseguido! ${money(total)} de ${money(goal)}` : `${pct}% del objetivo · faltan <b>${money(goal - total)}</b> para los ${money(goal)}`}</div>
   </div>`;
 }
-const money = (n) => `${(+n || 0).toLocaleString("es-ES", { minimumFractionDigits: 0, maximumFractionDigits: 2 })} €`;
+const parsePrice = (v) => Math.round(Math.max(0, parseFloat(String(v ?? "").replace(",", ".")) || 0) * 100) / 100;
+const money = (n) => {
+  const v = Math.round((+n || 0) * 100) / 100;
+  const dec = Number.isInteger(v) ? 0 : 2;
+  return `${v.toLocaleString("es-ES", { minimumFractionDigits: dec, maximumFractionDigits: 2 })} €`;
+};
 const finesOf = (pid) => S.fines.filter((f) => f.playerId === pid);
 function fineRow(f, showName = true) {
   const d = toDate(f.date);
@@ -1478,7 +1510,7 @@ function fineForm(fid) {
     <label>Jugador</label><select name="playerId" required>${sortedPlayers().map((p) => `<option value="${p.id}" ${f.playerId === p.id ? "selected" : ""}>${esc(p.name)}${isStaff(p) ? "" : " #" + esc(p.number)}</option>`).join("")}</select>
     <label>Motivo</label><select name="typeId" data-fine-type>${types.map((t) => `<option value="${t.id}" data-price="${t.price}" ${(f.typeId || t0.id) === t.id ? "selected" : ""}>${esc(t.name)} (${money(t.price)})</option>`).join("")}<option value="otra" ${f.typeId === "otra" ? "selected" : ""}>Otra…</option></select>
     <label>Descripción (si es “Otra”)</label><input name="custom" value="${f.typeId === "otra" ? esc(f.name) : ""}" placeholder="Ej: no traer la equipación">
-    <div class="row2"><div><label>Precio (€)</label><input type="number" step="0.5" min="0" name="price" required value="${esc(f.price ?? t0.price ?? 0)}"></div>
+    <div class="row2"><div><label>Precio (€)</label><input type="number" step="0.01" inputmode="decimal" min="0" name="price" required value="${esc(f.price ?? t0.price ?? 0)}"></div>
       <div><label>Fecha</label><input type="date" name="date" required value="${toDateInput(toDate(f.date) || new Date())}"></div></div>
     <label>Nota (opcional)</label><input name="note" maxlength="120" value="${esc(f.note || "")}">
     <label class="check"><input type="checkbox" name="paid" ${f.paid ? "checked" : ""}> Ya está pagada</label>
@@ -1489,13 +1521,13 @@ async function saveFine(form) {
   const f = Object.fromEntries(new FormData(form));
   const t = fineTypes().find((x) => x.id === f.typeId);
   const name = f.typeId === "otra" ? (f.custom.trim() || "Otra multa") : t?.name || "Multa";
-  const data = { playerId: f.playerId, typeId: f.typeId, name, price: Math.max(0, +f.price || 0), date: Timestamp.fromDate(new Date(f.date + "T12:00")), note: f.note.trim(), paid: !!f.paid };
+  const data = { playerId: f.playerId, typeId: f.typeId, name, price: parsePrice(f.price), date: Timestamp.fromDate(new Date(f.date + "T12:00")), note: f.note.trim(), paid: !!f.paid };
   if (form.dataset.id) await updateDoc(doc(db, "fines", form.dataset.id), data);
   else await setDoc(doc(collection(db, "fines")), { ...data, createdAt: serverTimestamp() });
   toast("Multa guardada 💸");
 }
 function fineTypesForm() {
-  const row = (t = {}) => `<div class="ft-row"><input name="tn" placeholder="Motivo" value="${esc(t.name || "")}"><input name="tp" type="number" step="0.5" min="0" placeholder="€" value="${esc(t.price ?? "")}"><input type="hidden" name="ti" value="${esc(t.id || "")}"><button type="button" class="btn sm" data-act="ft-del">✕</button></div>`;
+  const row = (t = {}) => `<div class="ft-row"><input name="tn" placeholder="Motivo" value="${esc(t.name || "")}"><input name="tp" type="number" step="0.01" inputmode="decimal" min="0" placeholder="€" value="${esc(t.price ?? "")}"><input type="hidden" name="ti" value="${esc(t.id || "")}"><button type="button" class="btn sm" data-act="ft-del">✕</button></div>`;
   openModal(`<form data-form="finetypes">
     <h3>⚙️ Tipos de multa, precios y hucha</h3>
     <p class="muted small">Cambia el motivo o el precio, quita (✕) o añade tipos nuevos.</p>
@@ -1510,7 +1542,7 @@ function fineTypesForm() {
 async function saveFineTypes(form) {
   const fd = new FormData(form);
   const names = fd.getAll("tn"), prices = fd.getAll("tp"), ids = fd.getAll("ti");
-  const types = names.map((n, i) => ({ id: ids[i] || slug(n) || "tipo-" + i, name: n.trim(), price: Math.max(0, +prices[i] || 0) })).filter((t) => t.name);
+  const types = names.map((n, i) => ({ id: ids[i] || slug(n) || "tipo-" + i, name: n.trim(), price: parsePrice(prices[i]) })).filter((t) => t.name);
   await setDoc(doc(db, "config", "fines"), { types, goal: Math.max(1, +fd.get("goal") || 200) });
   if (fd.get("applyUnpaid")) {
     const bt = writeBatch(db); let n = 0;
@@ -1823,7 +1855,7 @@ function adminSettings() {
       <div><label>A las (hora)</label><input type="number" name="pollHour" min="0" max="23" value="${esc(c.pollHour)}"></div>
     </div>
     <h3 style="margin-top:16px">Entrenos</h3>
-    <label class="check"><input type="checkbox" name="trainingAuto" ${c.trainingAuto !== false ? "checked" : ""}> Abrir encuesta automática cada martes a las 10:00</label>
+    <label class="check"><input type="checkbox" name="trainingAuto" ${c.trainingAuto !== false ? "checked" : ""}> Abrir encuesta automática cada martes a las 09:00</label>
     <div class="row2">
       <div><label>Hora del entreno</label><input type="time" name="trainingTime" value="${esc(c.trainingTime || "")}"></div>
       <div><label>Cierre votación entreno (hora)</label><input type="number" name="trainingDeadlineHour" min="0" max="23" value="${esc(c.trainingDeadlineHour ?? 14)}"></div>
@@ -2002,6 +2034,8 @@ document.addEventListener("click", async (e) => {
   try {
     switch (act) {
       case "pick": return claim(id);
+      case "enter-app": S.entered = true; window.scrollTo(0, 0); return route();
+      case "check-update": return checkForUpdates(true);
       case "tab": if (b.dataset.tab === "fotos" && S.tab === "fotos") S.albumOpen = null; S.tab = b.dataset.tab; window.scrollTo(0, 0); return render();
       case "atab": S.adminTab = b.dataset.tab; return render();
       case "ctab": S.clasTab = b.dataset.tab; return render();

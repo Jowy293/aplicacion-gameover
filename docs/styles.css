@@ -186,8 +186,8 @@ dialog .acts .btn { flex: 1; }
 .empty { text-align: center; color: var(--muted); padding: 24px 8px; }
 
 /* Escudos */
-.crest-img { width: 28px; height: 28px; object-fit: contain; flex: none; display: inline-grid; place-items: center; font-size: 16px; }
-.crest-img.lg { width: 64px; height: 64px; display: block; margin: 0 auto 6px; font-size: 34px; filter: drop-shadow(0 3px 6px rgba(0,0,0,.45)); }
+.crest-img { width: 28px; height: 28px; object-fit: contain; border-radius: 6px; flex: none; display: inline-grid; place-items: center; font-size: 16px; filter: drop-shadow(0 1px 3px rgba(0,0,0,.45)); }
+.crest-img.lg { width: 64px; height: 64px; border-radius: 10px; display: block; margin: 0 auto 6px; font-size: 34px; filter: drop-shadow(0 3px 6px rgba(0,0,0,.45)); }
 .crest-img.ph { opacity: .5; }
 .rowteam { display: flex; align-items: center; gap: 8px; }
 
@@ -359,3 +359,18 @@ dialog { position: fixed; }
 .lstatus.final { color: var(--ok); }
 .lstatus.aplazado { color: var(--draw); }
 .lbye { text-align: center; padding: 10px 4px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--card-b); }
+
+/* Pantalla de bienvenida / inicio de sesión */
+.welcome-screen { min-height: calc(100dvh - 150px); display: flex; align-items: center; justify-content: center; padding: 8px 0 36px; }
+.welcome-card { width: 100%; max-width: 380px; text-align: center; padding: 24px 20px 22px; }
+.welcome-jersey { margin: 14px auto 8px; max-width: 220px; }
+.welcome-name { font-size: 34px; line-height: 1.05; color: var(--gold); margin: 4px 0 0; }
+.welcome-full { font-size: 15px; font-weight: 600; color: var(--text); margin-top: 2px; }
+.welcome-btn { margin-top: 20px; padding: 14px 16px; font-size: 16px; }
+.welcome-version {
+  position: fixed; right: 14px; bottom: calc(12px + var(--safe-b)); z-index: 30;
+  background: rgba(5, 22, 13, .82); border: 1px solid var(--card-b); border-radius: 999px;
+  color: var(--muted); font: 600 12px Inter, sans-serif; padding: 5px 11px; cursor: pointer;
+  backdrop-filter: blur(6px);
+}
+.welcome-version:active { color: var(--gold); border-color: var(--gold); }
