@@ -151,7 +151,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "28";
+const APP_VERSION = "30";
 const ICONS_VERSION = "4";
 let pendingUpdate = null;
 
@@ -393,13 +393,21 @@ function render() {
   renderQueued = true;
   setTimeout(() => { renderQueued = false; paint(); }, 25); // agrupa varias actualizaciones seguidas en un solo pintado
 }
+let lastViewKey = "";
 function paint() {
   if (!S.me || !S.entered) return;
   if (S.tab === "admin" && !isAdmin()) S.tab = "partidos";
   renderTabs();
   const views = { partidos: viewMatches, entrenos: viewTrainings, fantasy: viewFantasy, fotos: viewPhotos, clasif: viewClas, mas: viewMore, perfil: viewProfile, multas: viewFines, admin: viewAdmin };
   const ready = S.loaded.matches && S.loaded.players;
+  const viewKey = `${S.tab}|${S.matchTab || "go"}|${S.clasTab || "liga"}|${S.adminTab || ""}|${S.albumOpen || ""}|${S.leagueJornada || ""}`;
   morph($app, ready ? views[S.tab]() : `<div class="loading"><div class="ball"></div>Cargando…</div>`);
+  if (ready && viewKey !== lastViewKey) {
+    lastViewKey = viewKey;
+    $app.classList.remove("view-anim");
+    void $app.offsetWidth;
+    $app.classList.add("view-anim");
+  }
 }
 
 function notifBanner() {
