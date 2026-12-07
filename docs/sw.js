@@ -2,9 +2,13 @@
 // Las notificaciones las muestra SIEMPRE este archivo (con la app abierta o cerrada, en Android y en iPhone),
 // sin depender de la librería de Firebase en segundo plano.
 
-const CACHE = "gofc-v21";
-const SHELL = ["./", "./index.html", "./styles.css", "./app.js", "./firebase-config.js",
-  "./manifest.json", "./icons/logo.png?v=4", "./icons/icon-192.png"];
+const CACHE = "gofc-v22";
+const SHELL = ["./", "./index.html", "./styles.css?v=22", "./app.js?v=22", "./firebase-config.js",
+  "./manifest.json?v=4", "./icons/logo.png?v=4", "./icons/icon-192.png?v=4"];
+
+self.addEventListener("message", (e) => {
+  if (e.data === "SKIP_WAITING") self.skipWaiting();
+});
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -21,14 +25,20 @@ self.addEventListener("fetch", (e) => {
       fetch(e.request).then((r) => { c.put(e.request, r.clone()); return r; }))));
   }
 });
-// Red primero, caché si no hay conexión (solo archivos propios)
+// Red primero, caché si no hay conexión (solo archivos propios; version.json nunca se cachea)
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (url.pathname.endsWith("/version.json")) {
+    e.respondWith(fetch(e.request, { cache: "no-store" }));
+    return;
+  }
   e.respondWith(
-    fetch(e.request).then((r) => {
-      const copy = r.clone();
-      caches.open(CACHE).then((c) => c.put(e.request, copy));
+    fetch(e.request, { cache: "no-cache" }).then((r) => {
+      if (r.ok) {
+        const copy = r.clone();
+        caches.open(CACHE).then((c) => c.put(e.request, copy));
+      }
       return r;
     }).catch(() => caches.match(e.request).then((r) => r || caches.match("./index.html")))
   );

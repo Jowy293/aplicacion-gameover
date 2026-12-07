@@ -150,19 +150,70 @@ function route() {
   render();
 }
 
+const APP_VERSION = "22";
+const ICONS_VERSION = "4";
+let pendingUpdate = null;
+
+async function applyFullUpdate(remote) {
+  if ($modal.open || S.uploading) {
+    pendingUpdate = remote;
+    return;
+  }
+  const guardKey = `gofc-updated-${remote.version}`;
+  if (sessionStorage.getItem(guardKey)) return;
+  sessionStorage.setItem(guardKey, "1");
+  toast(`🔄 Actualizando a v${remote.version}…`);
+  try {
+    if ("caches" in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.filter((k) => k !== "gofc-fonts").map((k) => caches.delete(k)));
+    }
+    if (S.swReg) {
+      await S.swReg.update().catch(() => {});
+      if (S.swReg.waiting) S.swReg.waiting.postMessage("SKIP_WAITING");
+    }
+  } catch (e) { console.warn("update:", e); }
+  setTimeout(() => location.reload(), 500);
+}
+
+async function checkForUpdates(manual = false) {
+  try {
+    S.swReg?.update().catch(() => {});
+    const res = await fetch(`./version.json?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) return;
+    const remote = await res.json();
+    if (remote?.version && String(remote.version) !== APP_VERSION) {
+      return applyFullUpdate(remote);
+    }
+    // Aviso puntual en iPhone si cambian los iconos de inicio (en Android Chrome los actualiza solo desde manifest.json)
+    const savedIcons = localStorage.getItem("gofc-icons-v");
+    const remoteIcons = String(remote?.iconsVersion || ICONS_VERSION);
+    if (savedIcons && savedIcons !== remoteIcons && isIOS() && isStandalone()) {
+      localStorage.setItem("gofc-icons-v", remoteIcons);
+      toast("✨ Hay un icono nuevo: en iPhone borra el acceso directo y vuelve a añadirlo desde Safari (no pierdes tus datos).");
+    } else if (!savedIcons) {
+      localStorage.setItem("gofc-icons-v", remoteIcons);
+    }
+    if (manual) toast(`✅ Tienes la última versión (v${APP_VERSION})`);
+  } catch (e) {
+    if (manual) toast("No se pudo comprobar la versión ahora");
+  }
+}
+
 async function registerSW() {
-  if (!("serviceWorker" in navigator)) return;
-  try { S.swReg = await navigator.serviceWorker.register("./sw.js"); } catch (e) { console.warn(e); }
-  // Actualización automática: al volver a la app se busca versión nueva y, si la hay, se recarga sola
-  const hadController = !!navigator.serviceWorker.controller;
-  let reloading = false;
-  navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (!hadController || reloading || $modal.open || S.uploading) return; // no cortar si se está rellenando algo o subiendo fotos
-    reloading = true; location.reload();
-  });
-  const check = () => S.swReg?.update().catch(() => {});
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
-  setInterval(check, 30 * 60 * 1000);
+  if ("serviceWorker" in navigator) {
+    try { S.swReg = await navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }); } catch (e) { console.warn(e); }
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloading = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController || reloading || $modal.open || S.uploading) return;
+      reloading = true; location.reload();
+    });
+  }
+  checkForUpdates();
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkForUpdates(); });
+  window.addEventListener("pageshow", (e) => { if (e.persisted) checkForUpdates(); });
+  setInterval(checkForUpdates, 15 * 60 * 1000);
 }
 
 // ---------- selección de usuario ----------
@@ -2099,4 +2150,7 @@ document.addEventListener("change", (e) => {
 });
 document.addEventListener("input", (e) => { if (e.target.name?.startsWith("g_") || e.target.name === "golesGO") updateGoalSum(); });
 
-$modal.addEventListener("close", () => { S.openMatch = null; });
+$modal.addEventListener("close", () => {
+  S.openMatch = null;
+  if (pendingUpdate) { const u = pendingUpdate; pendingUpdate = null; applyFullUpdate(u); }
+});
