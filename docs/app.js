@@ -151,7 +151,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "31";
+const APP_VERSION = "33";
 const ICONS_VERSION = "4";
 let pendingUpdate = null;
 
@@ -226,14 +226,14 @@ function renderWelcome() {
     : `Dorsal #${esc(p.number)}${p.position && p.position !== "Jugador" ? " · " + esc(p.position) : ""} · GAME OVER FC`;
   $app.innerHTML = `
     <div class="welcome-screen">
-      <div class="card hero welcome-card">
-        <img src="icons/logo.png?v=5" alt="Game Over FC" class="welcome-logo">
-        <span class="tag gold">BIENVENIDO</span>
-        <div class="welcome-jersey">${jersey(p, { size: 220 })}</div>
+      <div class="card hero welcome-card glow-card">
+        <div class="welcome-ring"><img src="icons/logo.png?v=5" alt="Game Over FC" class="welcome-logo"></div>
+        <span class="tag gold">PLANTILLA 26/27</span>
+        <div class="welcome-jersey">${jersey(p, { size: 224 })}</div>
         <h2 class="welcome-name">${esc(p.name)}</h2>
         ${p.fullName && p.fullName.toUpperCase() !== String(p.name).toUpperCase() ? `<div class="welcome-full">${esc(p.fullName)}</div>` : ""}
         <div class="muted small" style="margin-top:4px">${sub}</div>
-        ${p.role === "admin" ? `<div style="margin-top:8px"><span class="tag gold">ADMIN</span></div>` : ""}
+        ${p.role === "admin" ? `<div style="margin-top:8px"><span class="tag wine">👑 ADMIN</span></div>` : ""}
         <button class="btn primary block welcome-btn" data-act="enter-app">⚽ Iniciar sesión</button>
       </div>
     </div>
@@ -400,7 +400,7 @@ function paint() {
   renderTabs();
   const views = { partidos: viewMatches, entrenos: viewTrainings, fantasy: viewFantasy, fotos: viewPhotos, clasif: viewClas, mas: viewMore, perfil: viewProfile, multas: viewFines, admin: viewAdmin };
   const ready = S.loaded.matches && S.loaded.players;
-  const viewKey = `${S.tab}|${S.matchTab || "go"}|${S.clasTab || "liga"}|${S.adminTab || ""}|${S.albumOpen || ""}|${S.leagueJornada || ""}`;
+  const viewKey = `${S.tab}|${S.matchTab || "go"}|${S.clasTab || "liga"}|${S.fxTab || "quinteto"}|${S.adminTab || ""}|${S.albumOpen || ""}|${S.leagueJornada || ""}`;
   morph($app, ready ? views[S.tab]() : `<div class="loading"><div class="ball"></div>Cargando…</div>`);
   if (ready && viewKey !== lastViewKey) {
     lastViewKey = viewKey;
@@ -559,12 +559,45 @@ function nextMatch() {
   return S.matches.find((m) => !resultOf(m) && (!toDate(m.date) || toDate(m.date).getTime() > now - 3 * 36e5));
 }
 
+function matchCountdownHtml(m) {
+  const d = toDate(m.date);
+  if (!d || resultOf(m)) return "";
+  const target = m.timeKnown ? d.getTime() : new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0).getTime();
+  const diff = target - Date.now();
+  if (diff <= 0) return "";
+  const s = Math.floor(diff / 1000);
+  const days = Math.floor(s / 86400);
+  const hrs = Math.floor((s % 86400) / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  return `<div class="cd-grid" data-cd="${target}">
+    <div class="cd-box"><b data-u="d">${pad(days)}</b><span>DÍAS</span></div>
+    <div class="cd-box"><b data-u="h">${pad(hrs)}</b><span>HRS</span></div>
+    <div class="cd-box"><b data-u="m">${pad(mins)}</b><span>MIN</span></div>
+    <div class="cd-box"><b data-u="s">${pad(secs)}</b><span>SEG</span></div>
+  </div>`;
+}
+
+function clubHudHtml() {
+  const go = (S.clas?.teams || []).find((t) => /game\s*over/i.test(t.name));
+  const played = S.matches.filter(resultOf);
+  const gf = played.reduce((a, m) => a + (+m.golesGO || 0), 0);
+  if (!go && !played.length) return "";
+  const form = (go?.form || "").slice(-5);
+  return `<div class="club-hud" data-act="tab" data-tab="clasif">
+    <div class="hud-item"><b>${go ? "#" + go.pos : "—"}</b><span>POSICIÓN</span></div>
+    <div class="hud-item"><b>${go ? go.pts : "—"}</b><span>PUNTOS</span></div>
+    <div class="hud-item"><b>${gf}</b><span>GOLES</span></div>
+    <div class="hud-item"><div class="hud-form">${form ? [...form].map((x) => `<i class="f${x}">${x}</i>`).join("") : "—"}</div><span>RACHA</span></div>
+  </div>`;
+}
+
 function matchCard(m, hero) {
   const d = toDate(m.date);
   const [h, a] = teams(m);
   const [ch, ca] = crests(m);
   const r = resultOf(m);
-  return `<div class="card ${hero ? "hero" : ""}">
+  return `<div class="card ${hero ? "hero glow-card" : ""}">
     <div style="display:flex;justify-content:space-between;align-items:center">
       <span class="tag ${hero ? "gold" : ""}">${hero ? "PRÓXIMO PARTIDO" : "PARTIDO"}${m.jornada ? " · JORNADA " + m.jornada : ""}</span>
       <span class="tag">${m.isHome !== false ? "🏠 Local" : "🚌 Visitante"}</span>
@@ -579,6 +612,7 @@ function matchCard(m, hero) {
     <div class="when">
       ${d ? `<div class="big">${cap(fmtDay(d))}</div>${m.timeKnown ? `<div>🕘 ${fmtTime(d)} h</div>` : `<div class="muted">Hora pendiente de publicar</div>`}` : `<div class="muted">Fecha por confirmar</div>`}
       ${m.venue ? `<div class="muted small">📍 ${esc(m.venue)}</div>` : ""}
+      ${hero ? matchCountdownHtml(m) : ""}
       ${isAdmin() ? `<button class="btn sm" style="margin-top:10px" data-act="date-edit" data-id="${m.id}">📅 Cambiar fecha y hora</button>${matchStarted(m) ? ` <button class="btn sm wine" style="margin-top:10px" data-act="goals" data-id="${m.id}">📝 Resultado</button>` : ""}` : ""}
     </div>
     ${m.pollDeadline ? pollBlock("match", m) : (!r ? `<p class="countdown">La votación de asistencia se abrirá cuando se publique la hora del partido.</p>` : "")}
@@ -596,6 +630,7 @@ function viewMatches() {
   const lpRated = lp && !!myRating(lp.id);
   return `${notifBanner()}
     ${toggle}
+    ${clubHudHtml()}
     ${lp && !lpRated && wentTo(lp, S.me) ? `<div class="banner">⭐ ¿Qué tal fue contra ${esc(lp.rival)}? Valora a tus compañeros.<button class="btn sm primary" data-act="rate" data-id="${lp.id}">Valorar</button></div>` : ""}
     ${nx ? matchCard(nx, true) : `<div class="card empty">No hay partidos pendientes ahora mismo.</div>`}
     <div class="section-title"><h2>Temporada 26/27</h2><span class="muted small">${W}V · ${D}E · ${L}D</span></div>
@@ -944,12 +979,108 @@ function predDeadlineText(m) {
   return m.timeKnown ? `Se cierra al empezar: ${fmtDay(d)} a las ${fmtTime(d)}` : `Se cierra al empezar el partido (${fmtDay(d)})`;
 }
 // Puntos de una predicción en un partido ya terminado
+const realScorers = (arr) => (arr || []).filter((x) => !String(x).startsWith("bet:"));
+const betTokens = (arr) => (arr || []).filter((x) => String(x).startsWith("bet:"));
+
+function computeMatchOdds(m) {
+  const teams = S.clas?.teams || [];
+  const go = teams.find((t) => /game\s*over/i.test(t.name));
+  const rv = teams.find((t) => slug(String(t.name).replace(/\./g, "")) === slug(String(m.rival || "").replace(/\./g, "")));
+  const diff = (go?.pts ?? 6) - (rv?.pts ?? 6) + (m.isHome !== false ? 2 : -1);
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v * 100) / 100));
+  const o1 = clamp(2.35 - diff * 0.08, 1.35, 4.40);
+  const o2 = clamp(2.35 + diff * 0.08, 1.35, 4.40);
+  const oX = 3.60;
+  return {
+    markets: [
+      {
+        group: "res", title: "Resultado final (1 X 2)",
+        opts: [
+          { code: "bet:res:1", label: "Game Over", odd: o1 },
+          { code: "bet:res:X", label: "Empate", odd: oX },
+          { code: "bet:res:2", label: m.rival, odd: o2 },
+        ],
+      },
+      {
+        group: "tot", title: "Total de goles del partido",
+        opts: [
+          { code: "bet:tot:ov5", label: "Más de 5.5 goles", odd: 1.85 },
+          { code: "bet:tot:un5", label: "Menos de 5.5 goles", odd: 1.95 },
+        ],
+      },
+      {
+        group: "btts", title: "Ambos equipos marcan",
+        opts: [
+          { code: "bet:btts:si", label: "Sí marcan ambos", odd: 1.55 },
+          { code: "bet:btts:no", label: "Portería a cero", odd: 2.40 },
+        ],
+      },
+      {
+        group: "go", title: "Goles de Game Over FC",
+        opts: [
+          { code: "bet:go:3p", label: "Game Over 3+ goles", odd: 2.15 },
+          { code: "bet:go:02", label: "Game Over 0-2 goles", odd: 1.70 },
+        ],
+      },
+    ],
+  };
+}
+
+function evalBetCode(m, code) {
+  if (!resultOf(m)) return null;
+  const go = +m.golesGO, rv = +m.golesRival, tot = go + rv;
+  switch (code) {
+    case "bet:res:1": return go > rv;
+    case "bet:res:X": return go === rv;
+    case "bet:res:2": return go < rv;
+    case "bet:tot:ov5": return tot > 5.5;
+    case "bet:tot:un5": return tot < 5.5;
+    case "bet:btts:si": return go > 0 && rv > 0;
+    case "bet:btts:no": return go === 0 || rv === 0;
+    case "bet:go:3p": return go >= 3;
+    case "bet:go:02": return go <= 2;
+    default: return null;
+  }
+}
+
+function parseBetSlip(m, pr) {
+  const toks = betTokens(pr?.scorers);
+  const picks = toks.filter((t) => !t.startsWith("bet:stake:"));
+  const stakeTok = toks.find((t) => t.startsWith("bet:stake:"));
+  const stake = stakeTok ? Math.max(10, Math.min(200, +stakeTok.split(":")[2] || 25)) : 25;
+  const allOpts = computeMatchOdds(m).markets.flatMap((g) => g.opts);
+  const detailed = picks.map((code) => {
+    const o = allOpts.find((x) => x.code === code);
+    return { code, label: o?.label || code, odd: o?.odd || 1.5, hit: evalBetCode(m, code) };
+  });
+  const mult = detailed.reduce((a, x) => a * x.odd, 1);
+  const potential = detailed.length ? Math.round(stake * mult) : 0;
+  const settled = !!resultOf(m) && detailed.length > 0;
+  const won = settled && detailed.every((x) => x.hit === true);
+  return { picks, detailed, stake, mult: Math.round(mult * 100) / 100, potential, settled, won, payout: won ? potential : 0 };
+}
+
+function betLeaderboard() {
+  const out = {};
+  for (const m of S.matches) {
+    if (!resultOf(m) || fxStatus(m) === "off") continue;
+    for (const [pid, pr] of S.preds.get(m.id) || []) {
+      const slip = parseBetSlip(m, pr);
+      if (!slip.picks.length) continue;
+      (out[pid] ||= { pts: 0, won: 0, n: 0 });
+      out[pid].n++;
+      if (slip.won) { out[pid].won++; out[pid].pts += slip.payout; }
+    }
+  }
+  return Object.entries(out).filter(([pid]) => S.players.has(pid)).sort((a, b) => b[1].pts - a[1].pts || b[1].won - a[1].won);
+}
+
 function predPoints(m, pr) {
   if (!pr || !resultOf(m)) return null;
   const scored = new Set(goalsOf(m).map(([pid]) => pid));
   const lu = m.lineup || {};
   const st = new Set(lu.starters || []);
-  const hitsScorers = (pr.scorers || []).filter((x) => scored.has(x));
+  const hitsScorers = realScorers(pr.scorers).filter((x) => scored.has(x));
   const hitsStarters = lu.starters?.length ? (pr.starters || []).filter((x) => st.has(x)) : [];
   const hitGk = !!(lu.gk && pr.gk && pr.gk === lu.gk);
   return {
@@ -979,26 +1110,128 @@ function fantasyOpenCard(nx) {
       <span class="tag gold">🎯 FANTASY ABIERTO</span>
       <div class="vs"><div class="team ${nx.isHome !== false ? "go" : ""}">${crestImg(ch, "lg")}${esc(h)}</div><div class="score">vs</div><div class="team ${nx.isHome === false ? "go" : ""}">${crestImg(ca, "lg")}${esc(a)}</div></div>
       <p class="countdown">⏳ ${predDeadlineText(nx)} · ${n} ${n === 1 ? "predicción" : "predicciones"}</p>
-      ${mine ? `<div class="pred-sum">
+      ${mine && (mine.gk || mine.starters?.length || realScorers(mine.scorers).length) ? `<div class="pred-sum">
           <div><b>🧤 Portero</b>${chipNames([mine.gk].filter(Boolean))}</div>
           <div><b>👟 Cuarteto inicial</b>${chipNames(mine.starters)}</div>
-          <div><b>⚽ Goleadores</b>${chipNames(mine.scorers)}</div>
+          <div><b>⚽ Goleadores</b>${chipNames(realScorers(mine.scorers))}</div>
         </div>` : `<p class="muted small" style="text-align:center">Aún no has hecho tu predicción.</p>`}
       <button class="btn ${mine ? "" : "primary"} block" data-act="predict" data-id="${nx.id}">${mine ? "✏️ Cambiar mi predicción" : "🎯 Hacer mi predicción"}</button>
       ${isAdmin() ? `<button class="btn sm ghost block" style="margin-top:6px" data-act="fxadmin" data-id="${nx.id}">⚙️ Gestionar este Fantasy</button>` : ""}
     </div>`;
   }
 }
+function viewBet365(open, played) {
+  const lb = betLeaderboard();
+  const cards = open.map((m) => {
+    const mine = S.preds.get(m.id)?.get(S.me);
+    const saved = parseBetSlip(m, mine);
+    const draft = (S.betDraft ||= {})[m.id] || { picks: [...saved.picks], stake: saved.stake };
+    S.betDraft[m.id] = draft;
+    const odds = computeMatchOdds(m);
+    const allOpts = odds.markets.flatMap((g) => g.opts);
+    const selDetailed = draft.picks.map((c) => allOpts.find((o) => o.code === c)).filter(Boolean);
+    const mult = Math.round(selDetailed.reduce((a, o) => a * o.odd, 1) * 100) / 100;
+    const pot = selDetailed.length ? Math.round(draft.stake * mult) : 0;
+    const [ch, ca] = crests(m); const [h, a] = teams(m);
+
+    return `<div class="card bet-card">
+      <div class="bet-head">
+        <div class="bet-brand">bet<b>365</b> <span>GAME OVER · PUNTOS VIRTUALES</span></div>
+        <span class="tag ok">ABIERTO</span>
+      </div>
+      <div class="vs" style="margin:10px 0">
+        <div class="team ${m.isHome !== false ? "go" : ""}">${crestImg(ch, "lg")}${esc(h)}</div>
+        <div class="score">vs</div>
+        <div class="team ${m.isHome === false ? "go" : ""}">${crestImg(ca, "lg")}${esc(a)}</div>
+      </div>
+      <p class="countdown" style="margin-bottom:10px">⏳ ${predDeadlineText(m)}</p>
+      ${odds.markets.map((mk) => `
+        <div class="bet-mk">
+          <div class="bet-mk-t">${esc(mk.title)}</div>
+          <div class="bet-opts" style="grid-template-columns:repeat(${mk.opts.length},1fr)">
+            ${mk.opts.map((o) => {
+              const on = draft.picks.includes(o.code);
+              return `<button type="button" class="bet-opt ${on ? "on" : ""}" data-act="bet-pick" data-id="${m.id}" data-g="${mk.group}" data-c="${o.code}">
+                <span class="bo-l">${esc(o.label)}</span>
+                <b class="bo-o">${o.odd.toFixed(2)}</b>
+              </button>`;
+            }).join("")}
+          </div>
+        </div>`).join("")}
+      <div class="bet-slip">
+        <div class="bet-slip-top">
+          <span>🎟️ Boleto (${selDetailed.length} ${selDetailed.length === 1 ? "selección" : "selecciones"})</span>
+          <b>${selDetailed.length ? `Cuota ${mult.toFixed(2)}x` : "Elige cuotas arriba"}</b>
+        </div>
+        <div class="bet-stakes">
+          ${[10, 25, 50, 100].map((st) => `<button type="button" class="btn sm ${draft.stake === st ? "primary" : ""}" data-act="bet-stake" data-id="${m.id}" data-s="${st}">${st} pts</button>`).join("")}
+        </div>
+        <div class="bet-pot">
+          <span>Ganancia potencial (sin dinero real)</span>
+          <b>+${pot} pts</b>
+        </div>
+        <button type="button" class="btn bet-submit block" data-act="bet-save" data-id="${m.id}" ${selDetailed.length ? "" : "disabled"}>
+          ${saved.picks.length ? "♻️ Actualizar boleto" : "🎟️ Confirmar boleto"}
+        </button>
+      </div>
+    </div>`;
+  }).join("") || `<div class="card empty">No hay partidos abiertos para apostar ahora mismo.</div>`;
+
+  const hist = played.map((m) => {
+    const mine = S.preds.get(m.id)?.get(S.me);
+    const slip = parseBetSlip(m, mine);
+    if (!slip.picks.length) return "";
+    return `<div class="card bet-hist">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <b>${m.isHome !== false ? "vs" : "@"} ${esc(m.rival)} (${m.golesGO}-${m.golesRival})</b>
+        <span class="tag ${slip.won ? "ok" : "ko"}">${slip.won ? `+${slip.payout} pts ✅` : "Fallado ❌"}</span>
+      </div>
+      <div class="chips">${slip.detailed.map((x) => `<span class="chip-s ${x.hit ? "ok" : "ko"}">${esc(x.label)} @${x.odd.toFixed(2)}</span>`).join("")}</div>
+    </div>`;
+  }).filter(Boolean).join("");
+
+  return `${cards}
+    <div class="section-title"><h3>🏆 Ranking Bet365 (Puntos virtuales)</h3></div>
+    <div class="card" style="padding:4px 12px">${lb.length ? lb.map(([pid, v], i) => `<div class="rate-row flat ${pid === S.me ? "meRow" : ""}" data-act="player" data-id="${pid}">
+      <span class="rk">${["🥇", "🥈", "🥉"][i] || i + 1}</span><span class="nm">${esc(pname(pid))}</span>
+      <span class="muted small">${v.won}/${v.n} boletos</span><span class="avg hi">${v.pts}</span></div>`).join("")
+    : `<div class="empty">Aún no hay boletos resueltos. ¡Haz tu primera combinada!</div>`}</div>
+    ${hist ? `<div class="section-title"><h3>🎟️ Mis boletos anteriores</h3></div>${hist}` : ""}`;
+}
+
+async function saveBetSlip(mid) {
+  const m = S.matches.find((x) => x.id === mid);
+  if (!m || !predOpen(m)) return toast("Las apuestas de este partido ya están cerradas");
+  const draft = S.betDraft?.[mid];
+  if (!draft?.picks?.length) return toast("Elige al menos una cuota");
+  const prev = S.preds.get(mid)?.get(S.me) || {};
+  const keepScorers = realScorers(prev.scorers).slice(0, Math.max(0, 11 - draft.picks.length));
+  const scorers = [...keepScorers, ...draft.picks, `bet:stake:${draft.stake}`];
+  await setDoc(doc(db, "matches", mid, "predictions", S.me), {
+    gk: prev.gk || "",
+    starters: Array.isArray(prev.starters) ? prev.starters.slice(0, 4) : [],
+    pos: prev.pos && typeof prev.pos === "object" ? prev.pos : {},
+    scorers,
+    updatedAt: serverTimestamp(),
+  });
+  if (navigator.vibrate) navigator.vibrate(15);
+  toast("🎟️ ¡Boleto confirmado!");
+}
+
 function viewFantasy() {
+  const ft = S.fxTab || "quinteto";
+  const toggle = `<div class="subtabs" style="margin-top:4px">${[["quinteto", "🎯 Quinteto"], ["bet365", "🎰 Bet365"]].map(([k, l]) => `<button class="btn sm ${ft === k ? "on" : ""}" data-act="ftab" data-tab="${k}">${l}</button>`).join("")}</div>`;
   // abiertos a mano + el siguiente partido en automático
   const manual = S.matches.filter((m) => fxStatus(m) === "open" && predOpen(m));
   const auto = S.matches.find((m) => fxStatus(m) === "auto" && autoOpen(m) && toDate(m.date));
   const open = [...manual, ...(auto && !manual.includes(auto) ? [auto] : [])].sort((a, b) => (toDate(a.date)?.getTime() ?? 9e15) - (toDate(b.date)?.getTime() ?? 9e15));
   const t = fantasyTable();
   const played = S.matches.filter((m) => resultOf(m) && fxStatus(m) !== "off" && S.preds.get(m.id)?.size).reverse();
+  if (ft === "bet365") return `<div class="section-title"><h2>🎰 Bet365</h2><span class="muted small">Juego virtual</span></div>${toggle}${viewBet365(open, played)}`;
   const next = open.length ? open.map(fantasyOpenCard).join("")
     : `<div class="card empty">No hay ningún Fantasy abierto ahora mismo.${isAdmin() ? `<br><button class="btn sm primary" style="margin-top:10px" data-act="atab-fx">⚙️ Abrir uno (Admin → Fantasy)</button>` : ""}</div>`;
   return `<div class="section-title"><h2>🎯 Fantasy</h2></div>
+    ${toggle}
     ${next}
     <details class="card rules"><summary><b>📋 Cómo se puntúa</b></summary>
       <p class="small">Antes de cada partido predice el <b>portero</b>, el <b>cuarteto inicial</b> (los 4 de campo) y <b>quién marcará</b>. Al terminar, el admin pone la alineación y los goleadores reales:</p>
@@ -1035,7 +1268,7 @@ function fantasyMatchModal(mid) {
       <div class="pred-sum small">
         <div><b>🧤</b>${chipNames([pr.gk].filter(Boolean), r ? (r.hitGk ? [pr.gk] : []) : null)}</div>
         <div><b>👟</b>${chipNames(pr.starters, r ? r.hitsStarters : null)}</div>
-        <div><b>⚽</b>${chipNames(pr.scorers, r ? r.hitsScorers : null)}</div>
+        <div><b>⚽</b>${chipNames(realScorers(pr.scorers), r ? r.hitsScorers : null)}</div>
         ${isAdmin() ? `<div><button class="btn sm" data-act="fxdel" data-id="${mid}" data-pid="${pid}">🗑️ Borrar la predicción de ${esc(pname(pid))}</button></div>` : ""}
       </div></details>`).join("") || `<p class="muted">Nadie hizo predicción.</p>`}
     <div class="acts">${isAdmin() ? `<button class="btn" data-act="fxadmin" data-id="${mid}">⚙️ Gestionar</button><button class="btn wine" data-act="goals" data-id="${mid}">📝 Resultado</button>` : ""}<button class="btn primary" data-act="close">Cerrar</button></div>`);
@@ -1102,7 +1335,9 @@ async function savePrediction(form) {
   const v = courtValue();
   if (!v.gk) throw new Error("Elige el portero");
   if (v.starters.length !== 4) throw new Error("Rellena las 4 posiciones del rombo (cierre, alas y pívot)");
-  const scorers = new FormData(form).getAll("sc");
+  const prev = S.preds.get(form.dataset.id)?.get(S.me);
+  const keepBets = betTokens(prev?.scorers);
+  const scorers = [...new FormData(form).getAll("sc"), ...keepBets].slice(0, 12);
   await setDoc(doc(db, "matches", form.dataset.id, "predictions", S.me), { ...v, scorers, updatedAt: serverTimestamp() });
   toast("¡Predicción guardada! 🎯");
 }
@@ -2081,12 +2316,38 @@ document.addEventListener("click", async (e) => {
   try {
     switch (act) {
       case "pick": return claim(id);
-      case "enter-app": S.entered = true; window.scrollTo(0, 0); return route();
+      case "enter-app": {
+        if (navigator.vibrate) navigator.vibrate(12);
+        const w = $app.querySelector(".welcome-screen");
+        if (w) {
+          w.classList.add("leaving");
+          setTimeout(() => { S.entered = true; window.scrollTo(0, 0); route(); }, 230);
+          return;
+        }
+        S.entered = true; window.scrollTo(0, 0); return route();
+      }
       case "check-update": return checkForUpdates(true);
       case "tab": if (b.dataset.tab === "fotos" && S.tab === "fotos") S.albumOpen = null; S.tab = b.dataset.tab; window.scrollTo(0, 0); return render();
       case "atab": S.adminTab = b.dataset.tab; return render();
       case "ctab": S.clasTab = b.dataset.tab; return render();
       case "mtab": S.matchTab = b.dataset.tab; return render();
+      case "ftab": S.fxTab = b.dataset.tab; return render();
+      case "bet-pick": {
+        const d = (S.betDraft ||= {})[id] || { picks: [], stake: 25 };
+        const g = b.dataset.g, c = b.dataset.c;
+        const has = d.picks.includes(c);
+        d.picks = d.picks.filter((x) => !x.startsWith(`bet:${g}:`));
+        if (!has) d.picks.push(c);
+        S.betDraft[id] = d;
+        return render();
+      }
+      case "bet-stake": {
+        const d = (S.betDraft ||= {})[id] || { picks: [], stake: 25 };
+        d.stake = +b.dataset.s || 25;
+        S.betDraft[id] = d;
+        return render();
+      }
+      case "bet-save": return saveBetSlip(id);
       case "jgo": if (b.dataset.j) { S.leagueJornada = +b.dataset.j; render(); } return;
       case "lmatch": return openLeagueMatchModal(+b.dataset.j, +b.dataset.i);
       case "vote": return vote(b.dataset.kind, id, b.dataset.v);
@@ -2236,3 +2497,26 @@ $modal.addEventListener("close", () => {
   S.openMatch = null;
   if (pendingUpdate) { const u = pendingUpdate; pendingUpdate = null; applyFullUpdate(u); }
 });
+
+// Cuenta atrás en vivo cada segundo (sin repintar toda la pantalla)
+setInterval(() => {
+  document.querySelectorAll("[data-cd]").forEach((el) => {
+    const diff = Number(el.dataset.cd) - Date.now();
+    if (diff <= 0) return;
+    const s = Math.floor(diff / 1000);
+    const vals = { d: pad(Math.floor(s / 86400)), h: pad(Math.floor((s % 86400) / 3600)), m: pad(Math.floor((s % 3600) / 60)), s: pad(s % 60) };
+    for (const [k, v] of Object.entries(vals)) {
+      const b = el.querySelector(`[data-u="${k}"]`);
+      if (b && b.textContent !== v) b.textContent = v;
+    }
+  });
+}, 1000);
+
+// Brillo interactivo tipo Apple Card al mover el dedo/ratón sobre las tarjetas hero
+document.addEventListener("pointermove", (e) => {
+  const card = e.target.closest?.(".glow-card");
+  if (!card) return;
+  const r = card.getBoundingClientRect();
+  card.style.setProperty("--mx", `${((e.clientX - r.left) / r.width) * 100}%`);
+  card.style.setProperty("--my", `${((e.clientY - r.top) / r.height) * 100}%`);
+}, { passive: true });

@@ -1,41 +1,41 @@
 :root {
-  --bg: #0d4227;
-  --bg2: #125634;
-  --line: rgba(255, 255, 255, .17);
-  --card: rgba(9, 41, 25, .66);
-  --card-b: rgba(255, 255, 255, .16);
-  --gold: #ffd466;
-  --gold2: #d89b1e;
-  --wine: #ec217c;
-  --wine2: #9d0f51;
-  --accent: #38bdf8;
-  --text: #fafbf9;
-  --muted: #b0c9bc;
-  --ok: #34eb95;
-  --ko: #ff5c77;
+  --bg: #081c14;
+  --bg2: #0f3825;
+  --line: rgba(255, 255, 255, .15);
+  --card: rgba(13, 24, 21, .76);
+  --card-b: rgba(255, 255, 255, .13);
+  --gold: #ffd84d;
+  --gold2: #d89b18;
+  --wine: #ff2a85;
+  --wine2: #a80d52;
+  --accent: #00e676;
+  --text: #f8faf9;
+  --muted: #9db6ab;
+  --ok: #00e676;
+  --ko: #ff4d6d;
   --draw: #fbbf24;
-  --radius: 22px;
+  --radius: 24px;
   --safe-b: env(safe-area-inset-bottom, 0px);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; min-height: 100%; }
-html { background-color: #0d4227; scrollbar-gutter: stable; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html { background-color: #0b2a1c; scrollbar-gutter: stable; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* sin rebote al arrastrar ni zoom por doble toque */
 html, body { overscroll-behavior: none; }
 button, a, input, select, textarea, label, .pick, .slot, [data-act] { touch-action: manipulation; }
 body {
-  background-color: #0d4227;
+  background-color: #0b2a1c;
   background-image:
-    radial-gradient(ellipse 90% 40% at 50% 0%, rgba(52, 235, 149, .24) 0%, transparent 62%),
-    radial-gradient(circle at 10% 18%, rgba(236, 33, 124, .22) 0%, transparent 44%),
-    radial-gradient(circle at 90% 80%, rgba(255, 212, 102, .16) 0%, transparent 46%),
-    repeating-linear-gradient(180deg, rgba(255, 255, 255, .04) 0 48px, rgba(0, 0, 0, .035) 48px 96px),
-    linear-gradient(180deg, #0f4b2c 0%, #0b3a22 50%, #072617 100%);
+    radial-gradient(ellipse 95% 42% at 50% 0%, rgba(0, 230, 118, .22) 0%, transparent 58%),
+    radial-gradient(circle at 8% 22%, rgba(255, 42, 133, .22) 0%, transparent 42%),
+    radial-gradient(circle at 92% 76%, rgba(255, 216, 77, .16) 0%, transparent 44%),
+    repeating-linear-gradient(180deg, rgba(255, 255, 255, .038) 0 46px, rgba(0, 0, 0, .04) 46px 92px),
+    linear-gradient(180deg, #0c3522 0%, #071d14 48%, #040d0a 100%);
   background-attachment: fixed;
   color: var(--text);
   font-family: Inter, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
   font-size: 15px;
-  padding-bottom: calc(98px + var(--safe-b));
+  padding-bottom: calc(102px + var(--safe-b));
   overflow-x: hidden;
 }
 /* Pista de fútbol sala iluminada con focos de estadio */
@@ -70,11 +70,11 @@ a { color: var(--gold); }
   position: sticky; top: 0; z-index: 10;
   display: flex; align-items: center; gap: 12px;
   padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 12px;
-  background: linear-gradient(180deg, rgba(13, 66, 39, .96) 0%, rgba(11, 56, 33, .86) 100%);
-  border-bottom: 1px solid rgba(255, 255, 255, .12);
-  box-shadow: 0 8px 26px rgba(0, 0, 0, .28);
-  backdrop-filter: blur(22px) saturate(170%);
-  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  background: linear-gradient(180deg, rgba(11, 42, 28, .96) 0%, rgba(9, 28, 20, .86) 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, .1);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .38);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
 }
 .topbar::after {
   content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
@@ -97,22 +97,22 @@ main { max-width: 680px; margin: 0 auto; padding: 16px; }
 
 .card {
   position: relative;
-  background: linear-gradient(160deg, rgba(16, 58, 37, .70), rgba(8, 30, 20, .80));
-  border: 1px solid rgba(255, 255, 255, .17); border-radius: 24px;
+  background: linear-gradient(165deg, rgba(16, 28, 25, .82), rgba(8, 16, 14, .88));
+  border: 1px solid rgba(255, 255, 255, .13); border-radius: 24px;
   padding: 16px; margin-bottom: 14px;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, .30), inset 0 1px 0 rgba(255, 255, 255, .20);
-  backdrop-filter: blur(22px) saturate(160%);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .15);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
   transition: transform .25s cubic-bezier(.34, 1.56, .64, 1), border-color .22s ease, box-shadow .22s ease;
 }
 .card.hero {
   overflow: hidden;
-  border: 1px solid rgba(255, 212, 102, .52);
+  border: 1px solid rgba(255, 216, 77, .52);
   background:
-    radial-gradient(circle at 86% 14%, rgba(236, 33, 124, .42), transparent 54%),
-    radial-gradient(circle at 14% 88%, rgba(52, 235, 149, .18), transparent 54%),
-    linear-gradient(155deg, rgba(157, 15, 81, .52), rgba(9, 38, 24, .90) 62%);
-  box-shadow: 0 20px 46px rgba(0, 0, 0, .40), 0 0 32px rgba(236, 33, 124, .18), inset 0 1px 1px rgba(255, 255, 255, .28);
+    radial-gradient(circle at 90% 10%, rgba(255, 42, 133, .42), transparent 52%),
+    radial-gradient(circle at 10% 90%, rgba(0, 230, 118, .20), transparent 52%),
+    linear-gradient(155deg, rgba(36, 14, 30, .92), rgba(10, 24, 19, .94) 60%);
+  box-shadow: 0 22px 48px rgba(0, 0, 0, .50), 0 0 36px rgba(255, 42, 133, .18), inset 0 1px 1px rgba(255, 255, 255, .24);
 }
 .card.hero .crest-img.lg { animation: crestFloat 4.2s ease-in-out infinite; }
 .card.hero .team:last-child .crest-img.lg { animation-delay: .6s; }
@@ -288,8 +288,18 @@ dialog .acts .btn { flex: 1; }
 .banner { display: flex; gap: 10px; align-items: center; background: linear-gradient(135deg, rgba(245, 202, 92, .18), rgba(225, 29, 116, .12)); border: 1px solid rgba(245, 202, 92, .42); padding: 12px; border-radius: 14px; margin-bottom: 12px; font-size: 14px; }
 .banner .btn { margin-left: auto; white-space: nowrap; }
 
-.toast { position: fixed; left: 50%; bottom: calc(96px + var(--safe-b)); transform: translateX(-50%) translateY(20px); opacity: 0; transition: .25s; background: #f6e2a8; color: #251800; padding: 11px 16px; border-radius: 12px; font-weight: 700; z-index: 50; max-width: calc(100% - 32px); text-align: center; pointer-events: none; }
-.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.toast {
+  position: fixed; left: 50%; top: calc(14px + env(safe-area-inset-top, 0px));
+  transform: translateX(-50%) translateY(-28px) scale(.9); opacity: 0;
+  transition: transform .36s cubic-bezier(.22, 1, .36, 1), opacity .25s ease;
+  background: rgba(9, 28, 19, .92); color: #fff7d6;
+  border: 1px solid rgba(255, 212, 102, .45);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .18);
+  backdrop-filter: blur(22px) saturate(180%); -webkit-backdrop-filter: blur(22px) saturate(180%);
+  padding: 11px 18px; border-radius: 999px; font-weight: 700; font-size: 13.5px;
+  z-index: 60; max-width: calc(100% - 28px); text-align: center; pointer-events: none;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
 
 .loading { text-align: center; padding: 80px 0; color: var(--muted); }
 .ball { width: 46px; height: 46px; margin: 0 auto 14px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, #ddd 40%, #999); position: relative; animation: bounce .7s infinite alternate ease-in; }
@@ -521,3 +531,98 @@ dialog { position: fixed; }
   backdrop-filter: blur(6px);
 }
 .welcome-version:active { color: var(--gold); border-color: var(--gold); }
+
+/* HUD rápido del club (Posición, Puntos, Goles, Racha) */
+.club-hud {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+  margin-bottom: 14px; padding: 10px 8px;
+  background: linear-gradient(160deg, rgba(16, 58, 37, .72), rgba(8, 30, 20, .82));
+  border: 1px solid rgba(255, 255, 255, .16); border-radius: 20px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .18);
+  backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%);
+  cursor: pointer; transition: transform .18s cubic-bezier(.22, 1, .36, 1);
+}
+.club-hud:active { transform: scale(.97); }
+.hud-item { text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.hud-item b { font-family: "Bebas Neue", sans-serif; font-size: 26px; line-height: 1; color: var(--gold); letter-spacing: .04em; }
+.hud-item span { font-size: 9.5px; font-weight: 700; letter-spacing: .08em; color: var(--muted); }
+.hud-form { display: flex; gap: 3px; align-items: center; min-height: 26px; }
+.hud-form i { width: 15px; height: 15px; line-height: 15px; border-radius: 5px; font-style: normal; font-size: 9.5px; font-weight: 800; text-align: center; }
+.hud-form .fG { background: rgba(52, 235, 149, .26); color: var(--ok); }
+.hud-form .fE { background: rgba(251, 191, 36, .26); color: var(--draw); }
+.hud-form .fP { background: rgba(255, 92, 119, .26); color: var(--ko); }
+
+/* Cuenta atrás estilo Apple Sports */
+.cd-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px auto 4px; max-width: 290px; }
+.cd-box {
+  background: rgba(0, 0, 0, .34); border: 1px solid rgba(255, 255, 255, .12);
+  border-radius: 14px; padding: 8px 4px 6px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12);
+}
+.cd-box b { display: block; font-family: "Bebas Neue", sans-serif; font-size: 28px; line-height: 1; color: #fff; font-variant-numeric: tabular-nums; }
+.cd-box span { display: block; font-size: 9px; font-weight: 700; letter-spacing: .08em; color: var(--gold); margin-top: 2px; }
+
+/* Brillo especular interactivo tipo Apple Card */
+.glow-card::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 20%), rgba(255, 255, 255, .13), transparent 60%);
+  opacity: .9; transition: opacity .3s ease;
+}
+
+/* Aro luminoso y salida cinemática de la pantalla de bienvenida */
+.welcome-ring {
+  width: 80px; height: 80px; margin: 0 auto 12px; padding: 4px; border-radius: 22px;
+  background: linear-gradient(135deg, var(--wine), var(--gold), var(--ok));
+  box-shadow: 0 8px 26px rgba(236, 33, 124, .35);
+  display: grid; place-items: center;
+}
+.welcome-ring .welcome-logo { width: 100%; height: 100%; margin: 0; border-radius: 18px; box-shadow: none; }
+.welcome-screen { transition: opacity .24s ease, transform .24s cubic-bezier(.22, 1, .36, 1); }
+.welcome-screen.leaving { opacity: 0; transform: scale(1.06); }
+
+/* Bet365 - Apuestas virtuales dentro de Fantasy */
+.bet-card {
+  border: 1px solid rgba(0, 230, 118, .35);
+  background: linear-gradient(165deg, rgba(11, 34, 26, .92), rgba(10, 15, 14, .96));
+  overflow: hidden;
+}
+.bet-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin: -16px -16px 12px; padding: 12px 16px;
+  background: linear-gradient(90deg, #006644, #008256);
+  border-bottom: 2px solid #ffdf1b;
+}
+.bet-brand { font-weight: 800; font-size: 18px; letter-spacing: -.02em; color: #fff; display: flex; align-items: baseline; gap: 6px; }
+.bet-brand b { color: #ffdf1b; font-weight: 900; }
+.bet-brand span { font-size: 9.5px; font-weight: 700; letter-spacing: .07em; color: rgba(255,255,255,.85); }
+.bet-mk { margin-bottom: 12px; }
+.bet-mk-t { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 6px; }
+.bet-opts { display: grid; gap: 6px; }
+.bet-opt {
+  appearance: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  padding: 10px 6px; border-radius: 12px; cursor: pointer;
+  background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .1);
+  color: var(--text); transition: transform .16s cubic-bezier(.34, 1.56, .64, 1), background-color .18s ease, border-color .18s ease;
+}
+.bet-opt:active { transform: scale(.95); }
+.bet-opt .bo-l { font-size: 11px; font-weight: 600; color: var(--muted); text-align: center; line-height: 1.15; }
+.bet-opt .bo-o { font-family: "Bebas Neue", sans-serif; font-size: 22px; line-height: 1; color: #ffdf1b; letter-spacing: .04em; }
+.bet-opt.on {
+  background: linear-gradient(135deg, #ffe84d, #e6be00); border-color: #fff399;
+  box-shadow: 0 6px 18px rgba(255, 223, 27, .32);
+}
+.bet-opt.on .bo-l, .bet-opt.on .bo-o { color: #0c1f16; }
+.bet-slip {
+  margin-top: 14px; padding: 12px; border-radius: 16px;
+  background: rgba(0, 0, 0, .42); border: 1px solid rgba(255, 223, 27, .28);
+}
+.bet-slip-top { display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin-bottom: 10px; }
+.bet-slip-top b { color: #ffdf1b; }
+.bet-stakes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+.bet-pot { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; color: var(--muted); margin-bottom: 10px; }
+.bet-pot b { font-family: "Bebas Neue", sans-serif; font-size: 26px; color: var(--ok); letter-spacing: .04em; }
+.btn.bet-submit {
+  background: linear-gradient(135deg, #00c864, #007a53); color: #fff; border: 0;
+  box-shadow: 0 6px 20px rgba(0, 200, 100, .34);
+}
+.bet-hist { padding: 12px 14px; }
