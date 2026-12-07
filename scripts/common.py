@@ -19,6 +19,7 @@ DEFAULT_CONFIG = {
     "trainingDeadlineHour": 14,        # la encuesta del entreno se cierra el miércoles a las 14:00
     "trainingPlace": "",
     "leagueUrl": "https://ligacomarcal.com/competicion/lc-cuarta-division-26-27-mtizb4nd/clasificacion",
+    "leagueSync": True,
 }
 
 

@@ -222,6 +222,7 @@ function startMain() {
   }));
   S.unsub.push(onSnapshot(doc(db, "config", "app"), (s) => { if (s.exists()) Object.assign(S.cfg, s.data()); render(); }));
   S.unsub.push(onSnapshot(doc(db, "config", "clasificacion"), (s) => { S.clas = s.exists() ? s.data() : null; render(); }));
+  S.unsub.push(onSnapshot(doc(db, "config", "calendario_liga"), (s) => { S.leagueCal = s.exists() ? s.data() : null; render(); }));
   // Valoraciones ANÓNIMAS: matches/{partido}/ratings/{código aleatorio}. Solo mi móvil sabe cuál es mi código
   // (users/{uid}.ratingKeys, que solo puede leer el propio usuario).
   S.unsub.push(onSnapshot(doc(db, "users", S.uid), (s) => { S.myKeys = s.data()?.ratingKeys || {}; render(); refreshMatchModal(); }));
@@ -498,12 +499,16 @@ function matchCard(m, hero) {
 }
 
 function viewMatches() {
+  const mt = S.matchTab || "go";
+  const toggle = `<div class="subtabs" style="margin-top:4px">${[["go", "⚽ Game Over"], ["liga", "📅 Toda la liga"]].map(([k, l]) => `<button class="btn sm ${mt === k ? "on" : ""}" data-act="mtab" data-tab="${k}">${l}</button>`).join("")}</div>`;
+  if (mt === "liga") return `${notifBanner()}${toggle}${viewLeagueCalendar()}`;
   const nx = nextMatch();
   const played = S.matches.filter(resultOf);
   const W = played.filter((m) => resultOf(m) === "W").length, D = played.filter((m) => resultOf(m) === "D").length, L = played.length - W - D;
   const lp = lastPlayed();
   const lpRated = lp && !!myRating(lp.id);
   return `${notifBanner()}
+    ${toggle}
     ${lp && !lpRated && wentTo(lp, S.me) ? `<div class="banner">⭐ ¿Qué tal fue contra ${esc(lp.rival)}? Valora a tus compañeros.<button class="btn sm primary" data-act="rate" data-id="${lp.id}">Valorar</button></div>` : ""}
     ${nx ? matchCard(nx, true) : `<div class="card empty">No hay partidos pendientes ahora mismo.</div>`}
     <div class="section-title"><h2>Temporada 26/27</h2><span class="muted small">${W}V · ${D}E · ${L}D</span></div>
@@ -519,6 +524,56 @@ function viewMatches() {
       }).join("") : `<div class="empty">Aún no hay partidos.</div>`}
     </div>
     <p class="muted small" style="text-align:center">Datos de <a href="${esc(S.cfg.leagueUrl || "https://ligacomarcal.com")}" target="_blank" rel="noopener">ligacomarcal.com</a>${S.clas?.updatedAt ? " · actualizado " + fmt(toDate(S.clas.updatedAt), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""}</p>`;
+}
+
+function viewLeagueCalendar() {
+  const cal = S.leagueCal;
+  const link = `<a class="btn block" style="display:block;text-align:center;text-decoration:none;margin-top:8px" href="${esc(cal?.url || leagueUrl().replace(/\/clasificacion$/, "/calendario"))}" target="_blank" rel="noopener">🌐 Ver calendario en ligacomarcal.com</a>`;
+  if (!cal?.jornadas?.length) {
+    return `<div class="section-title"><h2>Calendario de la liga</h2></div>
+      <div class="card empty">Todavía no se ha sincronizado el calendario de la liga.<br><span class="muted small">Se actualiza automáticamente desde ligacomarcal.com.</span></div>${link}`;
+  }
+  const jornadas = cal.jornadas;
+  const nums = jornadas.map((j) => j.numero);
+  const selNum = S.leagueJornada ?? cal.currentJornada ?? nums[0];
+  const idx = Math.max(0, jornadas.findIndex((j) => j.numero === selNum));
+  const cur = jornadas[idx] || jornadas[0];
+  const prevNum = idx > 0 ? jornadas[idx - 1].numero : null;
+  const nextNum = idx < jornadas.length - 1 ? jornadas[idx + 1].numero : null;
+  const upd = toDate(cal.updatedAt);
+
+  return `<div class="section-title"><h2>Calendario de la liga</h2><span class="muted small">Cuarta División 26/27</span></div>
+    <div class="jbar">
+      <button class="btn sm" data-act="jgo" data-j="${prevNum ?? ""}" ${prevNum == null ? "disabled" : ""} aria-label="Jornada anterior">◀</button>
+      <select data-jsel aria-label="Seleccionar jornada">
+        ${jornadas.map((j) => `<option value="${j.numero}" ${j.numero === cur.numero ? "selected" : ""}>Jornada ${j.numero} / ${cal.totalJornadas || jornadas.length}${j.numero === cal.currentJornada ? " · actual" : ""}</option>`).join("")}
+      </select>
+      <button class="btn sm" data-act="jgo" data-j="${nextNum ?? ""}" ${nextNum == null ? "disabled" : ""} aria-label="Jornada siguiente">▶</button>
+    </div>
+    <div class="card" style="padding:4px 12px">
+      ${(cur.matches || []).length ? cur.matches.map((m) => {
+        const played = m.golesHome != null && m.golesAway != null;
+        const go = m.isGameOver || /game\s*over/i.test(m.home) || /game\s*over/i.test(m.away);
+        const dt = m.date ? toDate(m.date) : null;
+        const when = dt ? `${fmtShort(dt)}${m.timeKnown && m.time ? " · " + m.time + " h" : ""}` : (m.dateLabel || (m.status === "Aplazado" ? "Aplazado" : "Sin fecha"));
+        const tag = m.url ? "a" : "div";
+        const href = m.url ? ` href="${esc(m.url)}" target="_blank" rel="noopener"` : "";
+        return `<${tag} class="lmatch ${go ? "me" : ""}"${href}>
+          <div class="lteams">
+            <div class="lside home"><span>${esc(m.home)}</span>${crestImg(teamCrest(m.home))}</div>
+            <div class="lscore ${played ? "played" : ""}">${played ? `${m.golesHome}-${m.golesAway}` : (m.timeKnown && m.time ? m.time : "—")}</div>
+            <div class="lside away">${crestImg(teamCrest(m.away))}<span>${esc(m.away)}</span></div>
+          </div>
+          <div class="lmeta">
+            <span>${esc(when)}${m.venue ? " · 📍 " + esc(m.venue) : ""}</span>
+            <span class="lstatus ${esc(String(m.status || "").toLowerCase())}">${esc(m.status || (played ? "Final" : "Programado"))}</span>
+          </div>
+        </${tag}>`;
+      }).join("") : `<div class="empty">Sin partidos en esta jornada.</div>`}
+      ${cur.descansa ? `<div class="lbye">💤 Descansa: <b>${esc(cur.descansa)}</b></div>` : ""}
+    </div>
+    ${upd ? `<p class="muted small" style="text-align:center">Actualizado ${fmt(upd, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</p>` : ""}
+    ${link}`;
 }
 
 // ----- entrenos -----
@@ -1724,6 +1779,7 @@ function adminSettings() {
     </div>
     <label>Lugar del entreno</label><input name="trainingPlace" value="${esc(c.trainingPlace || "")}" placeholder="Pabellón…">
     <h3 style="margin-top:16px">Liga</h3>
+    <label class="check"><input type="checkbox" name="leagueSync" ${c.leagueSync !== false ? "checked" : ""}> Sincronizar automáticamente desde ligacomarcal.com</label>
     <label>URL de la clasificación en ligacomarcal.com</label><input name="leagueUrl" value="${esc(c.leagueUrl || "")}">
     <div class="acts"><button class="btn primary" type="submit">Guardar ajustes</button></div>
   </form>`;
@@ -1898,6 +1954,8 @@ document.addEventListener("click", async (e) => {
       case "tab": if (b.dataset.tab === "fotos" && S.tab === "fotos") S.albumOpen = null; S.tab = b.dataset.tab; window.scrollTo(0, 0); return render();
       case "atab": S.adminTab = b.dataset.tab; return render();
       case "ctab": S.clasTab = b.dataset.tab; return render();
+      case "mtab": S.matchTab = b.dataset.tab; return render();
+      case "jgo": if (b.dataset.j) { S.leagueJornada = +b.dataset.j; render(); } return;
       case "vote": return vote(b.dataset.kind, id, b.dataset.v);
       case "notif": return enableNotifications();
       case "notif-help": return notifPrompt(true);
@@ -2018,6 +2076,7 @@ document.addEventListener("submit", async (e) => {
       await setDoc(doc(db, "config", "app"), {
         pollWeekday: +f.pollWeekday, pollHour: +f.pollHour, trainingAuto: !!f.trainingAuto, trainingTime: f.trainingTime,
         trainingDeadlineHour: +f.trainingDeadlineHour, trainingPlace: f.trainingPlace.trim(), leagueUrl: f.leagueUrl.trim(),
+        leagueSync: !!f.leagueSync,
       }, { merge: true });
       toast("Ajustes guardados");
     }
@@ -2026,6 +2085,7 @@ document.addEventListener("submit", async (e) => {
 });
 
 document.addEventListener("change", (e) => {
+  if (e.target.matches?.("[data-jsel]")) { S.leagueJornada = +e.target.value; return render(); }
   if (e.target.dataset?.upload) { uploadPhotos(e.target.dataset.upload, e.target.files); e.target.value = ""; return; }
   if (e.target.matches?.("[data-fine-type]")) {
     const opt = e.target.selectedOptions[0]; const pr = e.target.form.querySelector('[name="price"]');
