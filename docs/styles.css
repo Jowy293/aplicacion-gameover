@@ -748,3 +748,20 @@ dialog { position: fixed; }
 .acta-row { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; padding: 3px 0; border-bottom: 1px solid rgba(255, 255, 255, .05); }
 .acta-row:last-child { border-bottom: 0; }
 .acta-ev { white-space: nowrap; font-weight: 700; color: var(--text); }
+
+/* Pestaña exclusiva de Admin -> Permisos */
+.perm-card { padding: 12px 14px; }
+.perm-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; list-style: none; }
+.perm-head::-webkit-details-marker { display: none; }
+.perm-body { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--card-b); }
+.perm-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.perm-chip {
+  appearance: none; border: 1px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .05);
+  color: var(--muted); border-radius: 999px; padding: 6px 11px; font: 700 12px Inter, sans-serif; cursor: pointer;
+  transition: transform .15s ease, background-color .18s ease, color .18s ease, border-color .18s ease;
+}
+.perm-chip:active { transform: scale(.95); }
+.perm-chip.on {
+  background: linear-gradient(135deg, rgba(0, 230, 118, .24), rgba(255, 216, 77, .22));
+  border-color: rgba(0, 230, 118, .55); color: #fff;
+}

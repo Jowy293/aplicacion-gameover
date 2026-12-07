@@ -177,7 +177,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "45";
+const APP_VERSION = "46";
 const ICONS_VERSION = "4";
 let pendingUpdate = null;
 
@@ -2224,11 +2224,58 @@ async function setupForegroundPush() {
 //  PANEL DE ADMINISTRACIÓN (solo role == "admin")
 // =====================================================================
 function viewAdmin() {
-  const sub = [["partidos", "Partidos"], ["avisos", "🔔 Avisos"], ["fantasy", "Fantasy"], ["entrenos", "Entrenos"], ["clasif", "Clasificación"], ["jugadores", "Jugadores y permisos"], ["ajustes", "Ajustes"]];
-  const body = { partidos: adminMatches, avisos: adminPush, fantasy: adminFantasy, entrenos: adminTrainings, clasif: adminStandings, jugadores: adminPlayers, ajustes: adminSettings }[S.adminTab]();
+  const sub = [["partidos", "Partidos"], ["avisos", "🔔 Avisos"], ["fantasy", "Fantasy"], ["entrenos", "Entrenos"], ["clasif", "Clasificación"], ["jugadores", "Jugadores"], ["permisos", "🔑 Permisos"], ["ajustes", "Ajustes"]];
+  const body = { partidos: adminMatches, avisos: adminPush, fantasy: adminFantasy, entrenos: adminTrainings, clasif: adminStandings, jugadores: adminPlayers, permisos: adminPermissions, ajustes: adminSettings }[S.adminTab]();
   return `${backToMore()}<div class="section-title"><h2>Administración</h2></div>
     <div class="subtabs">${sub.map(([k, l]) => `<button class="btn sm ${S.adminTab === k ? "on" : ""}" data-act="atab" data-tab="${k}">${l}</button>`).join("")}</div>
     ${body}`;
+}
+
+function adminPermissions() {
+  const shortPerms = [
+    ["canVote", "✋ Votar", true],
+    ["canRate", "⭐ Valorar", true],
+    ["canPlayFantasy", "🎯 Fantasy/Over365", true],
+    ["canUploadPhotos", "📷 Subir fotos", false],
+    ["canEditMatches", "📅 Editar partidos", false],
+    ["canManageFines", "💸 Multas", false],
+    ["canManageBet", "🎰 Cuotas Over365", false],
+    ["canSendPush", "🔔 Avisos", false],
+  ];
+  return `<p class="muted small">Toca cualquier pestaña o permiso para activarlo o desactivarlo al instante (solo visible para administradores).</p>
+    ${sortedPlayers().map((p) => {
+      const role = p.role || "player";
+      const isAdm = role === "admin";
+      const tabs = Array.isArray(p.allowedTabs) && p.allowedTabs.length ? p.allowedTabs : ALL_TABS.map(([k]) => k);
+      const pm = p.perms || {};
+      return `<details class="card perm-card" ${S.permOpen === p.id ? "open" : ""}>
+        <summary class="perm-head" data-perm-sum="${p.id}">
+          <div>
+            <b>#${esc(p.number)} ${esc(p.name)}</b>
+            <span class="muted small" style="display:block">${esc(ROLE_LABELS[role] || role)}${p.email ? " · " + esc(p.email) : ""}</span>
+          </div>
+          <span class="tag ${isAdm ? "wine" : "gold"}">${isAdm ? "Acceso total" : `${tabs.length}/${ALL_TABS.length} pestañas`}</span>
+        </summary>
+        <div class="perm-body">
+          <label>Rol rápido (aplica preajuste)</label>
+          <select data-perm-role="${p.id}">
+            ${Object.entries(ROLE_LABELS).map(([k, l]) => `<option value="${k}" ${role === k ? "selected" : ""}>${l}</option>`).join("")}
+          </select>
+          ${isAdm ? `<p class="muted small" style="margin:10px 0 0">👑 Los administradores siempre tienen acceso completo a toda la app.</p>` : `
+            <label style="margin-top:12px">📱 Pestañas a las que puede entrar</label>
+            <div class="perm-chips">
+              ${ALL_TABS.map(([k, l]) => `<button type="button" class="perm-chip ${tabs.includes(k) ? "on" : ""}" data-act="perm-tab" data-id="${p.id}" data-k="${k}">${tabs.includes(k) ? "✓ " : ""}${l}</button>`).join("")}
+            </div>
+            <label style="margin-top:12px">🔑 Qué puede hacer</label>
+            <div class="perm-chips">
+              ${shortPerms.map(([k, l, def]) => {
+                const on = pm[k] !== undefined ? !!pm[k] : def;
+                return `<button type="button" class="perm-chip ${on ? "on" : ""}" data-act="perm-act" data-id="${p.id}" data-k="${k}">${on ? "✓ " : ""}${l}</button>`;
+              }).join("")}
+            </div>`}
+        </div>
+      </details>`;
+    }).join("")}`;
 }
 
 function adminMatches() {
@@ -2630,6 +2677,27 @@ document.addEventListener("click", async (e) => {
         return;
       }
       case "share-wa": return shareMatchWhatsApp(id);
+      case "perm-tab": {
+        if (!isAdmin()) return;
+        const p = S.players.get(id); if (!p) return;
+        S.permOpen = id;
+        const k = b.dataset.k;
+        const cur = Array.isArray(p.allowedTabs) && p.allowedTabs.length ? [...p.allowedTabs] : ALL_TABS.map(([x]) => x);
+        const next = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k];
+        if (!next.length) return toast("Debe tener al menos 1 pestaña visible");
+        await updateDoc(doc(db, "players", id), { allowedTabs: next });
+        return toast(`Pestañas de ${p.name} actualizadas`);
+      }
+      case "perm-act": {
+        if (!isAdmin()) return;
+        const p = S.players.get(id); if (!p) return;
+        S.permOpen = id;
+        const k = b.dataset.k;
+        const def = PERM_DEFS.find(([x]) => x === k)?.[2] ?? false;
+        const cur = p.perms?.[k] !== undefined ? !!p.perms[k] : def;
+        await updateDoc(doc(db, "players", id), { [`perms.${k}`]: !cur });
+        return toast(`Permiso actualizado para ${p.name}`);
+      }
       case "go-bet": S.tab = "fantasy"; S.fxTab = "bet365"; window.scrollTo(0, 0); return render();
       case "bet-admin": return betAdminForm();
       case "bet-resolve": return betResolveForm(id);
@@ -2840,6 +2908,23 @@ document.addEventListener("submit", async (e) => {
 });
 
 document.addEventListener("change", (e) => {
+  if (e.target.matches?.("[data-perm-role]")) {
+    if (!isAdmin()) return;
+    const pid = e.target.dataset.permRole;
+    const role = e.target.value;
+    const p = S.players.get(pid);
+    if (!p) return;
+    if (p.role === "admin" && role !== "admin" && [...S.players.values()].filter((x) => x.role === "admin").length <= 1) {
+      e.target.value = "admin";
+      return toast("Debe quedar al menos un administrador");
+    }
+    S.permOpen = pid;
+    const preset = ROLE_PRESETS[role] || ROLE_PRESETS.player;
+    updateDoc(doc(db, "players", pid), { role, perms: preset.perms, allowedTabs: preset.tabs })
+      .then(() => toast(`Rol de ${p.name}: ${ROLE_LABELS[role]}`))
+      .catch((err) => toast("Error: " + err.message));
+    return;
+  }
   if (e.target.matches?.("[data-role-preset]")) {
     const preset = ROLE_PRESETS[e.target.value];
     if (preset && e.target.form) {

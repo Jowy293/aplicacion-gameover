@@ -1,8 +1,9 @@
 {
-  "version": "45",
+  "version": "46",
   "iconsVersion": "4",
-  "notes": "Nuevo botón para compartir el resumen del partido en WhatsApp con 1 toque",
+  "notes": "Nueva pestaña exclusiva para admins: 🔑 Permisos con control en 1 toque por usuario",
   "changes": [
-    "📲 Compartir en WhatsApp: al abrir cualquier partido finalizado tienes el botón verde para mandar al grupo el resumen con resultado, goleadores, tarjetas, MVP y ganadores de Over 365 y Fantasy."
+    "🔑 Nueva pestaña Admin → Permisos (solo visible para administradores): despliega a cualquier jugador y activa o desactiva en 1 toque qué pestañas puede ver y qué acciones puede realizar.",
+    "🎭 Cambio rápido de rol (Entrenador, Entrenador de porteros, Fotógrafo, Jugador, Invitado) con guardado automático al instante."
   ]
 }
