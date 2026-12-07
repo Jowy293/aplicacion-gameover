@@ -310,6 +310,102 @@ function parseJornadaPage(html, jornadaNum, calUrl) {
   return { numero: jornadaNum, matches, descansa };
 }
 
+// ---------------------------------------------------------------- Actas de partido (goles y tarjetas)
+function parseActaPage(html, homeName, awayName) {
+  const pIdx = html.indexOf("Plantillas");
+  if (pIdx < 0) return null;
+  const endIdx = html.indexOf("<footer", pIdx);
+  const slice = html.slice(pIdx, endIdx > pIdx ? endIdx : undefined);
+
+  // En el bloque móvil cada equipo tiene su <h3> separado por miles de caracteres de botones de jugadores
+  const h3s = [...slice.matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>/g)].map((m) => ({
+    idx: m.index,
+    text: stripTags(m[1]),
+  }));
+  const isMatch = (h, target) => {
+    const hn = norm(h.text), tn = norm(target);
+    return hn && tn && (hn === tn || hn.includes(tn) || tn.includes(hn));
+  };
+
+  // Buscar el bloque móvil de cada equipo: un <h3> cuyo segmento hasta el siguiente <h3> contiene `data-eventos`
+  let homeBlock = null, awayBlock = null;
+  for (let i = 0; i < h3s.length; i++) {
+    const start = h3s[i].idx;
+    const end = h3s[i + 1]?.idx ?? slice.length;
+    const seg = slice.slice(start, end);
+    if (!seg.includes("data-eventos")) continue;
+    // Quedarse con el último bloque válido (el móvil por equipo, tras la tabla combinada de escritorio)
+    if (isMatch(h3s[i], homeName)) homeBlock = seg;
+    else if (isMatch(h3s[i], awayName)) awayBlock = seg;
+  }
+  if (!homeBlock && !awayBlock) return null;
+
+  const parseBlock = (block) => {
+    const out = [];
+    if (!block) return out;
+    for (const btn of block.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/g)) {
+      const b = btn[1];
+      if (!b.includes("data-eventos")) continue;
+      const numM = b.match(/tabular-nums[^>]*>(\d{1,3})<\/span>/);
+      const nameM = b.match(/truncate[^>]*>([\s\S]*?)<\/span>/);
+      if (!nameM) continue;
+      const number = numM ? numM[1].trim() : "";
+      const name = stripTags(nameM[1]);
+
+      const extractCol = (col) => {
+        const cm = b.match(new RegExp(`data-col="${col}"[^>]*>([\\s\\S]*?)<\\/span>\\s*(?=<span[^>]*data-col=|<\\/span>)`));
+        if (!cm) return [];
+        const txt = stripTags(cm[1]);
+        const mins = [...txt.matchAll(/(\d{1,3})\s*['’]/g)].map((x) => `${x[1]}'`);
+        if (mins.length) return mins;
+        const icons = txt.match(/⚽|🟨|🟥/g);
+        return icons ? icons.map(() => "") : [];
+      };
+
+      const goals = extractCol("gol");
+      const yellows = extractCol("amarilla");
+      const reds = extractCol("roja");
+      out.push({
+        number,
+        name,
+        goals: goals.length,
+        goalMins: goals,
+        yellows: yellows.length,
+        reds: reds.length,
+      });
+    }
+    return out;
+  };
+
+  return { home: parseBlock(homeBlock), away: parseBlock(awayBlock) };
+}
+
+function mapActaToPlayers(teamEntries, playersByNumber, playersList) {
+  const goals = {};
+  const cards = {};
+  for (const e of teamEntries) {
+    if (!e.goals && !e.yellows && !e.reds) continue;
+    let pid = e.number ? playersByNumber.get(String(e.number)) : null;
+    if (!pid) {
+      const en = norm(e.name);
+      const found = playersList.find((p) => {
+        const pn = norm(p.fullName || p.name);
+        return pn && (pn === en || en.includes(pn) || pn.includes(en));
+      });
+      if (found) pid = found.id;
+    }
+    if (!pid) continue;
+    if (e.goals > 0) goals[pid] = (goals[pid] || 0) + e.goals;
+    if (e.yellows > 0 || e.reds > 0) {
+      cards[pid] = {
+        y: (cards[pid]?.y || 0) + e.yellows,
+        r: (cards[pid]?.r || 0) + e.reds,
+      };
+    }
+  }
+  return { goals, cards };
+}
+
 function toGoMatch(m) {
   const isHome = TEAM_RE.test(m.home);
   const rival = (isHome ? m.away : m.home).slice(0, 60);
@@ -515,18 +611,54 @@ async function main() {
     console.log(`✔ Calendario de toda la liga actualizado: ${serialized.length} jornadas · ${total} partidos`);
   }
 
-  // Upsert de partidos de Game Over FC
+  // Cargar plantilla para mapear goles y tarjetas de las actas por dorsal
+  const playersSnap = await db.collection("players").get();
+  const playersList = playersSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const playersByNumber = new Map();
+  for (const p of playersList) {
+    if (p.number != null && String(p.number).trim()) {
+      playersByNumber.set(String(p.number).trim(), p.id);
+    }
+  }
+
+  // Upsert de partidos de Game Over FC (+ actas de goles y tarjetas para partidos finalizados)
   const existingSnap = await db.collection("matches").get();
   const existing = new Map(existingSnap.docs.map((d) => [d.id, d.data()]));
   let changed = 0;
+  let actasSynced = 0;
   for (const m of goMatches) {
     const [docId, old] = findExistingDoc(existing, m);
     const ref = db.collection("matches").doc(docId || newMatchId(m));
+
+    // Leer acta oficial (goles y tarjetas) si el partido ya tiene resultado
+    let actaGoals = null;
+    let actaCards = null;
+    if (m.golesGO != null && m.golesRival != null && m.matchUrl) {
+      try {
+        const actaHtml = await fetchHtml(m.matchUrl);
+        const homeName = m.isHome ? "Game Over FC" : m.rival;
+        const awayName = m.isHome ? m.rival : "Game Over FC";
+        const acta = parseActaPage(actaHtml, homeName, awayName);
+        if (acta) {
+          const goEntries = m.isHome ? acta.home : acta.away;
+          if (goEntries.length) {
+            const mapped = mapActaToPlayers(goEntries, playersByNumber, playersList);
+            actaGoals = mapped.goals;
+            actaCards = mapped.cards;
+            actasSynced++;
+          }
+        }
+      } catch (e) {
+        console.warn(`  Aviso leyendo acta J${m.jornada}: ${e.message}`);
+      }
+    }
 
     if (old && old.manual && old.source !== "calendario") {
       const extra = {};
       if (m.jornada && !old.jornada) extra.jornada = m.jornada;
       if (m.matchUrl && !old.matchUrl) extra.matchUrl = m.matchUrl;
+      if (actaGoals && !Object.keys(old.goals || {}).length) extra.goals = actaGoals;
+      if (actaCards && !Object.keys(old.cards || {}).length) extra.cards = actaCards;
       if (Object.keys(extra).length) { await ref.update(extra); changed++; }
       continue;
     }
@@ -538,6 +670,8 @@ async function main() {
     data.source = "liga";
     data.manual = false;
     if (old?.crest && !data.crest) delete data.crest;
+    if (actaGoals) data.goals = actaGoals;
+    if (actaCards) data.cards = actaCards;
 
     const oldDate = old?.date?.toDate ? old.date.toDate() : (old?.date || null);
     const dateChanged = Boolean(old && oldDate?.getTime() !== m.date?.getTime());
@@ -557,6 +691,8 @@ async function main() {
         const ov = old[k]?.toDate ? old[k].toDate() : old[k];
         if (v instanceof Date && ov instanceof Date) {
           if (v.getTime() !== ov.getTime()) diff[k] = v;
+        } else if (typeof v === "object" && v !== null) {
+          if (JSON.stringify(ov ?? null) !== JSON.stringify(v)) diff[k] = v;
         } else if (ov !== v) {
           diff[k] = v;
         }
@@ -568,7 +704,7 @@ async function main() {
       }
     }
   }
-  console.log(`✔ Partidos Game Over FC: ${goMatches.length} leídos · ${changed} actualizados`);
+  console.log(`✔ Partidos Game Over FC: ${goMatches.length} leídos · ${actasSynced} actas · ${changed} actualizados`);
 
   // Notificaciones push si hay hora publicada o cambiada
   const limit = new Date(Date.now() - 3 * 3600_000);

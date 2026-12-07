@@ -151,7 +151,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "25";
+const APP_VERSION = "28";
 const ICONS_VERSION = "4";
 let pendingUpdate = null;
 
@@ -227,6 +227,7 @@ function renderWelcome() {
   $app.innerHTML = `
     <div class="welcome-screen">
       <div class="card hero welcome-card">
+        <img src="icons/logo.png?v=5" alt="Game Over FC" class="welcome-logo">
         <span class="tag gold">BIENVENIDO</span>
         <div class="welcome-jersey">${jersey(p, { size: 220 })}</div>
         <h2 class="welcome-name">${esc(p.name)}</h2>
@@ -452,7 +453,7 @@ const resultOf = (m) => {
   return a > b ? "W" : a < b ? "L" : "D";
 };
 const teams = (m) => m.isHome !== false ? ["GAME OVER FC", m.rival] : [m.rival, "GAME OVER FC"];
-const GO_CREST = "crests/game-over-fc.png?v=4";
+const GO_CREST = "crests/game-over-fc.png?v=5";
 const CRESTS = {
   "atletico-salesiano": "Atlético Salesiano", "bar-ferrocarril-fs": "Bar Ferrocarril FS", "birrarreal-fs": "Birrarreal FS",
   "buena-onda-fs-b": 'Buena Onda FS "B"', "cd-santa-rosa-copisan": "C.D. Santa Rosa Copisan", "colpet-fs": "Colpet FS",
@@ -629,14 +630,12 @@ function viewLeagueCalendar() {
       <button class="btn sm" data-act="jgo" data-j="${nextNum ?? ""}" ${nextNum == null ? "disabled" : ""} aria-label="Jornada siguiente">▶</button>
     </div>
     <div class="card" style="padding:4px 12px">
-      ${(cur.matches || []).length ? cur.matches.map((m) => {
+      ${(cur.matches || []).length ? cur.matches.map((m, mi) => {
         const played = m.golesHome != null && m.golesAway != null;
         const go = m.isGameOver || /game\s*over/i.test(m.home) || /game\s*over/i.test(m.away);
         const dt = m.date ? toDate(m.date) : null;
         const when = dt ? `${fmtShort(dt)}${m.timeKnown && m.time ? " · " + m.time + " h" : ""}` : (m.dateLabel || (m.status === "Aplazado" ? "Aplazado" : "Sin fecha"));
-        const tag = m.url ? "a" : "div";
-        const href = m.url ? ` href="${esc(m.url)}" target="_blank" rel="noopener"` : "";
-        return `<${tag} class="lmatch ${go ? "me" : ""}"${href}>
+        return `<div class="lmatch ${go ? "me" : ""}" data-act="lmatch" data-j="${cur.numero}" data-i="${mi}">
           <div class="lteams">
             <div class="lside home"><span>${esc(m.home)}</span>${crestImg(teamCrest(m.home))}</div>
             <div class="lscore ${played ? "played" : ""}">${played ? `${m.golesHome}-${m.golesAway}` : (m.timeKnown && m.time ? m.time : "—")}</div>
@@ -646,12 +645,40 @@ function viewLeagueCalendar() {
             <span>${esc(when)}${m.venue ? " · 📍 " + esc(m.venue) : ""}</span>
             <span class="lstatus ${esc(String(m.status || "").toLowerCase())}">${esc(m.status || (played ? "Final" : "Programado"))}</span>
           </div>
-        </${tag}>`;
+        </div>`;
       }).join("") : `<div class="empty">Sin partidos en esta jornada.</div>`}
       ${cur.descansa ? `<div class="lbye">💤 Descansa: <b>${esc(cur.descansa)}</b></div>` : ""}
     </div>
-    ${upd ? `<p class="muted small" style="text-align:center">Actualizado ${fmt(upd, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</p>` : ""}
-    ${link}`;
+    ${upd ? `<p class="muted small" style="text-align:center">Actualizado ${fmt(upd, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</p>` : ""}`;
+}
+
+function openLeagueMatchModal(jNum, idx) {
+  const j = (S.leagueCal?.jornadas || []).find((x) => x.numero === jNum);
+  const m = j?.matches?.[idx];
+  if (!m) return;
+  const go = m.isGameOver || /game\s*over/i.test(m.home) || /game\s*over/i.test(m.away);
+  if (go) {
+    const rival = /game\s*over/i.test(m.home) ? m.away : m.home;
+    const found = S.matches.find((x) => x.jornada === jNum)
+      || S.matches.find((x) => slug(String(x.rival).replace(/\./g, "")) === slug(String(rival).replace(/\./g, "")));
+    if (found) return openMatchModal(found.id);
+  }
+  const played = m.golesHome != null && m.golesAway != null;
+  const dt = m.date ? toDate(m.date) : null;
+  openModal(`<div style="display:flex;justify-content:space-between;align-items:center">
+      <span class="tag gold">JORNADA ${jNum} · CUARTA DIVISIÓN</span>
+      <span class="tag">${esc(m.status || (played ? "Final" : "Programado"))}</span>
+    </div>
+    <div class="vs" style="margin-top:14px">
+      <div class="team">${crestImg(teamCrest(m.home), "lg")}${esc(m.home)}</div>
+      <div class="score ${played ? "res" : ""}">${played ? `${m.golesHome} - ${m.golesAway}` : "vs"}</div>
+      <div class="team">${crestImg(teamCrest(m.away), "lg")}${esc(m.away)}</div>
+    </div>
+    <div class="when">
+      ${dt ? `<div class="big">${cap(fmtDay(dt))}</div>${m.timeKnown && m.time ? `<div>🕘 ${esc(m.time)} h</div>` : `<div class="muted">Hora pendiente de publicar</div>`}` : `<div class="muted">${esc(m.dateLabel || (m.status === "Aplazado" ? "Partido aplazado" : "Fecha por confirmar"))}</div>`}
+      ${m.venue ? `<div class="muted small">📍 ${esc(m.venue)}</div>` : ""}
+    </div>
+    <div class="acts"><button class="btn primary block" data-act="close">Cerrar</button></div>`);
 }
 
 // ----- entrenos -----
@@ -713,17 +740,29 @@ function viewClasLiga() {
     </table></div>${link}`;
   }
   const upd = toDate(c.updatedAt);
+  const total = c.teams.length;
   return `<div class="section-title"><h2>Clasificación</h2><span class="muted small">Cuarta División 26/27</span></div>
     <div class="card" style="padding:6px 8px"><table class="clas">
       <tr><th>#</th><th>Equipo</th><th class="n">PJ</th><th class="n">DG</th><th class="n">PTS</th></tr>
-      ${c.teams.map((t) => `<tr class="${/game\s*over/i.test(t.name) ? "me" : ""}">
+      ${c.teams.map((t) => {
+        const cls = [
+          /game\s*over/i.test(t.name) ? "me" : "",
+          t.pos <= 2 ? "pos-up" : "",
+          total >= 10 && t.pos >= total - 1 ? "pos-down" : "",
+        ].filter(Boolean).join(" ");
+        return `<tr class="${cls}">
         <td class="pos">${t.pos}</td>
         <td><div class="rowteam">${crestImg(teamCrest(t.name))}<div><div class="tname">${esc(t.name)}</div>
           <div class="form">${[...(t.form || "")].map((x) => `<i class="f${x}">${x}</i>`).join("")}<span class="muted"> ${t.g}G ${t.e}E ${t.p}P</span></div></div></div></td>
-        <td class="n">${t.pj}</td><td class="n">${t.dg > 0 ? "+" : ""}${t.dg}</td><td class="n pts">${t.pts}</td></tr>`).join("")}
+        <td class="n">${t.pj}</td><td class="n">${t.dg > 0 ? "+" : ""}${t.dg}</td><td class="n pts">${t.pts}</td></tr>`;
+      }).join("")}
     </table></div>
-    ${upd ? `<p class="muted small" style="text-align:center">Actualizada ${fmt(upd, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</p>` : ""}
-    ${link}`;
+    <div class="clas-legend">
+      <span><i class="lg-up"></i>Ascenso</span>
+      <span><i class="lg-down"></i>Descenso</span>
+      <span><i class="lg-me"></i>Game Over FC</span>
+    </div>
+    ${upd ? `<p class="muted small" style="text-align:center">🔄 Sincronizada automáticamente · ${fmt(upd, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</p>` : ""}`;
 }
 
 // ----- valoraciones (anónimas) -----
@@ -2041,6 +2080,7 @@ document.addEventListener("click", async (e) => {
       case "ctab": S.clasTab = b.dataset.tab; return render();
       case "mtab": S.matchTab = b.dataset.tab; return render();
       case "jgo": if (b.dataset.j) { S.leagueJornada = +b.dataset.j; render(); } return;
+      case "lmatch": return openLeagueMatchModal(+b.dataset.j, +b.dataset.i);
       case "vote": return vote(b.dataset.kind, id, b.dataset.v);
       case "notif": return enableNotifications();
       case "notif-help": return notifPrompt(true);
