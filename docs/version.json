@@ -1,8 +1,8 @@
 {
-  "version": "44",
+  "version": "45",
   "iconsVersion": "4",
-  "notes": "Cierre anti-trampas: Fantasy y Over 365 se cierran automáticamente 3 horas antes del partido",
+  "notes": "Nuevo botón para compartir el resumen del partido en WhatsApp con 1 toque",
   "changes": [
-    "🔒 Cierre anti-trampas: tanto el Fantasy (Quinteto) como Over 365 se cierran automáticamente 3 horas antes de empezar el partido (blindado también en el servidor de Firebase)."
+    "📲 Compartir en WhatsApp: al abrir cualquier partido finalizado tienes el botón verde para mandar al grupo el resumen con resultado, goleadores, tarjetas, MVP y ganadores de Over 365 y Fantasy."
   ]
 }

@@ -177,7 +177,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "44";
+const APP_VERSION = "45";
 const ICONS_VERSION = "4";
 let pendingUpdate = null;
 
@@ -1017,12 +1017,75 @@ async function saveRatings(form) {
   toast("¡Notas guardadas! Son anónimas 🕶️");
 }
 
+function buildWhatsAppSummary(m) {
+  const r = resultOf(m);
+  const head = r === "W" ? "🏆 *¡VICTORIA DE GAME OVER FC!*" : r === "D" ? "🤝 *EMPATE DE GAME OVER FC*" : "💪 *FINAL DEL PARTIDO · GAME OVER FC*";
+  const marcador = m.isHome !== false
+    ? `*Game Over FC ${m.golesGO} - ${m.golesRival} ${m.rival}*`
+    : `*${m.rival} ${m.golesRival} - ${m.golesGO} Game Over FC*`;
+  const lines = [head, `${m.jornada ? `Jornada ${m.jornada} · ` : ""}${marcador}`];
+  if (m.venue) lines.push(`📍 ${m.venue}`);
+
+  const gs = goalsOf(m);
+  if (gs.length) {
+    lines.push(`⚽ *Goles:* ${gs.map(([pid, n]) => `${pname(pid)}${n > 1 ? ` (${n})` : ""}`).join(", ")}`);
+  }
+  const cs = Object.entries(m.cards || {}).filter(([, c]) => (c?.y || 0) + (c?.r || 0) > 0);
+  if (cs.length) {
+    lines.push(`🟨 *Tarjetas:* ${cs.map(([pid, c]) => `${pname(pid)} ${"🟨".repeat(c.y || 0)}${"🟥".repeat(c.r || 0)}`).join(", ")}`);
+  }
+
+  // MVP de las valoraciones anónimas
+  const rats = Object.entries(matchRatings(m.id)).filter(([, v]) => v.avg != null).sort((a, b) => b[1].avg - a[1].avg);
+  if (rats.length) {
+    const topAvg = rats[0][1].avg;
+    const mvps = rats.filter(([, v]) => v.avg >= topAvg - 1e-6).map(([pid]) => pname(pid));
+    lines.push(`🌟 *MVP:* ${mvps.join(" & ")} (${fmtAvg(topAvg)} ⭐)`);
+  }
+
+  // Ganadores de Over 365 en este partido
+  const preds = S.preds.get(m.id);
+  if (preds?.size) {
+    const betWinners = [];
+    const fxRows = [];
+    for (const [pid, pr] of preds) {
+      const slip = parseBetSlip(m, pr);
+      if (slip.won && slip.payout > 0) betWinners.push({ name: pname(pid), payout: slip.payout, mult: slip.mult });
+      const fp = predPoints(m, pr);
+      if (fp && fp.total > 0) fxRows.push({ name: pname(pid), pts: fp.total });
+    }
+    if (betWinners.length) {
+      betWinners.sort((a, b) => b.payout - a.payout);
+      lines.push(`🎰 *Over 365:* ${betWinners.map((w) => `${w.name} (+${w.payout} pts · @${w.mult.toFixed(2)}x)`).join(", ")}`);
+    }
+    if (fxRows.length) {
+      fxRows.sort((a, b) => b.pts - a.pts);
+      const topFx = fxRows[0].pts;
+      const fxWin = fxRows.filter((x) => x.pts === topFx).map((x) => x.name);
+      lines.push(`🎯 *Fantasy:* ${fxWin.join(" & ")} (+${topFx} pts)`);
+    }
+  }
+  lines.push("", "📲 App Game Over FC");
+  return lines.join("\n");
+}
+
+function shareMatchWhatsApp(mid) {
+  const m = S.matches.find((x) => x.id === mid);
+  if (!m || !resultOf(m)) return;
+  const text = buildWhatsAppSummary(m);
+  navigator.clipboard?.writeText(text).catch(() => {});
+  const waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
+  window.open(waUrl, "_blank", "noopener");
+  toast("📲 Resumen copiado y listo para WhatsApp");
+}
+
 function openMatchModal(id, refresh = false) {
   const m = S.matches.find((x) => x.id === id);
   if (!m) return;
   S.openMatch = id;
   (refresh ? updateModal : openModal)(`${matchCard(m, false).replace('class="card ', 'class="card-plain ')}
     ${ratingsBlock(m)}
+    ${resultOf(m) ? `<button type="button" class="btn bet-submit block" style="margin-top:12px" data-act="share-wa" data-id="${id}">📲 Compartir resumen en WhatsApp</button>` : ""}
     <div class="acts"><button class="btn" data-act="close">Cerrar</button>${isAdmin() ? `${matchStarted(m) ? `<button class="btn wine" data-act="goals" data-id="${id}">📝 Resultado</button><button class="btn" data-act="cards" data-id="${id}">🟨🟥</button>` : ""}<button class="btn primary" data-act="match-edit" data-id="${id}">Editar</button>` : ""}</div>`);
 }
 function refreshMatchModal() {
@@ -2566,6 +2629,7 @@ document.addEventListener("click", async (e) => {
         if (m && downloadMatchIcs(m)) toast("📅 Archivo de calendario listo para añadir");
         return;
       }
+      case "share-wa": return shareMatchWhatsApp(id);
       case "go-bet": S.tab = "fantasy"; S.fxTab = "bet365"; window.scrollTo(0, 0); return render();
       case "bet-admin": return betAdminForm();
       case "bet-resolve": return betResolveForm(id);
