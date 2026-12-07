@@ -744,11 +744,13 @@ async function ensureAutoTraining(db, messaging, cfg) {
   if (cfg.trainingAuto === false) return;
   const nowDate = new Date();
   const p = madridParts(nowDate);
-  const openHour = Number(cfg.trainingOpenHour ?? 9);
+  const openHour = Number(cfg.trainingOpenHour ?? 21);
   const dlHour = Number(cfg.trainingDeadlineHour ?? 14);
-  const isTuesdayOpen = p.dow === 2 && p.hour >= openHour;
+  // Lunes (dow=1) a partir de las 21:00, martes (dow=2) completo, o miércoles (dow=3) antes del cierre
+  const isMondayOpen = p.dow === 1 && p.hour >= openHour;
+  const isTuesdayCatchup = p.dow === 2;
   const isWednesdayCatchup = p.dow === 3 && p.hour < dlHour;
-  if (!isTuesdayOpen && !isWednesdayCatchup) return;
+  if (!isMondayOpen && !isTuesdayCatchup && !isWednesdayCatchup) return;
 
   const daysUntilWed = p.dow === 3 ? 0 : ((3 - p.dow + 7) % 7 || 7);
   const wedUtc = new Date(Date.UTC(p.year, p.month - 1, p.day + daysUntilWed));

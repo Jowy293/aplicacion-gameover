@@ -1,11 +1,10 @@
 {
-  "version": "41",
+  "version": "42",
   "iconsVersion": "4",
-  "notes": "Motor de cuotas 100% estadístico en Over 365 basado en clasificación, goles, tarjetas, titularidades y notas medias",
+  "notes": "Saldo Over 365 (50 pts base + puntos del Fantasy) y encuesta de entrenos los lunes a las 21:00",
   "changes": [
-    "📊 Over 365 100% estadístico: todas las cuotas (1X2, goles, marcador exacto, jugadores y especiales) se calculan con datos reales de la liga y del equipo.",
-    "⚽ Cuotas de goleadores ajustadas al ataque de Game Over frente a la defensa real de cada rival.",
-    "🟨 Cuotas de tarjetas y roja calculadas según la media real de tarjetas por partido del equipo y de cada jugador.",
-    "👟 Cuotas de titularidad y 🌟 MVP calculadas con las alineaciones previas y las notas medias reales de la temporada."
+    "💰 Saldo Over 365: todo el mundo empieza con 50 pts base + los puntos que ganes en el Fantasy (Quinteto).",
+    "🏆 Tabla de puntos en Over 365: mira cuántos puntos tiene cada compañero en directo (y si te quedas a 0, toca sumar en Fantasy para volver a apostar).",
+    "🏃 Encuesta de entreno automática adelantada a los lunes a las 21:00 para el entreno del miércoles a las 20:00."
   ]
 }

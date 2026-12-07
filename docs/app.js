@@ -25,7 +25,7 @@ const db = getFirestore(fb);
 
 const S = {
   uid: null, email: null, isAnon: true, me: null, players: new Map(), matches: [], trainings: [],
-  cfg: { pollWeekday: 3, pollHour: 20, trainingTime: "20:00", trainingOpenHour: 9, trainingPlace: "", trainingAuto: true },
+  cfg: { pollWeekday: 3, pollHour: 20, trainingTime: "20:00", trainingOpenHour: 21, trainingPlace: "", trainingAuto: true },
   loaded: {}, entered: false, albums: {}, photos: new Map(), fullCache: new Map(), fines: [], fineTypes: null, clas: null, betCustom: null, ratings: new Map(), myKeys: {}, preds: new Map(), tab: "partidos", adminTab: "partidos", unsub: [], swReg: null,
 };
 
@@ -182,7 +182,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "41";
+const APP_VERSION = "42";
 const ICONS_VERSION = "4";
 let pendingUpdate = null;
 
@@ -837,7 +837,7 @@ function viewTrainings() {
   };
   return `${notifBanner()}
     <div class="section-title"><h2>Entrenos</h2></div>
-    ${current.length ? current.map(card).join("") : `<div class="card empty">La encuesta del entreno se abre el martes a las ${S.cfg.trainingOpenHour ?? 9}:00 y se cierra el miércoles a las ${S.cfg.trainingDeadlineHour ?? 14}:00. 💪</div>`}
+    ${current.length ? current.map(card).join("") : `<div class="card empty">La encuesta del entreno se abre el lunes a las ${S.cfg.trainingOpenHour ?? 21}:00 y se cierra el miércoles a las ${S.cfg.trainingDeadlineHour ?? 14}:00. 💪</div>`}
     ${past.length ? `<div class="section-title"><h3>Anteriores</h3></div><div class="card" style="padding:4px 12px">${past.map((t) => {
       const y = Object.values(t.votes || {}).filter((v) => v === "si").length;
       return `<div class="admin-item"><span>${cap(fmtDay(toDate(t.date)))}</span><span class="tag ok">${y} fueron</span></div>`;
@@ -1436,19 +1436,35 @@ function parseBetSlip(m, pr) {
   return { picks, detailed, stake, boost, mult, potential, settled, won, payout: won ? potential : 0 };
 }
 
-function betLeaderboard() {
-  const out = {};
+const BET_BASE_POINTS = 50;
+
+function playerWallet(pid, excludeMatchId = null) {
+  let fantasyPts = 0, staked = 0, wonPts = 0, betsN = 0, betsWon = 0;
   for (const m of S.matches) {
-    if (!resultOf(m) || fxStatus(m) === "off") continue;
-    for (const [pid, pr] of S.preds.get(m.id) || []) {
-      const slip = parseBetSlip(m, pr);
-      if (!slip.picks.length) continue;
-      (out[pid] ||= { pts: 0, won: 0, n: 0 });
-      out[pid].n++;
-      if (slip.won) { out[pid].won++; out[pid].pts += slip.payout; }
+    if (fxStatus(m) === "off") continue;
+    const pr = S.preds.get(m.id)?.get(pid);
+    if (!pr) continue;
+    if (resultOf(m)) {
+      const r = predPoints(m, pr);
+      if (r) fantasyPts += r.total;
+    }
+    const slip = parseBetSlip(m, pr);
+    if (!slip.picks.length) continue;
+    if (m.id !== excludeMatchId) staked += slip.stake;
+    if (slip.settled) {
+      betsN++;
+      if (slip.won) { betsWon++; wonPts += slip.payout; }
     }
   }
-  return Object.entries(out).filter(([pid]) => S.players.has(pid)).sort((a, b) => b[1].pts - a[1].pts || b[1].won - a[1].won);
+  const balance = Math.max(0, BET_BASE_POINTS + fantasyPts + wonPts - staked);
+  return { balance, base: BET_BASE_POINTS, fantasyPts, wonPts, staked, betsN, betsWon };
+}
+
+function betLeaderboard() {
+  return [...S.players.values()]
+    .filter((p) => !isStaff(p))
+    .map((p) => [p.id, playerWallet(p.id)])
+    .sort((a, b) => b[1].balance - a[1].balance || b[1].wonPts - a[1].wonPts);
 }
 
 function predPoints(m, pr) {
@@ -1499,12 +1515,31 @@ function fantasyOpenCard(nx) {
 function viewBet365(open, played) {
   const lb = betLeaderboard();
   const fp = fieldPlayers();
+  const myW = playerWallet(S.me);
+  const walletBar = `<div class="card bet-wallet">
+    <div class="bw-top">
+      <div>
+        <div class="muted small">💰 Tu saldo Over 365</div>
+        <div class="bw-bal">${myW.balance} <span>pts</span></div>
+      </div>
+      <div class="bw-break">
+        <span>🎁 Base: <b>${myW.base}</b></span>
+        <span>🎯 Fantasy: <b>+${myW.fantasyPts}</b></span>
+        <span>🏆 Ganados: <b>+${myW.wonPts}</b></span>
+        <span>🎟️ Apostados: <b>-${myW.staked}</b></span>
+      </div>
+    </div>
+    ${myW.balance === 0 ? `<p class="muted small" style="margin:8px 0 0;color:var(--ko)">😅 Sin saldo disponible. ¡Suma puntos en <b>🎯 Quinteto (Fantasy)</b> para volver a apostar!</p>` : ""}
+  </div>`;
   const cards = open.map((m) => {
     const mine = S.preds.get(m.id)?.get(S.me);
     const saved = parseBetSlip(m, mine);
+    const avail = playerWallet(S.me, m.id).balance;
     const csSaved = saved.picks.find((p) => p.startsWith("bet:cs:"));
     const [csG0, csR0] = csSaved ? csSaved.slice(7).split("-").map(Number) : [3, 2];
-    const draft = (S.betDraft ||= {})[m.id] || { picks: [...saved.picks], stake: saved.stake, csG: csG0, csR: csR0, cat: "partido", propKind: "gol" };
+    const defStake = Math.min(avail, saved.picks.length ? saved.stake : Math.min(25, avail || 10));
+    const draft = (S.betDraft ||= {})[m.id] || { picks: [...saved.picks], stake: defStake, csG: csG0, csR: csR0, cat: "partido", propKind: "gol" };
+    if (draft.stake > avail && avail > 0) draft.stake = avail;
     S.betDraft[m.id] = draft;
     const cat = draft.cat || "partido";
     const propKind = draft.propKind || "gol";
@@ -1512,7 +1547,8 @@ function viewBet365(open, played) {
     const selDetailed = draft.picks.map((c) => ({ code: c, label: betCodeLabel(c, m), odd: betOddForCode(c, odds) }));
     const boost = comboBoostFor(selDetailed.length);
     const mult = Math.round(selDetailed.reduce((a, o) => a * o.odd, 1) * boost * 100) / 100;
-    const pot = selDetailed.length ? Math.round(draft.stake * mult) : 0;
+    const stakeVal = Math.min(avail, Math.max(0, draft.stake || 0));
+    const pot = selDetailed.length && stakeVal > 0 ? Math.round(stakeVal * mult) : 0;
     const [ch, ca] = crests(m); const [h, a] = teams(m);
     const csCode = `bet:cs:${draft.csG}-${draft.csR}`;
     const csOn = draft.picks.includes(csCode);
@@ -1630,14 +1666,15 @@ function viewBet365(open, played) {
         ${selDetailed.length ? `<div class="bet-picked">${selDetailed.map((x) => `<button type="button" class="bet-chip" data-act="bet-rem" data-id="${m.id}" data-c="${x.code}">${esc(x.label)} <b>@${x.odd.toFixed(2)}</b> ✕</button>`).join("")}</div>` : ""}
         ${boost > 1 ? `<div class="bet-boost">🚀 Bonus combinada aplicado: <b>+${Math.round((boost - 1) * 100)}%</b> extra</div>` : ""}
         <div class="bet-stakes">
-          ${[10, 25, 50, 100].map((st) => `<button type="button" class="btn sm ${draft.stake === st ? "primary" : ""}" data-act="bet-stake" data-id="${m.id}" data-s="${st}">${st} pts</button>`).join("")}
+          ${[5, 10, 25, 50].map((st) => `<button type="button" class="btn sm ${stakeVal === st ? "primary" : ""}" data-act="bet-stake" data-id="${m.id}" data-s="${st}" ${st > avail ? "disabled" : ""}>${st} pts</button>`).join("")}
         </div>
+        ${avail > 0 ? `<button type="button" class="btn sm ghost block" style="margin-bottom:8px" data-act="bet-stake" data-id="${m.id}" data-s="${avail}">🔥 All-in (${avail} pts disponibles)</button>` : ""}
         <div class="bet-pot">
-          <span>Ganancia potencial (puntos virtuales)</span>
+          <span>Ganancia potencial (saldo disp.: ${avail} pts)</span>
           <b>+${pot} pts</b>
         </div>
-        <button type="button" class="btn bet-submit block" data-act="bet-save" data-id="${m.id}" data-odd="${mult.toFixed(2)}" ${selDetailed.length ? "" : "disabled"}>
-          ${saved.picks.length ? "♻️ Actualizar mi apuesta" : "🎟️ Confirmar mi apuesta"}
+        <button type="button" class="btn bet-submit block" data-act="bet-save" data-id="${m.id}" data-odd="${mult.toFixed(2)}" ${selDetailed.length && stakeVal > 0 && stakeVal <= avail ? "" : "disabled"}>
+          ${avail <= 0 ? "😅 Sin puntos (juega al Fantasy)" : saved.picks.length ? `♻️ Actualizar (${stakeVal} pts)` : `🎟️ Apostar ${stakeVal} pts`}
         </button>
       </div>
     </div>`;
@@ -1657,12 +1694,12 @@ function viewBet365(open, played) {
     </div>`;
   }).filter(Boolean).join("");
 
-  return `${cards}
-    <div class="section-title"><h3>🏆 Ranking Over 365 (Puntos virtuales)</h3></div>
+  return `${walletBar}${cards}
+    <div class="section-title"><h3>🏆 Puntos de cada jugador (Over 365)</h3></div>
     <div class="card" style="padding:4px 12px">${lb.length ? lb.map(([pid, v], i) => `<div class="rate-row flat ${pid === S.me ? "meRow" : ""}" data-act="player" data-id="${pid}">
       <span class="rk">${["🥇", "🥈", "🥉"][i] || i + 1}</span><span class="nm">${esc(pname(pid))}</span>
-      <span class="muted small">${v.won}/${v.n} boletos</span><span class="avg hi">${v.pts}</span></div>`).join("")
-    : `<div class="empty">Aún no hay boletos resueltos. ¡Crea tu primera apuesta!</div>`}</div>
+      <span class="muted small">${v.betsN ? `${v.betsWon}/${v.betsN} ganados` : `Fantasy +${v.fantasyPts}`}</span><span class="avg hi">${v.balance}</span></div>`).join("")
+    : `<div class="empty">Todavía no hay jugadores.</div>`}</div>
     ${hist ? `<div class="section-title"><h3>🎟️ Mis apuestas anteriores</h3></div>${hist}` : ""}`;
 }
 
@@ -1671,10 +1708,13 @@ async function saveBetSlip(mid, lockedOdd) {
   if (!m || !predOpen(m)) return toast("Las apuestas de este partido ya están cerradas");
   const draft = S.betDraft?.[mid];
   if (!draft?.picks?.length) return toast("Elige al menos una cuota");
+  const avail = playerWallet(S.me, mid).balance;
+  const stake = Math.min(avail, Math.max(1, +draft.stake || 0));
+  if (avail <= 0 || stake <= 0) return toast("😅 No tienes puntos disponibles. ¡Gana puntos en Fantasy!");
   const prev = S.preds.get(mid)?.get(S.me) || {};
   const picks = draft.picks.slice(0, 5);
   const keepScorers = realScorers(prev.scorers).slice(0, Math.max(0, 10 - picks.length));
-  const scorers = [...keepScorers, ...picks, `bet:stake:${draft.stake}`, `bet:odd:${lockedOdd || "1.50"}`];
+  const scorers = [...keepScorers, ...picks, `bet:stake:${stake}`, `bet:odd:${lockedOdd || "1.50"}`];
   await setDoc(doc(db, "matches", mid, "predictions", S.me), {
     gk: prev.gk || "",
     starters: Array.isArray(prev.starters) ? prev.starters.slice(0, 4) : [],
@@ -2476,7 +2516,7 @@ function adminMatches() {
 
 function adminTrainings() {
   return `<button class="btn primary block" data-act="train-edit">➕ Crear encuesta de entreno</button>
-    <p class="muted small">Cada martes a las 10:00 se abre automáticamente la encuesta del entreno del miércoles, que cierra el miércoles a las ${S.cfg.trainingDeadlineHour ?? 14}:00 (puedes desactivarlo en Ajustes).</p>
+    <p class="muted small">Cada lunes a las 21:00 se abre automáticamente la encuesta del entreno del miércoles, que cierra el miércoles a las ${S.cfg.trainingDeadlineHour ?? 14}:00 (puedes desactivarlo en Ajustes).</p>
     <div class="card" style="padding:4px 12px">${S.trainings.map((t) => `<div class="admin-item"><div><b>${cap(fmtDay(toDate(t.date)))}</b><br>
       <span class="muted small">${esc(t.time || "")} ${t.place ? "· " + esc(t.place) : ""} · ${Object.values(t.votes || {}).filter((v) => v === "si").length} van</span></div>
       <div class="acts"><button class="btn sm" data-act="train-edit" data-id="${t.id}">Editar</button></div></div>`).join("") || `<div class="empty">Sin entrenos</div>`}</div>`;
@@ -2605,7 +2645,7 @@ function adminSettings() {
       <div><label>A las (hora)</label><input type="number" name="pollHour" min="0" max="23" value="${esc(c.pollHour)}"></div>
     </div>
     <h3 style="margin-top:16px">Entrenos</h3>
-    <label class="check"><input type="checkbox" name="trainingAuto" ${c.trainingAuto !== false ? "checked" : ""}> Abrir encuesta automática cada martes a las 09:00</label>
+    <label class="check"><input type="checkbox" name="trainingAuto" ${c.trainingAuto !== false ? "checked" : ""}> Abrir encuesta automática cada lunes a las 21:00</label>
     <div class="row2">
       <div><label>Hora del entreno</label><input type="time" name="trainingTime" value="${esc(c.trainingTime || "")}"></div>
       <div><label>Cierre votación entreno (hora)</label><input type="number" name="trainingDeadlineHour" min="0" max="23" value="${esc(c.trainingDeadlineHour ?? 14)}"></div>

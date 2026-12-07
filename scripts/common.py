@@ -15,7 +15,7 @@ DEFAULT_CONFIG = {
     "pollHour": 20,              # la votación del partido cierra a las 20:00
     "trainingAuto": True,
     "trainingTime": "20:00",            # el entreno es el miércoles a las 20:00
-    "trainingOpenHour": 9,             # la encuesta se abre el martes a las 09:00
+    "trainingOpenHour": 21,            # la encuesta se abre el lunes a las 21:00
     "trainingDeadlineHour": 14,        # la encuesta del entreno se cierra el miércoles a las 14:00
     "trainingPlace": "",
     "leagueUrl": "https://ligacomarcal.com/competicion/lc-cuarta-division-26-27-mtizb4nd/clasificacion",

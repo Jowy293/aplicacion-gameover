@@ -727,3 +727,14 @@ dialog { position: fixed; }
 }
 .qbtn span { font-size: 20px; line-height: 1; }
 .qbtn:active { transform: scale(.94); border-color: rgba(255, 216, 77, .5); }
+
+/* Saldo / cartera Over 365 */
+.bet-wallet {
+  background: linear-gradient(135deg, rgba(0, 122, 83, .36), rgba(10, 20, 16, .9));
+  border: 1px solid rgba(255, 223, 27, .35);
+}
+.bw-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bw-bal { font-family: "Bebas Neue", sans-serif; font-size: 44px; line-height: 1; color: #ffdf1b; letter-spacing: .03em; }
+.bw-bal span { font-size: 20px; color: var(--muted); }
+.bw-break { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; font-size: 11px; color: var(--muted); text-align: right; }
+.bw-break b { color: var(--text); }

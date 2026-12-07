@@ -1,4 +1,4 @@
-"""Martes a las 09:00 (hora de Madrid): abre la encuesta del entreno del miércoles (cierra el miércoles a las 14:00)."""
+"""Lunes a las 21:00 (hora de Madrid): abre la encuesta del entreno del miércoles (cierra el miércoles a las 14:00)."""
 from datetime import datetime, timedelta
 
 from common import TZ, get_config, human, init, now, send_push
@@ -11,13 +11,14 @@ def main(force=False):
     if not force and not cfg.get("trainingAuto", True):
         print("Encuesta automática de entreno desactivada en Ajustes.")
         return
-    open_hour = int(cfg.get("trainingOpenHour", 9))
+    open_hour = int(cfg.get("trainingOpenHour", 21))
     dl_hour = int(cfg.get("trainingDeadlineHour", 14))
-    # Se abre el martes a partir de las 09:00. Si GitHub se saltó esa ejecución, se recupera en la
-    # siguiente que haya (hasta el miércoles antes del cierre).
-    tuesday_open = today.weekday() == 1 and today.hour >= open_hour
+    # Se abre el lunes a partir de las 21:00. Si GitHub se saltó esa ejecución, se recupera el
+    # martes o el miércoles antes del cierre.
+    monday_open = today.weekday() == 0 and today.hour >= open_hour
+    tuesday_catchup = today.weekday() == 1
     wednesday_catchup = today.weekday() == 2 and today.hour < dl_hour
-    if not force and not (tuesday_open or wednesday_catchup):
+    if not force and not (monday_open or tuesday_catchup or wednesday_catchup):
         print("No toca abrir la encuesta del entreno ahora.")
         return
     if today.weekday() == 2:
