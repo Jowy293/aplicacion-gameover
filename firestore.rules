@@ -13,6 +13,9 @@ service cloud.firestore {
     function isAdmin() {
       return hasUser() && get(/databases/$(database)/documents/players/$(myPlayer())).data.role == 'admin';
     }
+    function hasPerm(k) {
+      return isAdmin() || (hasUser() && get(/databases/$(database)/documents/players/$(myPlayer())).data.get('perms', {}).get(k, false) == true);
+    }
     // Voto propio dentro del plazo
     function onlyMyVote() {
       let before = resource.data.get('votes', {});
@@ -35,21 +38,32 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid', 'claimedAt'])
         && request.resource.data.uid == request.auth.uid
         && getAfter(userPath()).data.playerId == pid
+      ) || (
+        hasUser() && myPlayer() == pid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email'])
       );
     }
 
     match /users/{uid} {
       // Solo el propio usuario puede leer su documento (contiene sus códigos de valoración anónima)
       allow read: if signedIn() && request.auth.uid == uid;
-      allow create: if signedIn() && request.auth.uid == uid
-        && getAfter(/databases/$(database)/documents/players/$(request.resource.data.playerId)).data.uid == uid;
-      // Solo se pueden AÑADIR códigos de valoración (nunca cambiarlos ni borrarlos: una valoración por partido)
-      allow update: if signedIn() && request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ratingKeys'])
-        && request.resource.data.ratingKeys is map
-        && request.resource.data.ratingKeys.diff(resource.data.get('ratingKeys', {})).changedKeys().size() == 0
-        && request.resource.data.ratingKeys.diff(resource.data.get('ratingKeys', {})).removedKeys().size() == 0;
-      allow delete: if isAdmin();
+      allow create: if signedIn() && request.auth.uid == uid && (
+        getAfter(/databases/$(database)/documents/players/$(request.resource.data.playerId)).data.uid == uid
+        || get(/databases/$(database)/documents/players/$(request.resource.data.playerId)).data.get('email', '') != ''
+      );
+      // Permite añadir ratingKeys o cambiar de jugador al entrar con correo desde otro dispositivo
+      allow update: if signedIn() && request.auth.uid == uid && (
+        (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ratingKeys'])
+          && request.resource.data.ratingKeys is map
+          && request.resource.data.ratingKeys.diff(resource.data.get('ratingKeys', {})).changedKeys().size() == 0
+          && request.resource.data.ratingKeys.diff(resource.data.get('ratingKeys', {})).removedKeys().size() == 0
+        ) || (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['playerId', 'linkedAt'])
+          && get(/databases/$(database)/documents/players/$(request.resource.data.playerId)).data.get('email', '') != ''
+        )
+      );
+      allow delete: if isAdmin() || (signedIn() && request.auth.uid == uid);
     }
 
     match /tokens/{uid} {
@@ -61,9 +75,9 @@ service cloud.firestore {
     // Notificaciones que manda el admin (las envía la tarea automática).
     // Cada jugador solo puede apuntar que ÉL la ha abierto (acks.<su jugador>).
     match /pushRequests/{id} {
-      allow read: if isAdmin();
-      allow create: if isAdmin() && request.resource.data.status == 'pending';
-      allow update: if isAdmin() || (hasUser()
+      allow read: if hasPerm('canSendPush');
+      allow create: if hasPerm('canSendPush') && request.resource.data.status == 'pending';
+      allow update: if hasPerm('canSendPush') || (hasUser()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['acks'])
         && request.resource.data.acks.diff(resource.data.get('acks', {})).affectedKeys().hasOnly([myPlayer()]));
       allow delete: if isAdmin();
@@ -71,8 +85,8 @@ service cloud.firestore {
 
     match /matches/{id} {
       allow read: if signedIn();
-      allow create, delete: if isAdmin();
-      allow update: if isAdmin() || onlyMyVote();
+      allow create, delete: if hasPerm('canEditMatches');
+      allow update: if hasPerm('canEditMatches') || hasPerm('canManageBet') || onlyMyVote();
     }
 
     // Valoraciones ANÓNIMAS: el documento tiene un código aleatorio; solo el usuario sabe cuál es el suyo
@@ -130,7 +144,7 @@ service cloud.firestore {
 
     // Fotos: las sube el fotógrafo (posición "Fotógrafo") o un admin
     function isPhotographer() {
-      return hasUser() && (get(/databases/$(database)/documents/players/$(myPlayer())).data.get('position', '') == 'Fotógrafo' || isAdmin());
+      return hasUser() && (get(/databases/$(database)/documents/players/$(myPlayer())).data.get('position', '') == 'Fotógrafo' || hasPerm('canUploadPhotos'));
     }
     match /photos/{photoId} {
       allow read: if signedIn();
@@ -145,15 +159,15 @@ service cloud.firestore {
       allow create, update, delete: if isPhotographer();
     }
 
-    // Multas: todos las ven, solo el admin las pone/cambia
+    // Multas: todos las ven, los admins o usuarios con permiso las ponen/cambian
     match /fines/{id} {
       allow read: if signedIn();
-      allow create, update, delete: if isAdmin();
+      allow create, update, delete: if hasPerm('canManageFines');
     }
 
     match /config/{id} {
       allow read: if signedIn();
-      allow write: if isAdmin();
+      allow write: if isAdmin() || (id == 'bet_custom' && hasPerm('canManageBet')) || (id == 'fines' && hasPerm('canManageFines'));
     }
   }
 }

@@ -2,10 +2,7 @@
 //  GAME OVER FC · App del equipo (PWA para Android e iOS)
 // =====================================================================
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {
-  getAuth, signInAnonymously, onAuthStateChanged,
-  EmailAuthProvider, linkWithCredential, signInWithEmailAndPassword, signOut, sendPasswordResetEmail,
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getFirestore, doc, getDoc, getDocs, query, where, increment, collection, collectionGroup, onSnapshot, runTransaction, updateDoc, setDoc,
   deleteDoc, writeBatch, serverTimestamp, Timestamp, deleteField,
@@ -51,12 +48,36 @@ function toast(msg) {
   t.textContent = msg; t.classList.add("show");
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2600);
 }
+const ROLE_LABELS = {
+  admin: "👑 Administrador",
+  coach: "🧠 Entrenador",
+  goalkeeper_coach: "🧤 Entrenador de porteros",
+  photographer: "📷 Fotógrafo",
+  player: "⚽ Jugador",
+  guest: "👀 Invitado",
+};
+const ALL_TABS = [
+  ["partidos", "⚽ Partidos"],
+  ["entrenos", "🏃 Entrenos"],
+  ["fantasy", "🎯 Fantasy / Bet365"],
+  ["fotos", "📷 Fotos"],
+  ["clasif", "🏆 Clasificación"],
+  ["multas", "🐷 Multas"],
+];
 const me = () => S.players.get(S.me);
 const isAdmin = () => me()?.role === "admin";
-// Staff = no juegan (entrenador y fotógrafo): no salen en valoraciones, Fantasy ni goleadores
-const STAFF = ["Entrenador", "Fotógrafo"];
-const isStaff = (p) => STAFF.includes(p?.position);
-const isPhotographer = () => me()?.position === "Fotógrafo" || isAdmin();
+const hasPerm = (k) => isAdmin() || !!me()?.perms?.[k];
+const canDo = (k, def = true) => isAdmin() ? true : (me()?.perms?.[k] !== undefined ? !!me().perms[k] : def);
+const canSeeTab = (tab) => {
+  if (isAdmin()) return true;
+  if (["mas", "perfil"].includes(tab)) return true;
+  const list = me()?.allowedTabs;
+  return !Array.isArray(list) || !list.length || list.includes(tab);
+};
+// Staff = no juegan (entrenador, entrenador de porteros, fotógrafo e invitado): no salen en valoraciones, Fantasy ni goleadores
+const STAFF = ["Entrenador", "Entrenador de porteros", "Fotógrafo", "Invitado"];
+const isStaff = (p) => STAFF.includes(p?.position) || ["coach", "goalkeeper_coach", "photographer", "guest"].includes(p?.role);
+const isPhotographer = () => me()?.position === "Fotógrafo" || me()?.role === "photographer" || hasPerm("canUploadPhotos");
 const sortedPlayers = () => [...S.players.values()].sort((a, b) =>
   isStaff(a) - isStaff(b) || (a.position === "Fotógrafo") - (b.position === "Fotógrafo") || (parseInt(a.number) || 999) - (parseInt(b.number) || 999));
 
@@ -153,15 +174,15 @@ function route() {
   if (S.me && !S.players.get(S.me)) S.me = null; // el admin ha borrado el jugador
   const mine = S.me && S.players.get(S.me);
   if (mine && mine.uid === S.uid) S.justClaimed = null; // el servidor ya confirma la elección
-  // el admin ha liberado el usuario (se ignora el instante en que la elección aún no ha llegado del servidor)
-  if (mine && mine.uid !== S.uid && !(S.justClaimed === S.me && !mine.uid)) S.me = null;
+  // el admin ha liberado el usuario (si tiene correo vinculado, puede entrar desde varios dispositivos a la vez)
+  if (mine && !mine.email && mine.uid !== S.uid && !(S.justClaimed === S.me && !mine.uid)) S.me = null;
   if (!S.me) { started = false; S.entered = false; $tabs.classList.add("hidden"); renderPick(); return; }
   if (!S.entered) { $tabs.classList.add("hidden"); renderWelcome(); return; }
   if (!started) { started = true; startMain(); }
   render();
 }
 
-const APP_VERSION = "37";
+const APP_VERSION = "39";
 const ICONS_VERSION = "4";
 let pendingUpdate = null;
 
@@ -266,48 +287,35 @@ function renderWelcome() {
         <h2 class="welcome-name">${esc(p.name)}</h2>
         ${p.fullName && p.fullName.toUpperCase() !== String(p.name).toUpperCase() ? `<div class="welcome-full">${esc(p.fullName)}</div>` : ""}
         <div class="muted small" style="margin-top:4px">${sub}</div>
-        ${p.role === "admin" ? `<div style="margin-top:8px"><span class="tag wine">👑 ADMIN</span></div>` : ""}
-        ${S.email ? `<div class="muted small" style="margin-top:8px">📧 ${esc(S.email)}</div>` : ""}
+        ${p.role && p.role !== "player" ? `<div style="margin-top:8px"><span class="tag ${p.role === "admin" ? "wine" : "gold"}">${esc(ROLE_LABELS[p.role] || p.role)}</span></div>` : ""}
+        ${p.email ? `<div class="muted small" style="margin-top:8px">📧 ${esc(p.email)}</div>` : ""}
         <button class="btn primary block welcome-btn" data-act="enter-app">⚽ Iniciar sesión</button>
         <div style="margin-top:10px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
-          ${S.email
-            ? `<button type="button" class="btn sm ghost" data-act="logout">🚪 Cambiar de cuenta</button>`
-            : `<button type="button" class="btn sm" data-act="link-email">🔐 Vincular correo (PC / tablet)</button>`}
+          <button type="button" class="btn sm" data-act="link-email">${p.email ? "📧 Cambiar mi correo" : "📧 Añadir mi correo (PC / tablet)"}</button>
+          <button type="button" class="btn sm ghost" data-act="logout">🚪 Cambiar de usuario</button>
         </div>
       </div>
     </div>
     <button type="button" class="welcome-version" data-act="check-update" title="Comprobar actualizaciones">v${APP_VERSION}</button>`;
 }
 
-// ---------- login / vinculación multidispositivo con correo ----------
-function authErrorText(e) {
-  const c = e?.code || "";
-  if (c === "auth/operation-not-allowed") return "El admin debe activar «Correo electrónico/contraseña» en Firebase → Authentication → Sign-in method.";
-  if (c === "auth/invalid-credential" || c === "auth/wrong-password" || c === "auth/user-not-found") return "Correo o contraseña incorrectos.";
-  if (c === "auth/email-already-in-use" || c === "auth/credential-already-in-use") return "Ese correo ya está en uso por otra cuenta. Usa «Entrar con correo».";
-  if (c === "auth/weak-password") return "La contraseña debe tener al menos 6 caracteres.";
-  if (c === "auth/invalid-email") return "El formato del correo no es válido.";
-  return e?.message || "No se pudo completar la operación";
-}
-
+// ---------- login / vinculación multidispositivo SOLO con correo (sin contraseña) ----------
 function linkEmailModal() {
+  const cur = me()?.email || "";
   openModal(`<form data-form="link-email">
-    <h3>🔐 Vincular correo a tu jugador</h3>
-    <p class="muted small">Al vincular tu correo y contraseña podrás entrar con <b>tu mismo perfil, votos y estadísticas</b> desde el móvil, tablet u ordenador.</p>
-    <label>Tu correo electrónico</label><input type="email" name="email" required placeholder="tunombre@gmail.com" autocomplete="email">
-    <label>Crea una contraseña (mín. 6 caracteres)</label><input type="password" name="pass" required minlength="6" placeholder="••••••" autocomplete="new-password">
-    <div class="acts"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn primary" type="submit">Vincular cuenta</button></div>
+    <h3>📧 Tu correo electrónico</h3>
+    <p class="muted small">Guarda tu correo en tu perfil y podrás entrar con <b>solo escribir tu correo (sin contraseña)</b> desde el PC, tablet o cualquier móvil.</p>
+    <label>Correo electrónico</label><input type="email" name="email" required placeholder="tunombre@gmail.com" autocomplete="email" value="${esc(cur)}">
+    <div class="acts"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn primary" type="submit">Guardar correo</button></div>
   </form>`);
 }
 
 function emailLoginModal() {
   openModal(`<form data-form="email-login">
-    <h3>🔐 Iniciar sesión con correo</h3>
-    <p class="muted small">Entra con el correo y contraseña que vinculaste en tu móvil para usar tu cuenta desde cualquier PC, tablet o teléfono.</p>
+    <h3>📧 Entrar con mi correo</h3>
+    <p class="muted small">Escribe el correo electrónico que tienes asignado en tu perfil (no necesitas contraseña).</p>
     <label>Correo electrónico</label><input type="email" name="email" required placeholder="tunombre@gmail.com" autocomplete="email">
-    <label>Contraseña</label><input type="password" name="pass" required placeholder="••••••" autocomplete="current-password">
-    <div style="text-align:right;margin-top:8px"><button type="button" class="btn sm ghost" data-act="reset-pass">¿Olvidaste tu contraseña?</button></div>
-    <div class="acts"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn primary" type="submit">Entrar</button></div>
+    <div class="acts"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn primary" type="submit">Entrar ⚽</button></div>
   </form>`);
 }
 
@@ -316,12 +324,12 @@ function renderPick() {
   const list = sortedPlayers();
   $app.innerHTML = `
     <div class="card hero" style="text-align:center;margin-bottom:14px">
-      <div style="font-weight:700;margin-bottom:6px">💻 ¿Ya tienes cuenta en otro dispositivo?</div>
-      <p class="muted small" style="margin:0 0 10px">Inicia sesión con tu correo para entrar con tu mismo jugador desde PC, tablet o móvil.</p>
-      <button type="button" class="btn primary block" data-act="email-login">🔐 Entrar con correo y contraseña</button>
+      <div style="font-weight:700;margin-bottom:6px">💻 ¿Entras desde PC, tablet u otro móvil?</div>
+      <p class="muted small" style="margin:0 0 10px">Escribe solo tu correo electrónico y entrarás directamente en tu perfil (sin contraseña).</p>
+      <button type="button" class="btn primary block" data-act="email-login">📧 Entrar con mi correo</button>
     </div>
     <div class="section-title"><h2>¿Primera vez? ¿Quién eres?</h2></div>
-    <p class="muted small">Elige tu camiseta. Después podrás vincular tu correo para entrar desde cualquier dispositivo.</p>
+    <p class="muted small">Elige tu camiseta. Después podrás añadir tu correo para entrar desde cualquier dispositivo.</p>
     <div class="pick-grid">
       ${list.map((p) => `
         <div class="pick ${p.uid ? "taken" : ""}" data-act="pick" data-id="${p.id}">
@@ -433,7 +441,8 @@ function startMain() {
 }
 
 function renderTabs() {
-  const tabs = [["partidos", "⚽", "Partidos"], ["entrenos", "🏃", "Entrenos"], ["fantasy", "🎯", "Fantasy"], ["fotos", "📷", "Fotos"], ["clasif", "🏆", "Clasif."], ["mas", "☰", "Más"]];
+  const all = [["partidos", "⚽", "Partidos"], ["entrenos", "🏃", "Entrenos"], ["fantasy", "🎯", "Fantasy"], ["fotos", "📷", "Fotos"], ["clasif", "🏆", "Clasif."], ["mas", "☰", "Más"]];
+  const tabs = all.filter(([k]) => k === "mas" || canSeeTab(k));
   const inMore = ["mas", "perfil", "multas", "admin"].includes(S.tab);
   $tabs.classList.remove("hidden");
   morph($tabs, tabs.map(([k, ic, l]) => `<button class="${S.tab === k || (k === "mas" && inMore) ? "on" : ""}" data-act="tab" data-tab="${k}"><span class="ic">${ic}</span>${l}</button>`).join(""));
@@ -474,6 +483,10 @@ let lastViewKey = "";
 function paint() {
   if (!S.me || !S.entered) return;
   if (S.tab === "admin" && !isAdmin()) S.tab = "partidos";
+  if (!canSeeTab(S.tab)) {
+    const first = ["partidos", "entrenos", "fantasy", "fotos", "clasif", "mas"].find((t) => canSeeTab(t));
+    S.tab = first || "mas";
+  }
   renderTabs();
   const views = { partidos: viewMatches, entrenos: viewTrainings, fantasy: viewFantasy, fotos: viewPhotos, clasif: viewClas, mas: viewMore, perfil: viewProfile, multas: viewFines, admin: viewAdmin };
   const ready = S.loaded.matches && S.loaded.players;
@@ -499,7 +512,7 @@ function pollBlock(kind, item) {
   const votes = item.votes || {};
   const open = dl && dl > new Date();
   const mine = votes[S.me];
-  const players = sortedPlayers().filter((p) => p.position !== "Fotógrafo");
+  const players = sortedPlayers().filter((p) => p.position !== "Fotógrafo" && p.role !== "photographer" && p.role !== "guest" && p.perms?.canVote !== false);
   const yes = players.filter((p) => votes[p.id] === "si");
   const no = players.filter((p) => votes[p.id] === "no");
   const none = players.filter((p) => !votes[p.id]);
@@ -507,10 +520,10 @@ function pollBlock(kind, item) {
   const names = (arr) => arr.map((p) => `<span>${p.id === S.me ? "<b>" : ""}${esc(p.name)}${p.id === S.me ? "</b>" : ""}</span>`).join("") || `<span class="muted">—</span>`;
   return `<div class="poll">
     <div class="bebas" style="font-size:20px">${kind === "match" ? "¿Vas al partido?" : "¿Vienes al entreno?"}</div>
-    <div class="btns">
+    ${canDo("canVote", true) ? `<div class="btns">
       <button class="btn yes ${mine === "si" ? "sel" : ""}" data-act="vote" data-kind="${kind}" data-id="${item.id}" data-v="si" ${open ? "" : "disabled"}>✅ Voy</button>
       <button class="btn no ${mine === "no" ? "sel" : ""}" data-act="vote" data-kind="${kind}" data-id="${item.id}" data-v="no" ${open ? "" : "disabled"}>❌ No voy</button>
-    </div>
+    </div>` : `<p class="countdown" style="margin:6px 0">👀 Tu rol no tiene permiso para votar asistencia.</p>`}
     <div class="bar"><div class="y" style="width:${(yes.length / total) * 100}%"></div><div class="n" style="width:${(no.length / total) * 100}%"></div></div>
     <div class="who">
       <div class="col"><b style="color:var(--ok)">Van (${yes.length})</b>${names(yes)}</div>
@@ -709,10 +722,10 @@ function viewMatches() {
     ${toggle}
     ${clubHudHtml()}
     <div class="quick-strip">
-      <button type="button" class="qbtn" data-act="go-bet"><span>🎰</span>Bet365</button>
-      <button type="button" class="qbtn" data-act="tab" data-tab="entrenos"><span>🏃</span>Entreno</button>
-      <button type="button" class="qbtn" data-act="tab" data-tab="clasif"><span>🏆</span>Clasif.</button>
-      <button type="button" class="qbtn" data-act="tab" data-tab="multas"><span>🐷</span>Hucha</button>
+      ${canSeeTab("fantasy") ? `<button type="button" class="qbtn" data-act="go-bet"><span>🎰</span>Bet365</button>` : ""}
+      ${canSeeTab("entrenos") ? `<button type="button" class="qbtn" data-act="tab" data-tab="entrenos"><span>🏃</span>Entreno</button>` : ""}
+      ${canSeeTab("clasif") ? `<button type="button" class="qbtn" data-act="tab" data-tab="clasif"><span>🏆</span>Clasif.</button>` : ""}
+      ${canSeeTab("multas") ? `<button type="button" class="qbtn" data-act="tab" data-tab="multas"><span>🐷</span>Hucha</button>` : ""}
     </div>
     ${lp && !lpRated && wentTo(lp, S.me) ? `<div class="banner">⭐ ¿Qué tal fue contra ${esc(lp.rival)}? Valora a tus compañeros.<button class="btn sm primary" data-act="rate" data-id="${lp.id}">Valorar</button></div>` : ""}
     ${nx ? matchCard(nx, true) : `<div class="card empty">No hay partidos pendientes ahora mismo.</div>`}
@@ -943,7 +956,7 @@ function ratingsBlock(m) {
   return `<div class="ratings">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
       <div class="bebas" style="font-size:22px">⭐ Valoraciones</div>
-      ${wentTo(m, S.me) ? `<button class="btn sm ${mine ? "" : "primary"}" data-act="rate" data-id="${m.id}">${mine ? "✏️ Editar mis notas" : "⭐ Valorar"}</button>` : `<span class="muted small">Solo valoran los que fueron</span>`}
+      ${wentTo(m, S.me) && canDo("canRate", true) ? `<button class="btn sm ${mine ? "" : "primary"}" data-act="rate" data-id="${m.id}">${mine ? "✏️ Editar mis notas" : "⭐ Valorar"}</button>` : `<span class="muted small">${canDo("canRate", true) ? "Solo valoran los que fueron" : "Sin permiso de valoración"}</span>`}
     </div>
     <p class="muted small" style="margin:4px 0 8px">${raters ? `${raters} ${raters === 1 ? "persona ha" : "personas han"} valorado` : "Nadie ha valorado todavía. ¡Sé el primero!"}</p>
     ${rated.map(([pid, v], i) => `<details class="rate-row">
@@ -1550,7 +1563,7 @@ function viewBet365(open, played) {
     const specialsHtml = `<div class="bet-mk">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
         <div class="bet-mk-t" style="margin:0">🔥 Especiales Game Over FC</div>
-        ${isAdmin() ? `<button type="button" class="btn sm" data-act="bet-admin">⚙️ Poner cuotas</button>` : ""}
+        ${hasPerm("canManageBet") ? `<button type="button" class="btn sm" data-act="bet-admin">⚙️ Poner cuotas</button>` : ""}
       </div>
       <div class="bet-opts" style="grid-template-columns:1fr 1fr">
         ${betSpecials().map((s) => {
@@ -1612,7 +1625,7 @@ function viewBet365(open, played) {
         <span class="tag ${slip.won ? "ok" : "ko"}">${slip.won ? `+${slip.payout} pts ✅` : "Fallado ❌"}</span>
       </div>
       <div class="chips">${slip.detailed.map((x) => `<span class="chip-s ${x.hit === true ? "ok" : x.hit === false ? "ko" : ""}">${esc(x.label)} @${x.odd.toFixed(2)}</span>`).join("")}</div>
-      ${isAdmin() && slip.detailed.some((x) => x.code.startsWith("bet:cu:")) ? `<button type="button" class="btn sm" style="margin-top:8px" data-act="bet-resolve" data-id="${m.id}">✅ Resolver cuotas especiales</button>` : ""}
+      ${hasPerm("canManageBet") && slip.detailed.some((x) => x.code.startsWith("bet:cu:")) ? `<button type="button" class="btn sm" style="margin-top:8px" data-act="bet-resolve" data-id="${m.id}">✅ Resolver cuotas especiales</button>` : ""}
     </div>`;
   }).filter(Boolean).join("");
 
@@ -2203,7 +2216,7 @@ function viewFines() {
   return `${backToMore()}
     <div class="section-title"><h2>💸 Multas</h2><span class="muted small">${all.length} ${all.length === 1 ? "multa" : "multas"}</span></div>
     ${piggyBank()}
-    ${isAdmin() ? `<div class="row2" style="margin-top:12px"><button class="btn primary" data-act="fine-edit">➕ Poner multa</button><button class="btn" data-act="fine-types">⚙️ Precios y hucha</button></div>` : ""}
+    ${hasPerm("canManageFines") ? `<div class="row2" style="margin-top:12px"><button class="btn primary" data-act="fine-edit">➕ Poner multa</button><button class="btn" data-act="fine-types">⚙️ Precios y hucha</button></div>` : ""}
     <div class="card" style="margin-top:12px"><h3>📋 Precios</h3>${fineTypes().map((t) => `<div class="admin-item"><span>${esc(t.name)}</span><b>${money(t.price)}</b></div>`).join("") || `<p class="muted small">No hay tipos de multa.</p>`}</div>
     <div class="card"><h3>🙋 Mis multas</h3>${finesSummaryHtml(S.me)}</div>
     ${ranking.length ? `<div class="card" style="padding:4px 12px"><h3 style="margin-top:10px">🧾 Quién debe</h3>${ranking.map(([pid, v], i) => `<div class="rate-row flat" data-act="player" data-id="${pid}"><span class="rk">${i + 1}</span><span class="nm">${esc(pname(pid))}</span><span class="muted small">${v.n} ${v.n === 1 ? "multa" : "multas"}</span><span class="avg lo" style="font-size:18px">${money(v.sum)}</span></div>`).join("")}</div>` : ""}
@@ -2655,13 +2668,49 @@ function trainingForm(t = {}) {
   </form>`);
 }
 
+const PERM_DEFS = [
+  ["canVote", "✋ Puede votar asistencia (partidos y entrenos)", true],
+  ["canRate", "⭐ Puede valorar y comentar tras el partido", true],
+  ["canPlayFantasy", "🎯 Puede participar en Fantasy / Bet365", true],
+  ["canUploadPhotos", "📷 Puede subir fotos y vídeos", false],
+  ["canEditMatches", "📅 Puede editar partidos y resultados", false],
+  ["canManageFines", "💸 Puede gestionar multas y precios", false],
+  ["canManageBet", "🎰 Puede poner y resolver cuotas Bet365", false],
+  ["canSendPush", "🔔 Puede enviar avisos push", false],
+];
+
+const ROLE_PRESETS = {
+  admin: { perms: { canVote: true, canRate: true, canPlayFantasy: true, canUploadPhotos: true, canEditMatches: true, canManageFines: true, canManageBet: true, canSendPush: true }, tabs: ["partidos", "entrenos", "fantasy", "fotos", "clasif", "multas"] },
+  player: { perms: { canVote: true, canRate: true, canPlayFantasy: true, canUploadPhotos: false, canEditMatches: false, canManageFines: false, canManageBet: false, canSendPush: false }, tabs: ["partidos", "entrenos", "fantasy", "fotos", "clasif", "multas"] },
+  coach: { perms: { canVote: true, canRate: true, canPlayFantasy: true, canUploadPhotos: false, canEditMatches: true, canManageFines: false, canManageBet: false, canSendPush: true }, tabs: ["partidos", "entrenos", "fantasy", "fotos", "clasif", "multas"] },
+  goalkeeper_coach: { perms: { canVote: true, canRate: true, canPlayFantasy: true, canUploadPhotos: false, canEditMatches: false, canManageFines: false, canManageBet: false, canSendPush: false }, tabs: ["partidos", "entrenos", "fantasy", "fotos", "clasif", "multas"] },
+  photographer: { perms: { canVote: false, canRate: false, canPlayFantasy: false, canUploadPhotos: true, canEditMatches: false, canManageFines: false, canManageBet: false, canSendPush: false }, tabs: ["partidos", "fotos", "clasif"] },
+  guest: { perms: { canVote: false, canRate: false, canPlayFantasy: false, canUploadPhotos: false, canEditMatches: false, canManageFines: false, canManageBet: false, canSendPush: false }, tabs: ["partidos", "fotos", "clasif"] },
+};
+
 function playerForm(p = {}) {
+  const pm = p.perms || {};
+  const tabs = Array.isArray(p.allowedTabs) && p.allowedTabs.length ? p.allowedTabs : ALL_TABS.map(([k]) => k);
+  const curRole = p.role || "player";
   openModal(`<form data-form="player" data-id="${p.id || ""}">
-    <h3>${p.id ? "Editar jugador" : "Nuevo jugador"}</h3>
+    <h3>${p.id ? "Editar usuario" : "➕ Nuevo usuario / jugador"}</h3>
     <div class="row2"><div><label>Nombre camiseta</label><input name="name" required value="${esc(p.name || "")}"></div>
-      <div><label>Dorsal</label><input name="number" required value="${esc(p.number ?? "")}"></div></div>
+      <div><label>Dorsal / Sigla</label><input name="number" required value="${esc(p.number ?? "")}" placeholder="Ej: 10, DT, 📷"></div></div>
     <label>Nombre completo</label><input name="fullName" value="${esc(p.fullName || "")}">
-    <label>Posición</label><select name="position">${["Jugador", "Portero", "Entrenador", "Fotógrafo"].map((x) => `<option ${p.position === x ? "selected" : ""}>${x}</option>`).join("")}</select>
+    <label>📧 Correo electrónico (para entrar sin contraseña desde PC/tablet/móvil)</label>
+    <input type="email" name="email" placeholder="jugador@gmail.com" value="${esc(p.email || "")}">
+    <div class="row2">
+      <div><label>Posición</label><select name="position">${["Jugador", "Portero", "Entrenador", "Entrenador de porteros", "Fotógrafo", "Invitado"].map((x) => `<option ${p.position === x ? "selected" : ""}>${x}</option>`).join("")}</select></div>
+      <div><label>Rol</label><select name="role" data-role-preset>${Object.entries(ROLE_LABELS).map(([k, l]) => `<option value="${k}" ${curRole === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    </div>
+    <label style="margin-top:12px">🔑 Qué puede hacer (editable)</label>
+    <div style="background:rgba(0,0,0,.22);border:1px solid var(--card-b);border-radius:12px;padding:4px 12px 10px">
+      ${PERM_DEFS.map(([k, l, def]) => `<label class="check"><input type="checkbox" name="perm_${k}" ${(pm[k] !== undefined ? pm[k] : def) ? "checked" : ""}> ${l}</label>`).join("")}
+    </div>
+    <label style="margin-top:12px">📱 Pestañas que puede ver</label>
+    <div class="chips" style="margin-top:6px">
+      ${ALL_TABS.map(([k, l]) => `<label class="chip"><input type="checkbox" name="tab_${k}" ${tabs.includes(k) ? "checked" : ""}><span>${l}</span></label>`).join("")}
+    </div>
     <label>Goles anteriores sin partido asignado</label><input type="number" min="0" name="goalsBase" value="${esc(p.goalsBase || 0)}">
     <div class="row2"><div><label>🟨 Amarillas anteriores</label><input type="number" min="0" name="cardsBaseY" value="${esc(p.cardsBase?.y || 0)}"></div>
       <div><label>🟥 Rojas anteriores</label><input type="number" min="0" name="cardsBaseR" value="${esc(p.cardsBase?.r || 0)}"></div></div>
@@ -2705,11 +2754,25 @@ async function saveTraining(form) {
 
 async function savePlayer(form) {
   const f = Object.fromEntries(new FormData(form));
-  const data = { name: f.name.trim().toUpperCase(), number: f.number.trim(), fullName: f.fullName.trim(), position: f.position, goalsBase: Math.max(0, +f.goalsBase || 0),
-    cardsBase: { y: Math.max(0, +f.cardsBaseY || 0), r: Math.max(0, +f.cardsBaseR || 0) } };
+  const perms = Object.fromEntries(PERM_DEFS.map(([k]) => [k, !!f[`perm_${k}`]]));
+  const allowedTabs = ALL_TABS.map(([k]) => k).filter((k) => !!f[`tab_${k}`]);
+  const email = (f.email || "").trim().toLowerCase();
+  const role = ROLE_LABELS[f.role] ? f.role : "player";
+  const data = {
+    name: f.name.trim().toUpperCase(),
+    number: f.number.trim(),
+    fullName: f.fullName.trim(),
+    email,
+    position: f.position,
+    role,
+    perms,
+    allowedTabs: allowedTabs.length ? allowedTabs : ALL_TABS.map(([k]) => k),
+    goalsBase: Math.max(0, +f.goalsBase || 0),
+    cardsBase: { y: Math.max(0, +f.cardsBaseY || 0), r: Math.max(0, +f.cardsBaseR || 0) },
+  };
   if (form.dataset.id) await updateDoc(doc(db, "players", form.dataset.id), data);
-  else await setDoc(doc(db, "players", `${slug(f.name)}-${slug(f.number)}`), { ...data, role: "player", uid: null, active: true });
-  toast("Jugador guardado");
+  else await setDoc(doc(db, "players", `${slug(f.name)}-${slug(f.number)}`), { ...data, uid: null, active: true });
+  toast("Usuario y permisos guardados ✅");
 }
 
 async function toggleAdmin(pid) {
@@ -2757,16 +2820,12 @@ document.addEventListener("click", async (e) => {
       case "link-email": return linkEmailModal();
       case "email-login": return emailLoginModal();
       case "logout": {
-        if (!(await confirmBox("¿Cambiar de cuenta?", "Podrás volver a entrar con tu correo y contraseña cuando quieras."))) return;
+        if (!(await confirmBox("¿Cambiar de usuario?", "Podrás volver a entrar escribiendo tu correo cuando quieras."))) return;
+        await deleteDoc(doc(db, "users", S.uid)).catch(() => {});
+        S.me = null;
         S.entered = false;
-        await signOut(auth);
-        return;
-      }
-      case "reset-pass": {
-        const email = $modal.querySelector('input[name="email"]')?.value?.trim();
-        if (!email) return toast("Escribe primero tu correo arriba");
-        try { await sendPasswordResetEmail(auth, email); toast("📧 Te hemos enviado un correo para cambiar la contraseña"); }
-        catch (err) { toast(authErrorText(err)); }
+        started = false;
+        route();
         return;
       }
       case "go-bet": S.tab = "fantasy"; S.fxTab = "bet365"; window.scrollTo(0, 0); return render();
@@ -2927,22 +2986,24 @@ document.addEventListener("submit", async (e) => {
     if (kind === "betresolve") await saveBetResolve(form);
     if (kind === "link-email") {
       const f = Object.fromEntries(new FormData(form));
-      try {
-        const cred = EmailAuthProvider.credential(f.email.trim(), f.pass);
-        await linkWithCredential(auth.currentUser, cred);
-        S.email = auth.currentUser.email;
-        S.isAnon = false;
-        toast("✅ ¡Correo vinculado! Ya puedes entrar desde PC, tablet o móvil.");
-        route();
-      } catch (err) { return toast(authErrorText(err)); }
+      const email = f.email.trim().toLowerCase();
+      if (!email) return toast("Escribe un correo válido");
+      const dup = [...S.players.values()].find((p) => p.id !== S.me && (p.email || "").toLowerCase() === email);
+      if (dup) return toast(`Ese correo ya pertenece a ${dup.name}`);
+      await updateDoc(doc(db, "players", S.me), { email });
+      toast("✅ ¡Correo guardado! Ya puedes entrar desde PC, tablet o móvil.");
+      route();
     }
     if (kind === "email-login") {
       const f = Object.fromEntries(new FormData(form));
-      try {
-        await signInWithEmailAndPassword(auth, f.email.trim(), f.pass);
-        S.entered = true;
-        toast("⚽ ¡Sesión iniciada!");
-      } catch (err) { return toast(authErrorText(err)); }
+      const email = f.email.trim().toLowerCase();
+      const found = [...S.players.values()].find((p) => (p.email || "").toLowerCase() === email);
+      if (!found) return toast("No hay ningún jugador con ese correo. Pide al admin que lo añada en tu perfil.");
+      await setDoc(doc(db, "users", S.uid), { playerId: found.id, linkedAt: serverTimestamp() }, { merge: true });
+      S.me = found.id;
+      S.entered = true;
+      toast(`⚽ ¡Bienvenido, ${found.name}!`);
+      route();
     }
     if (kind === "fxadmin") await saveFxAdmin(form);
     if (kind === "fxpts") {
@@ -2977,6 +3038,20 @@ document.addEventListener("submit", async (e) => {
 });
 
 document.addEventListener("change", (e) => {
+  if (e.target.matches?.("[data-role-preset]")) {
+    const preset = ROLE_PRESETS[e.target.value];
+    if (preset && e.target.form) {
+      for (const [k, v] of Object.entries(preset.perms)) {
+        const cb = e.target.form.querySelector(`[name="perm_${k}"]`);
+        if (cb) cb.checked = !!v;
+      }
+      for (const [k] of ALL_TABS) {
+        const cb = e.target.form.querySelector(`[name="tab_${k}"]`);
+        if (cb) cb.checked = preset.tabs.includes(k);
+      }
+    }
+    return;
+  }
   if (e.target.matches?.("[data-jsel]")) { S.leagueJornada = +e.target.value; return render(); }
   if (e.target.dataset?.upload) { uploadPhotos(e.target.dataset.upload, e.target.files); e.target.value = ""; return; }
   if (e.target.matches?.("[data-fine-type]")) {

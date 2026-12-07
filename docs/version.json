@@ -1,11 +1,10 @@
 {
-  "version": "37",
+  "version": "39",
   "iconsVersion": "4",
-  "notes": "Login multidispositivo con correo (PC/tablet/móvil), cuotas personalizadas de admin en Bet365 y accesos rápidos",
+  "notes": "Roles de Fotógrafo, Entrenador, Entrenador de porteros e Invitado + control editable de permisos y pestañas visibles",
   "changes": [
-    "🔐 Login multidispositivo con correo: vincula tu correo y entra con tu mismo perfil desde PC, tablet y móvil.",
-    "👟 Nueva cuota especial en Bet365: «A Enrique se le desata el cordón +3 veces (@3.50)».",
-    "⚙️ Cuotas personalizadas para admins: crea, edita y resuelve cualquier cuota especial desde Bet365 → 🔥 Especiales.",
-    "⚡ Nueva barra de accesos rápidos en Inicio para saltar en 1 toque a Bet365, Entreno, Clasificación y Hucha."
+    "🎭 Nuevos roles seleccionables: Administrador, Entrenador, Entrenador de porteros, Fotógrafo, Jugador e Invitado (con preajustes automáticos).",
+    "🔑 Control total de qué puede hacer cada usuario: votar asistencia, valorar, jugar Fantasy/Bet365, subir fotos, editar partidos, multas, cuotas o avisos.",
+    "📱 Control de pestañas visibles: elige exactamente qué pestañas (Partidos, Entrenos, Fantasy, Fotos, Clasif., Multas) puede ver cada usuario."
   ]
 }
