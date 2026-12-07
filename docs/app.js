@@ -151,7 +151,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "34";
+const APP_VERSION = "35";
 const ICONS_VERSION = "4";
 let pendingUpdate = null;
 

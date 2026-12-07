@@ -1,12 +1,12 @@
 {
-  "version": "34",
+  "version": "35",
   "iconsVersion": "4",
-  "notes": "Parche de novedades al entrar + Bet365 Crear Apuesta con cuotas dinámicas según goles",
+  "notes": "Acabado visual premium en toda la app: cabecera con insignia 4ª DIV, marcador LED, podio iluminado y formularios estilo iOS",
   "changes": [
-    "✨ Parche de novedades: cada vez que se actualice la app verás un resumen con todo lo nuevo.",
-    "🎰 Bet365 Crear Apuesta: cuotas calculadas automáticamente según los goles marcados y encajados de cada equipo.",
-    "🔥 Bonus Underdog: mayor multiplicador y bonificación al equipo con menos probabilidades de ganar.",
-    "🎯 Marcador exacto personalizable: crea tu propio resultado exacto con cuota especial.",
-    "🚀 Bonus Combinada: hasta +35% extra al combinar 2, 3 o más selecciones en tu boleto."
+    "🏆 Cabecera renovada con insignia brillante «4ª DIV» y degradado continuo verde estadio.",
+    "📺 Marcador LED en la tarjeta de partido con borde dorado y profundidad de estadio.",
+    "🥇 Podio de goleadores con pedestales efecto cristal y foco dorado para el Pichichi.",
+    "💎 Tarjetas de estadísticas del jugador y formularios estilo iOS con halo dorado al escribir.",
+    "🎰 Bet365 Crear Apuesta con cuotas dinámicas según goles marcados/encajados y bonus combinada."
   ]
 }
