@@ -1,5 +1,12 @@
 {
-  "version": "33",
+  "version": "34",
   "iconsVersion": "4",
-  "notes": "Rediseño Broadcast Carbon & Turf y nuevo modo Bet365 de apuestas virtuales en Fantasy"
+  "notes": "Parche de novedades al entrar + Bet365 Crear Apuesta con cuotas dinámicas según goles",
+  "changes": [
+    "✨ Parche de novedades: cada vez que se actualice la app verás un resumen con todo lo nuevo.",
+    "🎰 Bet365 Crear Apuesta: cuotas calculadas automáticamente según los goles marcados y encajados de cada equipo.",
+    "🔥 Bonus Underdog: mayor multiplicador y bonificación al equipo con menos probabilidades de ganar.",
+    "🎯 Marcador exacto personalizable: crea tu propio resultado exacto con cuota especial.",
+    "🚀 Bonus Combinada: hasta +35% extra al combinar 2, 3 o más selecciones en tu boleto."
+  ]
 }

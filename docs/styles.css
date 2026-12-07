@@ -626,3 +626,35 @@ dialog { position: fixed; }
   box-shadow: 0 6px 20px rgba(0, 200, 100, .34);
 }
 .bet-hist { padding: 12px 14px; }
+
+/* Parche de actualización (Novedades) */
+.patch-list { margin: 12px 0 4px; padding-left: 18px; line-height: 1.65; font-size: 14px; color: var(--text); }
+.patch-list li { margin-bottom: 6px; }
+
+/* Bet365: estadísticas de goles, bonus underdog, marcador exacto y boost combinada */
+.bet-stats {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px;
+  padding: 8px 10px; margin-bottom: 10px; border-radius: 12px;
+  background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .08);
+  font-size: 11.5px; color: var(--muted);
+}
+.bet-stats b { color: var(--text); }
+.bo-b {
+  margin-top: 2px; font-size: 9px; font-weight: 800; letter-spacing: .05em;
+  padding: 1px 6px; border-radius: 99px; background: rgba(255, 42, 133, .22); color: #ff85b8;
+}
+.bet-opt.on .bo-b { background: rgba(12, 31, 22, .18); color: #0c1f16; }
+.bet-cs { display: grid; grid-template-columns: 1fr 1fr 1.1fr; gap: 8px; align-items: stretch; }
+.bet-cs-side {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+  padding: 8px 6px; border-radius: 12px; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .09);
+}
+.bet-cs-side > span { font-size: 10.5px; font-weight: 700; color: var(--muted); text-align: center; line-height: 1.1; }
+.bet-cs-side .stepper { gap: 4px; }
+.bet-cs-side .stepper b { font-family: "Bebas Neue", sans-serif; font-size: 24px; min-width: 22px; text-align: center; color: #fff; }
+.bet-cs-side .stepper .btn { width: 28px; height: 28px; padding: 0; font-size: 16px; border-radius: 8px; }
+.bet-boost {
+  margin-bottom: 10px; padding: 6px 10px; border-radius: 10px; font-size: 12px; text-align: center;
+  background: linear-gradient(90deg, rgba(255, 216, 77, .18), rgba(0, 230, 118, .18));
+  border: 1px solid rgba(255, 216, 77, .35); color: var(--gold);
+}
