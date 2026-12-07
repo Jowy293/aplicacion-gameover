@@ -177,7 +177,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "43";
+const APP_VERSION = "44";
 const ICONS_VERSION = "4";
 let pendingUpdate = null;
 
@@ -1044,11 +1044,12 @@ const PTS = new Proxy({}, { get: (_, k) => +(S.cfg.fantasyPts?.[k] ?? PTS_DEF[k]
 const fieldPlayers = () => sortedPlayers().filter((p) => !isStaff(p));
 // Abierto hasta que empieza el partido (si no hay hora, hasta el final del día del partido)
 const fxStatus = (m) => m.fantasy?.status || "auto";
+const FX_LOCK_MS = 3 * 36e5; // Cierra 3 horas antes de empezar el partido (anti-trampas)
 function autoOpen(m) {
   if (resultOf(m)) return false;
   const d = toDate(m.date);
   if (!d) return true;
-  return Date.now() < (m.timeKnown ? d.getTime() : d.getTime() + 864e5);
+  return Date.now() < (m.timeKnown ? d.getTime() - FX_LOCK_MS : d.getTime() + 864e5);
 }
 function predOpen(m) {
   const st = fxStatus(m);
@@ -1070,8 +1071,12 @@ function predDeadlineText(m) {
     return c ? `Se cierra el ${fmtDay(c)} a las ${fmtTime(c)}` : "Abierto hasta que el admin lo cierre";
   }
   const d = toDate(m.date);
-  if (!d) return "Se cierra al empezar el partido";
-  return m.timeKnown ? `Se cierra al empezar: ${fmtDay(d)} a las ${fmtTime(d)}` : `Se cierra al empezar el partido (${fmtDay(d)})`;
+  if (!d) return "Se cierra 3 h antes de empezar el partido";
+  if (m.timeKnown) {
+    const c = new Date(d.getTime() - FX_LOCK_MS);
+    return `Se cierra 3 h antes: ${fmtDay(c)} a las ${fmtTime(c)}`;
+  }
+  return `Se cierra 3 h antes del partido (${fmtDay(d)})`;
 }
 // Motor estadístico y cartera de puntos de Over 365 (modularizado en ./js/over365.js)
 const {

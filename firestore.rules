@@ -116,7 +116,7 @@ service cloud.firestore {
       return (st == 'open' && (f.get('closesAt', null) == null || request.time < f.closesAt))
         || (st == 'auto' && m.get('golesGO', null) == null && (
           m.get('date', null) == null
-          || (m.get('timeKnown', false) == true && request.time < m.date)
+          || (m.get('timeKnown', false) == true && request.time < m.date - duration.value(3, 'h'))
           || (m.get('timeKnown', false) != true && request.time < m.date + duration.value(1, 'd'))));
     }
     match /matches/{mid}/predictions/{pid} {

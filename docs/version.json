@@ -1,12 +1,8 @@
 {
-  "version": "43",
+  "version": "44",
   "iconsVersion": "4",
-  "notes": "Pichichi 4ª División, actas en toda la liga, botón Añadir al calendario (.ics), push final de partido y código modular",
+  "notes": "Cierre anti-trampas: Fantasy y Over 365 se cierran automáticamente 3 horas antes del partido",
   "changes": [
-    "🔥 Pichichi de 4ª División: nueva pestaña en Clasif. con los máximos goleadores de toda la liga sincronizados automáticamente.",
-    "📋 Actas en Toda la liga: toca cualquier partido finalizado de otros equipos y mira sus goleadores y tarjetas dentro de la app.",
-    "📅 Añadir a mi calendario (.ics): botón en el próximo partido para guardarlo en iPhone o Android con recordatorio 1h antes.",
-    "🏁 Push automático al terminar el partido: avisa con el marcador final para entrar a valorar y ver tu boleto de Over 365.",
-    "🧩 Código organizado en módulos (js/utils.js, js/over365.js, js/league.js) para un mantenimiento mucho más limpio."
+    "🔒 Cierre anti-trampas: tanto el Fantasy (Quinteto) como Over 365 se cierran automáticamente 3 horas antes de empezar el partido (blindado también en el servidor de Firebase)."
   ]
 }
