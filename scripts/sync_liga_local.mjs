@@ -310,6 +310,42 @@ function parseJornadaPage(html, jornadaNum, calUrl) {
   return { numero: jornadaNum, matches, descansa };
 }
 
+// ---------------------------------------------------------------- Pichichi de toda la división (/goleadores)
+function parseGoleadores(html) {
+  const rows = html.split('data-goleador-fila="true"').slice(1);
+  const out = [];
+  for (const raw of rows) {
+    const seg = raw.slice(0, 2600);
+    const nameM = seg.match(/Ver la ficha de\s*(?:<!--\s*-->)?\s*([^<]+)/i);
+    const teamM = seg.match(/font-size:13px[^>]*>([\s\S]*?)<\/span>/i);
+    const nums = [...seg.matchAll(/class="[^"]*lc-num[^"]*"[^>]*>(\d{1,3})<\/span>/g)].map((x) => Number(x[1]));
+    if (!nameM || !teamM || nums.length < 2) continue;
+    const pos = nums[0];
+    const goals = nums[nums.length - 1];
+    const pj = nums.length >= 3 ? nums[nums.length - 2] : null;
+    const name = stripTags(nameM[1]);
+    const team = stripTags(teamM[1]);
+    if (!name || !team) continue;
+    out.push({ pos, name, team, pj, goals, isGameOver: TEAM_RE.test(team) });
+  }
+  return out;
+}
+
+function compactActa(acta) {
+  if (!acta) return null;
+  const pack = (arr) => (arr || [])
+    .filter((p) => p.goals > 0 || p.yellows > 0 || p.reds > 0)
+    .map((p) => ({
+      n: p.name,
+      ...(p.goals ? { g: p.goals, m: (p.goalMins || []).filter(Boolean) } : {}),
+      ...(p.yellows ? { y: p.yellows } : {}),
+      ...(p.reds ? { r: p.reds } : {}),
+    }));
+  const home = pack(acta.home);
+  const away = pack(acta.away);
+  return (home.length || away.length) ? { home, away } : null;
+}
+
 // ---------------------------------------------------------------- Actas de partido (goles y tarjetas)
 function parseActaPage(html, homeName, awayName) {
   const pIdx = html.indexOf("Plantillas");
@@ -431,9 +467,18 @@ async function fetchAllLeagueData(leagueUrl) {
   const base = leagueUrl.replace(/\/clasificacion\/?$/, "").replace(/\/$/, "");
   const clasUrl = `${base}/clasificacion`;
   const calUrl = `${base}/calendario`;
+  const golUrl = `${base}/goleadores`;
 
   const clasHtml = await fetchHtml(clasUrl);
   const teams = parseStandings(clasHtml);
+
+  let scorersLeague = [];
+  try {
+    const golHtml = await fetchHtml(golUrl);
+    scorersLeague = parseGoleadores(golHtml);
+  } catch (e) {
+    console.warn(`  Aviso leyendo goleadores de la liga: ${e.message}`);
+  }
 
   const calHtml = await fetchHtml(calUrl);
   const { jornadas, selected, fase, grupo } = discoverJornadas(calHtml);
@@ -450,7 +495,7 @@ async function fetchAllLeagueData(leagueUrl) {
       if (m.isGameOver) goMatches.push(toGoMatch(m));
     }
   }
-  return { teams, jornadasData, selected, goMatches, clasUrl, calUrl };
+  return { teams, scorersLeague, jornadasData, selected, goMatches, clasUrl, calUrl, golUrl };
 }
 
 // ---------------------------------------------------------------- Firestore + Push
@@ -572,7 +617,7 @@ async function main() {
     return;
   }
 
-  const { teams, jornadasData, selected, goMatches, clasUrl, calUrl } = await fetchAllLeagueData(cfg.leagueUrl || DEFAULT_LEAGUE_URL);
+  const { teams, scorersLeague, jornadasData, selected, goMatches, clasUrl, calUrl, golUrl } = await fetchAllLeagueData(cfg.leagueUrl || DEFAULT_LEAGUE_URL);
 
   if (teams.length) {
     await db.collection("config").doc("clasificacion").set({
@@ -581,7 +626,46 @@ async function main() {
     console.log(`✔ Clasificación actualizada: ${teams.length} equipos`);
   }
 
+  if (scorersLeague.length) {
+    // Guardar top 60 + cualquier jugador de Game Over FC que esté más abajo
+    const top = scorersLeague.filter((s, idx) => idx < 60 || s.isGameOver);
+    await db.collection("config").doc("goleadores_liga").set({
+      scorers: top, url: golUrl, updatedAt: new Date(), source: "liga",
+    });
+    console.log(`✔ Pichichi de la liga actualizado: ${top.length} goleadores`);
+  }
+
   if (jornadasData.length) {
+    // Reutilizar actas ya guardadas de partidos finalizados para no descargar 40 páginas cada 30 min
+    const prevCalSnap = await db.collection("config").doc("calendario_liga").get();
+    const prevActas = new Map();
+    if (prevCalSnap.exists) {
+      for (const pj of prevCalSnap.data()?.jornadas || []) {
+        for (const pm of pj.matches || []) {
+          if (pm.url && pm.acta) prevActas.set(pm.url, pm.acta);
+        }
+      }
+    }
+
+    // Descargar actas faltantes de partidos finalizados de toda la liga en lotes de 6
+    const needActa = [];
+    for (const jd of jornadasData) {
+      for (const m of jd.matches) {
+        if (m.golesHome != null && m.golesAway != null && m.url) {
+          if (prevActas.has(m.url)) m.acta = prevActas.get(m.url);
+          else needActa.push(m);
+        }
+      }
+    }
+    for (let i = 0; i < needActa.length; i += 6) {
+      await Promise.all(needActa.slice(i, i + 6).map(async (m) => {
+        try {
+          const aHtml = await fetchHtml(m.url);
+          m.acta = compactActa(parseActaPage(aHtml, m.home, m.away));
+        } catch (_) {}
+      }));
+    }
+
     const serialized = jornadasData.map((jd) => ({
       numero: jd.numero,
       descansa: jd.descansa,
@@ -598,6 +682,7 @@ async function main() {
         status: m.status,
         url: m.url,
         isGameOver: m.isGameOver,
+        ...(m.acta ? { acta: m.acta } : {}),
       })),
     }));
     await db.collection("config").doc("calendario_liga").set({
@@ -608,7 +693,8 @@ async function main() {
       updatedAt: new Date(),
     });
     const total = serialized.reduce((a, j) => a + j.matches.length, 0);
-    console.log(`✔ Calendario de toda la liga actualizado: ${serialized.length} jornadas · ${total} partidos`);
+    const withActa = serialized.reduce((a, j) => a + j.matches.filter((x) => x.acta).length, 0);
+    console.log(`✔ Calendario de toda la liga actualizado: ${serialized.length} jornadas · ${total} partidos · ${withActa} con acta`);
   }
 
   // Cargar plantilla para mapear goles y tarjetas de las actas por dorsal
@@ -735,7 +821,26 @@ async function main() {
     if (Object.keys(updates).length) await snap.ref.update(updates);
   }
 
-  // Encuesta automática del entreno: martes a partir de las 09:00 (para el miércoles a las 20:00)
+  // Push automático al terminar un partido (solo partidos terminados en las últimas 48h para no avisar de antiguos)
+  const recentCutoff = new Date(Date.now() - 48 * 3600_000);
+  const allSnap = await db.collection("matches").get();
+  for (const snap of allSnap.docs) {
+    const m = snap.data();
+    if (m.golesGO == null || m.golesRival == null || m.resultNotified) continue;
+    const d = m.date?.toDate ? m.date.toDate() : null;
+    if (d && d >= recentCutoff) {
+      const scoreLine = m.isHome !== false
+        ? `Game Over FC ${m.golesGO}-${m.golesRival} ${m.rival}`
+        : `${m.rival} ${m.golesRival}-${m.golesGO} Game Over FC`;
+      const title = `🏁 Final: ${scoreLine}`;
+      const body = "¡Entra a valorar a tus compañeros y mira tu boleto de Over 365!";
+      console.log(`🔔 Notificando resultado final: ${title}`);
+      await sendPush(db, messaging, title, body, process.env.APP_URL || DEFAULT_APP_URL);
+    }
+    await snap.ref.update({ resultNotified: true });
+  }
+
+  // Encuesta automática del entreno: lunes a partir de las 21:00 (para el miércoles a las 20:00)
   await ensureAutoTraining(db, messaging, cfg);
   console.log("Sincronización completada.");
 }
