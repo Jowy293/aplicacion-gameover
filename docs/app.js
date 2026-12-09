@@ -35,7 +35,7 @@ const db = getFirestore(fb);
 const S = {
   uid: null, email: null, isAnon: true, me: null, players: new Map(), matches: [], trainings: [],
   cfg: { pollWeekday: 3, pollHour: 20, trainingTime: "20:00", trainingOpenHour: 21, trainingPlace: "", trainingAuto: true },
-  loaded: {}, entered: false, albums: {}, photos: new Map(), fullCache: new Map(), fines: [], fineTypes: null, clas: null, betCustom: null, ratings: new Map(), myKeys: {}, preds: new Map(), tab: "partidos", adminTab: "partidos", unsub: [], swReg: null,
+  loaded: {}, entered: false, albums: {}, photos: new Map(), fullCache: new Map(), fines: [], fineTypes: null, clas: null, betCustom: null, syncReq: null, ratings: new Map(), myKeys: {}, preds: new Map(), tab: "partidos", adminTab: "partidos", unsub: [], swReg: null,
 };
 
 // ---------- utilidades (importadas desde ./js/utils.js) ----------
@@ -179,8 +179,9 @@ function route() {
   render();
 }
 
-const APP_VERSION = "52";
+const APP_VERSION = "53";
 const ICONS_VERSION = "4";
+const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
 
 async function showPatchNotes(force = false) {
@@ -248,6 +249,12 @@ async function checkForUpdates(manual = false) {
     if (!res.ok) return;
     const remote = await res.json();
     if (remote?.version && String(remote.version) !== APP_VERSION) {
+      // Si el modo borrador está activo, solo los admins actualizan para probar antes de publicar a todos
+      const pubV = Number(S.cfg?.publishedVersion || 0);
+      if (!IS_BETA && S.cfg?.holdUpdates && !isAdmin() && (!pubV || Number(remote.version) > pubV)) {
+        if (manual) toast(`✅ Estás en la versión estable (v${APP_VERSION})`);
+        return;
+      }
       return applyFullUpdate(remote);
     }
     // Aviso puntual en iPhone si cambian los iconos de inicio (en Android Chrome los actualiza solo desde manifest.json)
@@ -272,6 +279,7 @@ async function registerSW() {
     let reloading = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (!hadController || reloading || $modal.open || S.uploading) return;
+      if (!IS_BETA && S.cfg?.holdUpdates && !isAdmin()) return;
       reloading = true; location.reload();
     });
   }
@@ -397,6 +405,7 @@ function startMain() {
   S.unsub.push(onSnapshot(doc(db, "config", "calendario_liga"), (s) => { S.leagueCal = s.exists() ? s.data() : null; render(); }));
   S.unsub.push(onSnapshot(doc(db, "config", "goleadores_liga"), (s) => { S.leagueScorers = s.exists() ? s.data() : null; render(); }));
   S.unsub.push(onSnapshot(doc(db, "config", "bet_custom"), (s) => { S.betCustom = s.exists() ? s.data() : null; render(); }));
+  S.unsub.push(onSnapshot(doc(db, "config", "sync_request"), (s) => { S.syncReq = s.exists() ? s.data() : null; render(); }));
   // Valoraciones ANÓNIMAS: matches/{partido}/ratings/{código aleatorio}. Solo mi móvil sabe cuál es mi código
   // (users/{uid}.ratingKeys, que solo puede leer el propio usuario).
   S.unsub.push(onSnapshot(doc(db, "users", S.uid), (s) => { S.myKeys = s.data()?.ratingKeys || {}; render(); refreshMatchModal(); }));
@@ -494,6 +503,16 @@ function render() {
 let lastViewKey = "";
 function paint() {
   if (!S.me || !S.entered) return;
+  if (IS_BETA && !isAdmin()) {
+    $tabs.classList.add("hidden");
+    morph($app, `<div class="card hero" style="text-align:center;margin-top:24px">
+      <div style="font-size:44px;margin-bottom:8px">🧪</div>
+      <h2>Entorno Beta (solo admins)</h2>
+      <p class="muted">Esta versión es un laboratorio de pruebas para administradores antes de publicar cambios.</p>
+      <a class="btn primary block" href="../" style="margin-top:12px">⚽ Ir a la app oficial</a>
+    </div>`);
+    return;
+  }
   if (S.tab === "admin" && !isAdmin()) S.tab = "partidos";
   if (!canSeeTab(S.tab)) {
     const first = ["partidos", "entrenos", "fantasy", "fotos", "clasif", "mas"].find((t) => canSeeTab(t));
@@ -502,8 +521,9 @@ function paint() {
   renderTabs();
   const views = { partidos: viewMatches, entrenos: viewTrainings, fantasy: viewFantasy, fotos: viewPhotos, clasif: viewClas, mas: viewMore, perfil: viewProfile, multas: viewFines, admin: viewAdmin };
   const ready = S.loaded.matches && S.loaded.players;
+  const betaBanner = IS_BETA ? `<div class="beta-bar"><span>🧪 <b>ENTORNO BETA</b> · v${APP_VERSION} (solo pruebas)</span><a class="btn sm" href="../">Salir a oficial</a></div>` : "";
   const viewKey = `${S.tab}|${S.matchTab || "go"}|${S.clasTab || "liga"}|${S.fxTab || "quinteto"}|${S.adminTab || ""}|${S.albumOpen || ""}|${S.leagueJornada || ""}`;
-  morph($app, ready ? views[S.tab]() : skeletonView());
+  morph($app, betaBanner + (ready ? views[S.tab]() : skeletonView()));
   if (ready && viewKey !== lastViewKey) {
     lastViewKey = viewKey;
     $app.classList.remove("view-anim");
@@ -2258,11 +2278,71 @@ async function setupForegroundPush() {
 //  PANEL DE ADMINISTRACIÓN (solo role == "admin")
 // =====================================================================
 function viewAdmin() {
-  const sub = [["partidos", "Partidos"], ["avisos", "🔔 Avisos"], ["fantasy", "Fantasy"], ["entrenos", "Entrenos"], ["clasif", "Clasificación"], ["jugadores", "Jugadores"], ["permisos", "🔑 Permisos"], ["ajustes", "Ajustes"]];
-  const body = { partidos: adminMatches, avisos: adminPush, fantasy: adminFantasy, entrenos: adminTrainings, clasif: adminStandings, jugadores: adminPlayers, permisos: adminPermissions, ajustes: adminSettings }[S.adminTab]();
+  const sub = [["partidos", "Partidos"], ["avisos", "🔔 Avisos"], ["fantasy", "Fantasy"], ["entrenos", "Entrenos"], ["clasif", "Clasificación"], ["jugadores", "Jugadores"], ["permisos", "🔑 Permisos"], ["pruebas", "🧪 Pruebas"], ["ajustes", "Ajustes"]];
+  const body = { partidos: adminMatches, avisos: adminPush, fantasy: adminFantasy, entrenos: adminTrainings, clasif: adminStandings, jugadores: adminPlayers, permisos: adminPermissions, pruebas: adminLab, ajustes: adminSettings }[S.adminTab]();
   return `${backToMore()}<div class="section-title"><h2>Administración</h2></div>
     <div class="subtabs">${sub.map(([k, l]) => `<button class="btn sm ${S.adminTab === k ? "on" : ""}" data-act="atab" data-tab="${k}">${l}</button>`).join("")}</div>
     ${body}`;
+}
+
+function adminLab() {
+  const sr = S.syncReq || {};
+  const reqAt = toDate(sr.requestedAt);
+  const finAt = toDate(sr.finishedAt);
+  const lastLiga = toDate(S.clas?.updatedAt);
+  const busy = (sr.status === "pending" || sr.status === "running") && reqAt && (Date.now() - reqAt.getTime() < 120_000);
+  const stBadge = sr.status === "running" ? `<span class="tag gold">⚡ Sincronizando…</span>`
+    : sr.status === "pending" ? `<span class="tag gold">⏳ En cola (< 1 min)…</span>`
+    : sr.status === "error" ? `<span class="tag wine">⚠️ Error</span>`
+    : `<span class="tag ok">✅ Listo</span>`;
+  const hold = !!S.cfg.holdUpdates;
+  const pubV = S.cfg.publishedVersion || APP_VERSION;
+
+  return `
+    <div class="card hero">
+      <div class="row-between"><h3>🔄 Sincronización con la Federación</h3>${stBadge}</div>
+      <p class="muted small" style="margin:6px 0 10px">
+        Fuerza una lectura inmediata de <b>ligacomarcal.com</b> (clasificación, horarios, actas, goleadores y sanciones) sin esperar a los 30 minutos automáticos.
+      </p>
+      <div class="lab-meta">
+        <div>📡 <b>Última sync liga:</b> ${lastLiga ? timeAgo(lastLiga) : "Sin datos"}</div>
+        ${sr.summary ? `<div>📋 <b>Último resultado:</b> ${esc(sr.summary)}${finAt ? ` (${timeAgo(finAt)})` : ""}</div>` : ""}
+        ${sr.requestedBy && reqAt ? `<div>👤 <b>Última solicitud:</b> ${esc(sr.requestedBy)} (${timeAgo(reqAt)})</div>` : ""}
+        ${sr.status === "error" && sr.error ? `<div style="color:#ff8ea8">⚠️ ${esc(sr.error)}</div>` : ""}
+      </div>
+      <button type="button" class="btn primary block" style="margin-top:12px" data-act="force-sync" ${busy ? "disabled" : ""}>
+        ${busy ? "⏳ Sincronizando con ligacomarcal.com…" : "🔄 Forzar sincronización ahora"}
+      </button>
+      <p class="muted small" style="margin:8px 0 0">Si tu PC con el sincronizador está encendido, se ejecutará en menos de 1 minuto y verás el resultado aquí en tiempo real.</p>
+    </div>
+
+    <div class="card">
+      <div class="row-between"><h3>🛡️ Control de publicación</h3><span class="tag ${hold ? "wine" : "ok"}">${hold ? "🧪 Modo borrador" : "🚀 Publicado"}</span></div>
+      <p class="muted small" style="margin:6px 0 10px">
+        Activa el <b>Modo borrador</b> antes de subir cambios nuevos a GitHub: solo los <b>administradores</b> recibirán la actualización para probarla. Los usuarios normales seguirán en la versión estable hasta que pulses <b>Publicar</b>.
+      </p>
+      <div class="lab-meta">
+        <div>📱 <b>Tu versión actual:</b> v${APP_VERSION}</div>
+        <div>👥 <b>Versión publicada para usuarios:</b> v${esc(pubV)}</div>
+      </div>
+      <div class="row2" style="margin-top:12px">
+        <button type="button" class="btn ${hold ? "gold" : ""}" data-act="toggle-hold-updates">${hold ? "🔓 Desactivar borrador" : "🛡️ Activar modo borrador"}</button>
+        <button type="button" class="btn primary" data-act="publish-version">🚀 Publicar v${APP_VERSION} a todos</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row-between"><h3>🧪 Entorno de pruebas (Beta)</h3><span class="tag gold">${IS_BETA ? "Estás en BETA" : "Producción"}</span></div>
+      <p class="muted small" style="margin:6px 0 10px">
+        Zona aislada en <code>/beta/</code> visible <b>solo para administradores</b>. Permite probar cambios grandes de diseño o funciones nuevas sin tocar la app que usan los jugadores.
+      </p>
+      <div class="acts" style="margin-top:10px">
+        ${IS_BETA
+          ? `<a class="btn primary block" href="../">⬅️ Volver a la app oficial</a>`
+          : `<a class="btn gold block" href="./beta/" target="_blank" rel="noopener">🧪 Abrir entorno Beta (/beta/)</a>`}
+      </div>
+      <p class="muted small" style="margin:8px 0 0">En tu PC puedes usar <code>scripts/sincronizar_a_beta.bat</code> para preparar pruebas y <code>scripts/publicar_beta_a_produccion.bat</code> cuando quieras publicarlas.</p>
+    </div>`;
 }
 
 function adminPermissions() {
@@ -2731,6 +2811,36 @@ document.addEventListener("click", async (e) => {
         const cur = p.perms?.[k] !== undefined ? !!p.perms[k] : def;
         await updateDoc(doc(db, "players", id), { [`perms.${k}`]: !cur });
         return toast(`Permiso actualizado para ${p.name}`);
+      }
+      case "force-sync": {
+        if (!isAdmin()) return;
+        await setDoc(doc(db, "config", "sync_request"), {
+          status: "pending",
+          requestedAt: serverTimestamp(),
+          requestedBy: me()?.name || S.me,
+          requestedById: S.me,
+          error: null,
+        }, { merge: true });
+        return toast("🔄 Sincronización solicitada. En menos de 1 min se actualizará.");
+      }
+      case "toggle-hold-updates": {
+        if (!isAdmin()) return;
+        const next = !S.cfg.holdUpdates;
+        await setDoc(doc(db, "config", "app"), {
+          holdUpdates: next,
+          publishedVersion: S.cfg.publishedVersion || APP_VERSION,
+        }, { merge: true });
+        return toast(next ? "🛡️ Modo borrador activado: solo admins actualizan" : "🔓 Modo borrador desactivado");
+      }
+      case "publish-version": {
+        if (!isAdmin()) return;
+        if (!(await confirmBox(`¿Publicar v${APP_VERSION} para todos?`, "Todos los jugadores recibirán esta versión automáticamente al abrir la app."))) return;
+        await setDoc(doc(db, "config", "app"), {
+          holdUpdates: false,
+          publishedVersion: APP_VERSION,
+          publishedAt: serverTimestamp(),
+        }, { merge: true });
+        return toast(`🚀 Versión v${APP_VERSION} publicada para todo el equipo`);
       }
       case "go-bet": S.tab = "fantasy"; S.fxTab = "bet365"; window.scrollTo(0, 0); return render();
       case "bet-admin": return betAdminForm();

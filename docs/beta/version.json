@@ -1,0 +1,10 @@
+{
+  "version": "53",
+  "iconsVersion": "4",
+  "notes": "Panel Admin 🧪 Pruebas: botón para forzar sincronizaciones al instante, modo borrador de actualizaciones y entorno Beta aislado (/beta/)",
+  "changes": [
+    "🔄 Botón «Forzar sincronización ahora» en Admin -> 🧪 Pruebas: solicita al sincronizador una lectura inmediata de ligacomarcal.com con estado en tiempo real.",
+    "🛡️ Control de publicación (Modo borrador): permite retener actualizaciones para que solo los admins las prueben antes de publicarlas a todo el equipo.",
+    "🧪 Entorno Beta aislado (/beta/): laboratorio exclusivo para administradores donde probar cambios grandes sin afectar a los usuarios."
+  ]
+}

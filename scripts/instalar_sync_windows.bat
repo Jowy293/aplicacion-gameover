@@ -38,8 +38,8 @@ if not exist "service-account.json" (
   exit /b 1
 )
 
-echo [2/3] Creando tarea automatica en Windows (cada 30 minutos, sin ventanas molestas)...
-schtasks /Create /TN "GameOverFC_SyncLiga" /SC MINUTE /MO 30 /TR "wscript.exe \"%~dp0sync_oculto.vbs\"" /F
+echo [2/3] Creando tarea automatica en Windows (comprueba cada 1 min peticiones manuales y sincroniza cada 30 min)...
+schtasks /Create /TN "GameOverFC_SyncLiga" /SC MINUTE /MO 1 /TR "wscript.exe \"%~dp0sync_oculto.vbs\"" /F
 if errorlevel 1 (
   echo [ERROR] No se pudo crear la tarea programada.
   pause

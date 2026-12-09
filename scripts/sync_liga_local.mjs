@@ -575,8 +575,9 @@ async function sendPush(db, messaging, title, body, link, only = null) {
 
 async function main() {
   const dryRun = process.argv.includes("--dry-run");
+  const autoMode = process.argv.includes("--auto");
   const stamp = new Date().toLocaleString("es-ES", { timeZone: TZ });
-  console.log(`\n[${stamp}] Iniciando sincronización Liga Comarcal...`);
+  if (!autoMode) console.log(`\n[${stamp}] Iniciando sincronización Liga Comarcal...`);
 
   if (dryRun) {
     const { teams, jornadasData, selected, goMatches } = await fetchAllLeagueData(DEFAULT_LEAGUE_URL);
@@ -612,15 +613,35 @@ async function main() {
   const db = admin.firestore();
   const messaging = admin.messaging();
 
+  const syncReqRef = db.collection("config").doc("sync_request");
+  const syncReqSnap = await syncReqRef.get();
+  const syncReq = syncReqSnap.exists ? syncReqSnap.data() : null;
+  const forced = syncReq?.status === "pending";
+
+  if (autoMode && !forced) {
+    const clasSnap = await db.collection("config").doc("clasificacion").get();
+    const lastUpd = clasSnap.exists && clasSnap.data()?.updatedAt?.toDate ? clasSnap.data().updatedAt.toDate() : null;
+    if (lastUpd && (Date.now() - lastUpd.getTime()) < 29 * 60_000) {
+      return; // Aún no toca sincronizar (cada 30 min) ni hay petición manual pendiente
+    }
+  }
+
+  if (autoMode) console.log(`\n[${stamp}] Iniciando sincronización Liga Comarcal${forced ? " (FORZADA DESDE LA APP)" : ""}...`);
+  if (forced) {
+    await syncReqRef.set({ status: "running", startedAt: new Date() }, { merge: true });
+  }
+
   const cfgSnap = await db.collection("config").doc("app").get();
   const cfg = {
     pollWeekday: 3, pollHour: 20, leagueUrl: DEFAULT_LEAGUE_URL, leagueSync: true,
     ...(cfgSnap.exists ? cfgSnap.data() : {}),
   };
-  if (cfg.leagueSync === false) {
+  if (cfg.leagueSync === false && !forced) {
     console.log("Sincronización desactivada en Admin -> Ajustes (leagueSync = false).");
     return;
   }
+
+  try {
 
   const { teams, scorersLeague, jornadasData, selected, goMatches, clasUrl, calUrl, golUrl } = await fetchAllLeagueData(cfg.leagueUrl || DEFAULT_LEAGUE_URL);
 
@@ -907,8 +928,24 @@ async function main() {
 
   // Encuesta automática del entreno: lunes a partir de las 21:00 (para el miércoles a las 20:00)
   await ensureAutoTraining(db, messaging, cfg);
+  const summary = `${teams.length} equipos · ${goMatches.length} partidos · ${actasSynced} actas · ${changed} cambios`;
+  await syncReqRef.set({
+    status: "done",
+    finishedAt: new Date(),
+    summary,
+    trigger: forced ? "manual" : (autoMode ? "auto" : "local"),
+    error: null,
+  }, { merge: true });
   rotateSyncLog();
   console.log("Sincronización completada.");
+  } catch (err) {
+    await syncReqRef.set({
+      status: "error",
+      finishedAt: new Date(),
+      error: String(err?.message || err),
+    }, { merge: true }).catch(() => {});
+    throw err;
+  }
 }
 
 function rotateSyncLog() {
