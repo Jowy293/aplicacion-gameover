@@ -779,7 +779,21 @@ async function main() {
     if (old?.crest && !data.crest) delete data.crest;
     if (actaGoals) data.goals = actaGoals;
     if (actaCards) data.cards = actaCards;
-    if (actaPlayers) data.actaPlayers = actaPlayers;
+    if (actaPlayers) {
+      data.actaPlayers = actaPlayers;
+      // Si es un partido ya jugado sin votos de asistencia (p. ej. jornadas previas a la app), rellenar desde el acta oficial
+      if (!Object.keys(old?.votes || {}).length) {
+        const actaSet = new Set(actaPlayers);
+        const filledVotes = {};
+        for (const pid of actaPlayers) filledVotes[pid] = "si";
+        for (const p of playersList) {
+          if (/^\d+$/.test(String(p.number || "").trim()) && !actaSet.has(p.id)) {
+            filledVotes[p.id] = "no";
+          }
+        }
+        data.votes = filledVotes;
+      }
+    }
     if (suspendedList !== null) data.suspended = suspendedList;
 
     const oldDate = old?.date?.toDate ? old.date.toDate() : (old?.date || null);
@@ -789,7 +803,7 @@ async function main() {
     }
 
     if (!old) {
-      data.votes = {};
+      if (!data.votes) data.votes = {};
       data.notified = false;
       await ref.set(data);
       existing.set(ref.id, data);

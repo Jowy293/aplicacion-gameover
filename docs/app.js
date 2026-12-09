@@ -179,7 +179,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "51";
+const APP_VERSION = "52";
 const ICONS_VERSION = "4";
 let pendingUpdate = null;
 
@@ -215,7 +215,19 @@ async function applyFullUpdate(remote) {
   const guardKey = `gofc-updated-${remote.version}`;
   if (sessionStorage.getItem(guardKey)) return;
   sessionStorage.setItem(guardKey, "1");
-  toast(`🔄 Actualizando a v${remote.version}…`);
+  let ov = document.getElementById("updOverlay");
+  if (!ov) {
+    ov = document.createElement("div");
+    ov.id = "updOverlay";
+    ov.className = "upd-overlay";
+    ov.innerHTML = `<div class="card hero upd-box">
+      <div class="welcome-ring splash-pulse"><img src="icons/logo.png?v=5" alt="Game Over FC" class="welcome-logo"></div>
+      <div class="bebas splash-title">ACTUALIZANDO APP</div>
+      <div class="splash-sub">Actualizando a la última versión (v${esc(remote.version)}), espere…</div>
+      <div class="splash-bar"><i></i></div>
+    </div>`;
+    document.body.appendChild(ov);
+  }
   try {
     if ("caches" in window) {
       const keys = await caches.keys();
@@ -226,7 +238,7 @@ async function applyFullUpdate(remote) {
       if (S.swReg.waiting) S.swReg.waiting.postMessage("SKIP_WAITING");
     }
   } catch (e) { console.warn("update:", e); }
-  setTimeout(() => location.reload(), 500);
+  setTimeout(() => location.reload(), 900);
 }
 
 async function checkForUpdates(manual = false) {

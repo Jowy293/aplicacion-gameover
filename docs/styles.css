@@ -812,3 +812,35 @@ dialog { position: fixed; }
   .bet-pgrid { grid-template-columns: repeat(3, 1fr); }
   .albums { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* Pantalla de carga inicial bonita + overlay de actualización */
+.splash-load {
+  min-height: calc(100dvh - 160px); display: flex; flex-direction: column;
+  align-items: center; justify-content: center; text-align: center; gap: 6px; padding: 24px 16px;
+}
+.splash-pulse { animation: splashPulse 1.8s ease-in-out infinite; }
+@keyframes splashPulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 8px 26px rgba(236, 33, 124, .35); }
+  50% { transform: scale(1.06); box-shadow: 0 12px 34px rgba(255, 216, 77, .45); }
+}
+.splash-title { font-size: 32px; letter-spacing: .06em; color: var(--gold); margin-top: 6px; }
+.splash-sub { font-size: 13.5px; color: var(--muted); font-weight: 500; }
+.splash-bar {
+  width: 190px; height: 5px; border-radius: 99px; overflow: hidden; margin-top: 10px;
+  background: rgba(255, 255, 255, .12);
+}
+.splash-bar i {
+  display: block; width: 48%; height: 100%; border-radius: 99px;
+  background: linear-gradient(90deg, var(--wine), var(--gold), var(--ok));
+  animation: barSlide 1.2s cubic-bezier(.4, 0, .2, 1) infinite;
+}
+@keyframes barSlide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(220%); }
+}
+.upd-overlay {
+  position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 20px;
+  background: rgba(4, 14, 10, .82); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  animation: fadeIn .22s ease-out both;
+}
+.upd-box { width: min(340px, 100%); text-align: center; padding: 26px 20px; display: flex; flex-direction: column; align-items: center; gap: 6px; }

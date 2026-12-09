@@ -1,10 +1,9 @@
 {
-  "version": "51",
+  "version": "52",
   "iconsVersion": "4",
-  "notes": "Detección automática de sanciones de la federación, aviso al jugador y bloqueo de voto en partidos sancionados",
+  "notes": "Nueva pantalla de carga inicial animada con el escudo y pantalla «Actualizando a la última versión, espere…»",
   "changes": [
-    "🟥 Sanciones automáticas desde ligacomarcal.com: detecta automáticamente qué jugadores están sancionados en los próximos partidos (ej. Mario: 2 partidos, J8 y J9).",
-    "🚫 Bloqueo de voto en partidos sancionados: el jugador sancionado no puede votar asistencia al partido y ve cuántos partidos de sanción le quedan y cuándo vuelve (sí puede votar entrenos).",
-    "🔔 Notificación push automática al jugador cuando la federación le publica una nueva sanción."
+    "✨ Pantalla de carga inicial renovada: escudo oficial con aro luminoso pulsante y barra de progreso degradada.",
+    "🔄 Pantalla completa de actualización: cuando hay una versión nueva aparece «Actualizando a la última versión, espere…» con efecto cristal mientras limpia la caché y recarga."
   ]
 }
