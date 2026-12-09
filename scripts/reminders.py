@@ -1,34 +1,40 @@
-"""Recordatorios SOLO para quien aún no ha respondido, cuando se acaba el plazo:
-- Votación de asistencia al partido (¿vas o no?)
-- Encuesta del entreno
-- Predicción del Fantasy
-Se avisa 24 h y 2 h antes del cierre. Cada recordatorio se manda una sola vez
-(queda apuntado en el documento: reminders.<tipo>_<horas>)."""
+"""Recordatorios SOLO para quien aún no ha votado asistencia (partido y entreno):
+- Votación de asistencia al partido (24 h, 6 h, 2 h y 30 min antes del cierre)
+- Encuesta del entreno (24 h antes, miércoles por la mañana a partir de las 09:00, 2 h y 30 min antes)
+
+Cada recordatorio se manda una sola vez (apuntado en el documento: reminders.<clave>)."""
 from datetime import timedelta
 
-from common import human, init, now, send_push
+from common import TZ, human, init, now, send_push
 
-# (horas antes del cierre, hasta cuándo se puede mandar ese recordatorio)
-# Ventanas amplias porque GitHub a veces se salta ejecuciones programadas:
-# el de 24 h vale mientras queden más de 12 h (así no coincide con el aviso de publicación
-# cuando el plazo es corto); el de 2 h, hasta el cierre.
-STEPS = [(24, timedelta(hours=12)), (2, timedelta(hours=2))]
-STAFF = {"Entrenador", "Fotógrafo"}
+# (horas antes del cierre, ventana máxima en horas para no mandar dos seguidos)
+VOTE_STEPS = [
+    (24, timedelta(hours=12)),
+    (6, timedelta(hours=4)),
+    (2, timedelta(hours=1, minutes=30)),
+    (0.5, timedelta(minutes=30)),
+]
+NO_VOTE_ROLES = {"photographer", "guest"}
 
 
-def due(deadline, done, kind):
+def step_key(kind, hours):
+    tag = "30m" if hours == 0.5 else f"{int(hours)}h"
+    return f"{kind}_{tag}"
+
+
+def due(deadline, done, kind, steps):
     """Devuelve las horas del recordatorio que toca ahora (o None) y marca como hechos los que ya pasaron."""
     left = deadline - now()
     if left <= timedelta(0):
         return None, {}
     send, mark = None, {}
-    for hours, window in STEPS:
-        key = f"{kind}_{hours}h"
+    for hours, window in steps:
+        key = step_key(kind, hours)
         if done.get(key):
             continue
         t = timedelta(hours=hours)
         if left <= t - window:
-            mark[key] = "saltado"  # la ventana ya pasó (p. ej. se publicó tarde): no mandar dos seguidos
+            mark[key] = "saltado"
         elif left <= t:
             send = hours
             mark[key] = True
@@ -36,14 +42,23 @@ def due(deadline, done, kind):
 
 
 def players(db):
-    """Jugadores con la app (tienen uid). Devuelve {id: datos}."""
-    return {d.id: d.to_dict() for d in db.collection("players").stream() if d.to_dict().get("uid")}
+    """Jugadores con la app (tienen uid o correo vinculado). Devuelve {id: datos}."""
+    out = {}
+    for d in db.collection("players").stream():
+        p = d.to_dict()
+        if p.get("uid") or p.get("email"):
+            out[d.id] = p
+    return out
 
 
 def run(db):
     ps = players(db)
-    voters = {pid for pid, p in ps.items() if p.get("position") != "Fotógrafo"}       # votan asistencia
-    fantasy = {pid for pid, p in ps.items() if p.get("position") not in STAFF}         # juegan al Fantasy
+    voters = {
+        pid for pid, p in ps.items()
+        if p.get("position") != "Fotógrafo"
+        and p.get("role") not in NO_VOTE_ROLES
+        and (p.get("perms") or {}).get("canVote", True) is not False
+    }
 
     for snap in db.collection("matches").stream():
         m = snap.to_dict()
@@ -52,56 +67,79 @@ def run(db):
         rival = m.get("rival", "el rival")
         played = m.get("golesGO") is not None
 
-        # 1) asistencia al partido
+        # 1) asistencia al partido (24 h, 6 h, 2 h y 30 min antes)
         dl = m.get("pollDeadline")
         if dl and not played:
-            hours, mark = due(dl, done, "voto")
+            hours, mark = due(dl, done, "voto", VOTE_STEPS)
             updates.update(mark)
             if hours:
                 missing = voters - set((m.get("votes") or {}).keys())
                 if missing:
+                    if hours == 0.5:
+                        title = "🚨 ¡Últimos 30 min para votar el partido!"
+                        body = f"¡Corre! Aún no has dicho si vas contra {rival}. La lista se cierra en 30 minutos."
+                    elif hours <= 2:
+                        title = "⚠️ Último aviso: ¿vas al partido?"
+                        body = f"Quedan menos de 2 horas para votar contra {rival}. ¡Entra y confirma ya!"
+                    else:
+                        title = "⏰ ¿Vas al partido?"
+                        body = f"Aún no has votado si vas contra {rival}. La votación se cierra el {human(dl)}."
                     print(f"Recordatorio voto ({hours} h) vs {rival}: {len(missing)} sin votar")
-                    send_push(db, "⏰ ¿Vas al partido?",
-                              f"Aún no has dicho si vas contra {rival}. La votación se cierra el {human(dl)}.", only=missing)
-
-        # 2) Fantasy
-        f = m.get("fantasy") or {}
-        status = f.get("status", "auto")
-        close = None
-        if status == "open":
-            close = f.get("closesAt")
-        elif status == "auto" and not played and m.get("timeKnown") and m.get("date"):
-            close = m.get("date")
-        if close:
-            hours, mark = due(close, done, "fantasy")
-            updates.update(mark)
-            if hours:
-                have = {d.id for d in snap.reference.collection("predictions").stream()}
-                missing = fantasy - have
-                if missing:
-                    print(f"Recordatorio Fantasy ({hours} h) vs {rival}: {len(missing)} sin predicción")
-                    send_push(db, "🎯 Te falta tu Fantasy",
-                              f"Aún no has hecho tu predicción contra {rival}. Se cierra el {human(close)}.", only=missing)
+                    send_push(db, title, body, only=missing)
 
         if updates:
             snap.reference.update({f"reminders.{k}": v for k, v in updates.items()})
 
-    # 3) encuesta del entreno
+    # 3) encuesta del entreno (24 h antes, miércoles mañana a partir de las 09:00, 2 h y 30 min antes)
+    cur = now()
     for snap in db.collection("trainings").stream():
         t = snap.to_dict()
         dl = t.get("pollDeadline")
         if not dl:
             continue
+        dl_local = dl.astimezone(TZ)
+        if dl_local <= cur:
+            continue
         done = dict(t.get("reminders") or {})
-        hours, mark = due(dl, done, "voto")
-        if hours:
-            missing = voters - set((t.get("votes") or {}).keys())
+        updates = {}
+        missing = voters - set((t.get("votes") or {}).keys())
+
+        # Recordatorio especial el miércoles por la mañana (entre 09:00 y 11:30, mismo día del entreno)
+        t_date = t.get("date").astimezone(TZ) if t.get("date") else dl_local
+        is_same_day_morning = (
+            cur.date() == t_date.date()
+            and 9 <= cur.hour < 12
+            and not done.get("voto_manana")
+        )
+        if is_same_day_morning:
+            updates["voto_manana"] = True
             if missing:
+                print(f"Recordatorio entreno (mañana): {len(missing)} sin votar")
+                send_push(
+                    db,
+                    "🌅 ¡Vota para el entreno de hoy!",
+                    f"Hoy hay entreno a las {t.get('time') or '20:00'} y aún no has votado. ¡Dale a Voy o No voy antes de las {dl_local:%H:%M}!",
+                    only=missing,
+                )
+
+        hours, mark = due(dl, done, "voto", VOTE_STEPS)
+        updates.update(mark)
+        if hours and not is_same_day_morning:
+            if missing:
+                if hours == 0.5:
+                    title = "🚨 ¡Últimos 30 min para votar el entreno!"
+                    body = f"¡Date prisa! Aún no has votado el entreno de hoy ({t.get('time') or '20:00'}). Se cierra a las {dl_local:%H:%M}."
+                elif hours <= 2:
+                    title = "⚠️ Último aviso: ¡vota el entreno!"
+                    body = f"Quedan menos de 2 horas para cerrar la lista del entreno de hoy. ¡Entra y vota!"
+                else:
+                    title = "⏰ ¿Vienes al entreno?"
+                    body = f"Aún no has dicho si vienes al entreno del {human(t.get('date'))}. Se cierra el {human(dl)}."
                 print(f"Recordatorio entreno ({hours} h): {len(missing)} sin votar")
-                send_push(db, "⏰ ¿Vienes al entreno?",
-                          f"Aún no has dicho si vienes al entreno del {human(t.get('date'))}. Se cierra el {human(dl)}.", only=missing)
-        if mark:
-            snap.reference.update({f"reminders.{k}": v for k, v in mark.items()})
+                send_push(db, title, body, only=missing)
+
+        if updates:
+            snap.reference.update({f"reminders.{k}": v for k, v in updates.items()})
 
 
 if __name__ == "__main__":

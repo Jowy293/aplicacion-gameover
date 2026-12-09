@@ -179,12 +179,13 @@ function route() {
   render();
 }
 
-const APP_VERSION = "47";
+const APP_VERSION = "49";
 const ICONS_VERSION = "4";
 let pendingUpdate = null;
 
 async function showPatchNotes(force = false) {
   try {
+    if (!isAdmin()) return;
     const seen = localStorage.getItem("gofc-seen-v");
     if (!force && seen === APP_VERSION) return;
     if (!force && ($modal.open || S.uploading)) return;
@@ -1161,7 +1162,7 @@ const {
 
 function betAdminForm() {
   const list = S.betCustom?.specials ?? DEFAULT_CUSTOM_SPECIALS;
-  const row = (c = {}) => `<div class="ft-row"><input name="bl" placeholder="Ej: A Enrique se le desata el cordón +3 veces" value="${esc(c.label || "")}"><input name="bo" type="number" step="0.05" inputmode="decimal" min="1.05" placeholder="Cuota" value="${esc(c.odd ?? "")}"><input type="hidden" name="bi" value="${esc(c.id || "")}"><button type="button" class="btn sm" data-act="ft-del">✕</button></div>`;
+  const row = (c = {}) => `<div class="ft-row"><input name="bl" placeholder="Ej: A Enrique se le desata el cordón +3 veces" value="${esc(c.label || "")}"><input name="bo" type="text" inputmode="decimal" placeholder="Cuota" value="${esc(c.odd ?? "")}"><input type="hidden" name="bi" value="${esc(c.id || "")}"><button type="button" class="btn sm" data-act="ft-del">✕</button></div>`;
   openModal(`<form data-form="betcustom">
     <h3>⚙️ Cuotas especiales Over 365</h3>
     <p class="muted small">Crea cuotas personalizadas para el equipo (las verán todos en <b>Over 365 → 🔥 Especiales</b>). Al terminar el partido podrás marcar cuáles se cumplieron.</p>
@@ -2024,7 +2025,7 @@ function fineForm(fid) {
     <label>Jugador</label><select name="playerId" required>${sortedPlayers().map((p) => `<option value="${p.id}" ${f.playerId === p.id ? "selected" : ""}>${esc(p.name)}${isStaff(p) ? "" : " #" + esc(p.number)}</option>`).join("")}</select>
     <label>Motivo</label><select name="typeId" data-fine-type>${types.map((t) => `<option value="${t.id}" data-price="${t.price}" ${(f.typeId || t0.id) === t.id ? "selected" : ""}>${esc(t.name)} (${money(t.price)})</option>`).join("")}<option value="otra" ${f.typeId === "otra" ? "selected" : ""}>Otra…</option></select>
     <label>Descripción (si es “Otra”)</label><input name="custom" value="${f.typeId === "otra" ? esc(f.name) : ""}" placeholder="Ej: no traer la equipación">
-    <div class="row2"><div><label>Precio (€)</label><input type="number" step="0.01" inputmode="decimal" min="0" name="price" required value="${esc(f.price ?? t0.price ?? 0)}"></div>
+    <div class="row2"><div><label>Precio (€)</label><input type="text" inputmode="decimal" name="price" required placeholder="Ej: 0,20" value="${esc(f.price ?? t0.price ?? 0)}"></div>
       <div><label>Fecha</label><input type="date" name="date" required value="${toDateInput(toDate(f.date) || new Date())}"></div></div>
     <label>Nota (opcional)</label><input name="note" maxlength="120" value="${esc(f.note || "")}">
     <label class="check"><input type="checkbox" name="paid" ${f.paid ? "checked" : ""}> Ya está pagada</label>
@@ -2041,14 +2042,14 @@ async function saveFine(form) {
   toast("Multa guardada 💸");
 }
 function fineTypesForm() {
-  const row = (t = {}) => `<div class="ft-row"><input name="tn" placeholder="Motivo" value="${esc(t.name || "")}"><input name="tp" type="number" step="0.01" inputmode="decimal" min="0" placeholder="€" value="${esc(t.price ?? "")}"><input type="hidden" name="ti" value="${esc(t.id || "")}"><button type="button" class="btn sm" data-act="ft-del">✕</button></div>`;
+  const row = (t = {}) => `<div class="ft-row"><input name="tn" placeholder="Motivo" value="${esc(t.name || "")}"><input name="tp" type="text" inputmode="decimal" placeholder="€" value="${esc(t.price ?? "")}"><input type="hidden" name="ti" value="${esc(t.id || "")}"><button type="button" class="btn sm" data-act="ft-del">✕</button></div>`;
   openModal(`<form data-form="finetypes">
     <h3>⚙️ Tipos de multa, precios y hucha</h3>
     <p class="muted small">Cambia el motivo o el precio, quita (✕) o añade tipos nuevos.</p>
     <div id="ftRows">${fineTypes().map(row).join("")}</div>
     <button type="button" class="btn sm" data-act="ft-add">➕ Añadir tipo</button>
     <label class="check"><input type="checkbox" name="applyUnpaid"> Aplicar los precios nuevos también a las multas que aún no se han pagado</label>
-    <label>🍽️ Objetivo de la hucha para la cena (€)</label><input type="number" min="1" step="5" name="goal" value="${dinnerGoal()}">
+    <label>🍽️ Objetivo de la hucha para la cena (€)</label><input type="text" inputmode="decimal" name="goal" value="${dinnerGoal()}">
     <template id="ftTpl">${row()}</template>
     <div class="acts"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn primary" type="submit">Guardar</button></div>
   </form>`);
@@ -2656,7 +2657,7 @@ document.addEventListener("click", async (e) => {
         }
         S.entered = true; window.scrollTo(0, 0); route(); setTimeout(() => showPatchNotes(false), 450); return;
       }
-      case "check-update": return checkForUpdates(true).then(() => showPatchNotes(true));
+      case "check-update": return checkForUpdates(true).then(() => { if (isAdmin()) showPatchNotes(true); });
       case "link-email": return linkEmailModal();
       case "email-login": return emailLoginModal();
       case "logout": {

@@ -1,12 +1,8 @@
 {
-  "version": "47",
+  "version": "49",
   "iconsVersion": "4",
-  "notes": "Limpieza modular, esqueletos de carga, filtros rápidos, gráfica de evolución personal, pago en bloque de multas y modo PC/tablet",
+  "notes": "Arreglada la edición de precios con céntimos (coma o punto) en Multas, Hucha y Cuotas Over 365",
   "changes": [
-    "✨ Esqueletos de carga estilo Apple al abrir la app + píldora en vivo indicando hace cuántos minutos se sincronizó la liga.",
-    "📈 Evolución personal en tu Perfil: gráfica de goles por jornada, racha de asistencia a partidos/entrenos y resumen de Over 365.",
-    "💸 Multas mejoradas: filtro Pendientes/Pagadas, filtro por jugador, botón «Pagar todas» en 1 toque para admins y aviso automático si tienes multas pendientes.",
-    "🔥 Filtro rápido en Pichichi 4ª División (Toda la liga vs Solo Game Over FC).",
-    "💻 Diseño adaptado a pantallas grandes (PC y tablet en 2 columnas) y código modularizado en docs/js/ + rotación automática de sync.log."
+    "💸 Arreglado el error «Ingresa un valor válido» en Multas, Precios, Objetivo de la hucha y Cuotas Over 365: ahora acepta tanto coma (0,20) como punto (0.20) en cualquier móvil o PC."
   ]
 }
