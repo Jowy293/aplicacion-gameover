@@ -1,10 +1,10 @@
 {
-  "version": "56",
+  "version": "57",
   "iconsVersion": "4",
-  "notes": "Grupos y Roles editables (Portero, Jugador, Entrenador, Entrenador de porteros, Fotógrafo, Invitado + grupos personalizados) con permisos por grupo y asignación de miembros en 1 toque",
+  "notes": "Retratos retocados con IA estilo Champions/FIFA en posturas únicas (pantalla de inicio y cartas), posiciones oficiales de fútbol sala (POR, CIE, ALA, PIV, UNI) y equipación verde de portero para Sinuhe y Adrián Llorens",
   "changes": [
-    "👥 Nueva gestión por Grupos y Roles en Admin -> 🔑 Permisos: incluye 🧤 Portero, ⚽ Jugador, 🧠 Entrenador, 🧤 Entrenador de porteros, 📷 Fotógrafo, 👀 Invitado y 👑 Administrador.",
-    "➕ Botón «Crear nuevo grupo / rol» para añadir grupos propios (p. ej. Capitán, Tesorero, Directiva).",
-    "🔑 Edita las pestañas y permisos de cada grupo y mete/saca jugadores con un toque: los cambios se aplican automáticamente a todos los miembros del grupo."
+    "🧤 Equipación de portero verde esmeralda y negra para Sinuhe (#11) y Adrián Llorens (#19) en camisetas, pizarra táctica y cartas FIFA (con stats de portero EST/PAR/SAQ/REF/VEL/POS).",
+    "⚽ Posiciones oficiales de fútbol sala en todas las cartas: POR, CIE, ALA, PIV y UNI.",
+    "✨ Retratos retocados con IA de los 17 jugadores haciendo posturas distintas (brazos cruzados, celebraciones, guantes de portero…) con animación de entrada tanto al iniciar sesión como en el Perfil."
   ]
 }

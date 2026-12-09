@@ -1,0 +1,10 @@
+{
+  "version": "57",
+  "iconsVersion": "4",
+  "notes": "Retratos retocados con IA estilo Champions/FIFA en posturas únicas (pantalla de inicio y cartas), posiciones oficiales de fútbol sala (POR, CIE, ALA, PIV, UNI) y equipación verde de portero para Sinuhe y Adrián Llorens",
+  "changes": [
+    "🧤 Equipación de portero verde esmeralda y negra para Sinuhe (#11) y Adrián Llorens (#19) en camisetas, pizarra táctica y cartas FIFA (con stats de portero EST/PAR/SAQ/REF/VEL/POS).",
+    "⚽ Posiciones oficiales de fútbol sala en todas las cartas: POR, CIE, ALA, PIV y UNI.",
+    "✨ Retratos retocados con IA de los 17 jugadores haciendo posturas distintas (brazos cruzados, celebraciones, guantes de portero…) con animación de entrada tanto al iniciar sesión como en el Perfil."
+  ]
+}

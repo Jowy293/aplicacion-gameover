@@ -17,7 +17,7 @@ import {
 } from "./js/over365.js";
 import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js";
 import { pendingFinesBanner, renderFinesView } from "./js/fines.js";
-import { fifaCardHtml, playerEvolutionCard } from "./js/profile.js";
+import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js";
 import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js";
 
 const $app = document.getElementById("app");
@@ -131,12 +131,13 @@ let jid = 0;
 function jersey(p, { size = 200 } = {}) {
   const id = "j" + (++jid);
   const coach = isStaff(p);
+  const gk = !coach && (p?.position === "Portero" || p?.role === "goalkeeper" || ["sinuhe-11", "llorens-19"].includes(p?.id));
   const name = String(p.name || "").toUpperCase();
   const num = String(p.number ?? "");
   const nameSize = Math.min(26, 170 / Math.max(4, name.length * 0.56));
   const numSize = num.length > 2 ? 64 : 92;
   const shirt = "M62 12 L38 20 L4 52 L24 88 L44 76 L44 214 L156 214 L156 76 L176 88 L196 52 L162 20 L138 12 Q100 34 62 12 Z";
-  const ink = coach ? "#fff" : "#111";
+  const ink = (coach || gk) ? "#fff" : "#111";
   return `<svg class="jersey" viewBox="0 0 200 222" width="${size}" role="img" aria-label="Camiseta ${esc(name)} ${esc(num)}">
   <defs>
     <clipPath id="${id}c"><path d="${shirt}"/></clipPath>
@@ -145,6 +146,10 @@ function jersey(p, { size = 200 } = {}) {
       <path d="M8 1 L15 8 L8 15 L1 8 Z" fill="none" stroke="#e0337a" stroke-width="1.6"/>
       <circle cx="8" cy="8" r="2" fill="#5e0b2e"/>
     </pattern>
+    <pattern id="${id}gk" width="18" height="18" patternUnits="userSpaceOnUse">
+      <rect width="18" height="18" fill="#0b6b45"/>
+      <path d="M0 18 L9 0 L18 18" fill="none" stroke="#28e07f" stroke-width="1.8" opacity=".55"/>
+    </pattern>
   </defs>
   <g clip-path="url(#${id}c)">
     ${coach ? `
@@ -152,6 +157,14 @@ function jersey(p, { size = 200 } = {}) {
       <rect x="0" y="0" width="200" height="222" fill="url(#${id}p)" opacity=".18"/>
       <path d="M62 12 Q100 34 138 12" stroke="#d4af37" stroke-width="7" fill="none"/>
       <path d="M4 52 L24 88" stroke="#d4af37" stroke-width="7"/><path d="M196 52 L176 88" stroke="#d4af37" stroke-width="7"/>`
+    : gk ? `
+      <rect width="200" height="222" fill="url(#${id}gk)"/>
+      <rect x="0" y="0" width="44" height="222" fill="#0d1714"/>
+      <rect x="156" y="0" width="44" height="222" fill="#0d1714"/>
+      <rect x="44" y="0" width="8" height="222" fill="#28e07f" opacity=".8"/>
+      <rect x="148" y="0" width="8" height="222" fill="#28e07f" opacity=".8"/>
+      <path d="M62 12 Q100 34 138 12" stroke="#f0b323" stroke-width="7" fill="none"/>
+      <path d="M4 52 L24 88" stroke="#28e07f" stroke-width="7"/><path d="M196 52 L176 88" stroke="#28e07f" stroke-width="7"/>`
     : `
       <rect width="200" height="222" fill="#f7f5f2"/>
       <rect x="78" y="0" width="44" height="222" fill="url(#${id}p)"/>
@@ -209,7 +222,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "56";
+const APP_VERSION = "57";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -323,19 +336,29 @@ async function registerSW() {
 function renderWelcome() {
   const p = me();
   if (!p) return;
+  const prof = getPlayerProfile(p);
+  const hasPhoto = !isStaff(p) && /^\d+$/.test(String(p.number || "").trim());
   const sub = isStaff(p)
     ? `${esc(p.position)} · GAME OVER FC`
-    : `Dorsal #${esc(p.number)}${p.position && p.position !== "Jugador" ? " · " + esc(p.position) : ""} · GAME OVER FC`;
+    : `Dorsal #${esc(p.number)} · ${esc(prof.posFull)} (${esc(prof.pos)}) · GAME OVER FC`;
+  const imgJpg = `players/${p.id}.jpg`;
+  const imgWebp = `players/${p.id}.webp`;
   $app.innerHTML = `
     <div class="welcome-screen">
       <div class="card hero welcome-card glow-card">
         <div class="welcome-ring"><img src="icons/logo.png?v=5" alt="Game Over FC" class="welcome-logo"></div>
-        <span class="tag gold">PLANTILLA 26/27</span>
-        <div class="welcome-jersey">${jersey(p, { size: 224 })}</div>
+        <span class="tag gold">PLANTILLA 26/27 · ${esc(prof.pos)}</span>
+        ${hasPhoto ? `
+          <div class="welcome-stage ${prof.pose}">
+            <div class="welcome-rays" aria-hidden="true"></div>
+            <img src="${imgJpg}" alt="${esc(p.name)}" class="welcome-portrait fifa-portrait" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='${imgWebp}';}else{this.style.display='none';this.nextElementSibling.style.display='block';}">
+            <div class="welcome-jersey" style="display:none">${jersey(p, { size: 210 })}</div>
+            <div class="welcome-mini-jersey">${jersey(p, { size: 68 })}</div>
+          </div>` : `<div class="welcome-jersey">${jersey(p, { size: 224 })}</div>`}
         <h2 class="welcome-name">${esc(p.name)}</h2>
         ${p.fullName && p.fullName.toUpperCase() !== String(p.name).toUpperCase() ? `<div class="welcome-full">${esc(p.fullName)}</div>` : ""}
         <div class="muted small" style="margin-top:4px">${sub}</div>
-        ${p.role && p.role !== "player" ? `<div style="margin-top:8px"><span class="tag ${p.role === "admin" ? "wine" : "gold"}">${esc(ROLE_LABELS[p.role] || p.role)}</span></div>` : ""}
+        ${p.role && p.role !== "player" ? `<div style="margin-top:8px"><span class="tag ${p.role === "admin" ? "wine" : "gold"}">${esc(roleLabel(p.role))}</span></div>` : ""}
         ${p.suspendedMatches > 0 ? `<div class="banner" style="margin-top:10px;border-color:rgba(255,77,109,.55);background:rgba(255,77,109,.15);justify-content:center;text-align:center">🟥 Sancionado: te ${p.suspendedMatches === 1 ? "queda 1 partido" : `quedan ${p.suspendedMatches} partidos`} de suspensión${p.suspendedJornadas?.length ? ` (${p.suspendedJornadas.map((j) => "J" + j).join(", ")})` : ""}.</div>` : ""}
         ${p.email ? `<div class="muted small" style="margin-top:8px">📧 ${esc(p.email)}</div>` : ""}
         <button class="btn primary block welcome-btn" data-act="enter-app">⚽ Iniciar sesión</button>
