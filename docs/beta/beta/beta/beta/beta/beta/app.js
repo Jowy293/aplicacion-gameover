@@ -137,18 +137,19 @@ function jersey(p, { size = 200 } = {}) {
   const nameSize = Math.min(26, 170 / Math.max(4, name.length * 0.56));
   const numSize = num.length > 2 ? 64 : 92;
   const shirt = "M62 12 L38 20 L4 52 L24 88 L44 76 L44 214 L156 214 L156 76 L176 88 L196 52 L162 20 L138 12 Q100 34 62 12 Z";
-  const ink = (coach || gk) ? "#fff" : "#111";
+  const ink = gk ? "#111" : "#fff";
+  const strokeInk = coach ? "none" : gk ? "#fff" : "#e6196b";
   return `<svg class="jersey" viewBox="0 0 200 222" width="${size}" role="img" aria-label="Camiseta ${esc(name)} ${esc(num)}">
   <defs>
     <clipPath id="${id}c"><path d="${shirt}"/></clipPath>
     <pattern id="${id}p" width="16" height="16" patternUnits="userSpaceOnUse">
-      <rect width="16" height="16" fill="#a3164f"/>
-      <path d="M8 1 L15 8 L8 15 L1 8 Z" fill="none" stroke="#e0337a" stroke-width="1.6"/>
-      <circle cx="8" cy="8" r="2" fill="#5e0b2e"/>
+      <rect width="16" height="16" fill="#141416"/>
+      <path d="M8 1 L15 8 L8 15 L1 8 Z" fill="none" stroke="#e6196b" stroke-width="1.8"/>
+      <path d="M0 0 L16 16 M16 0 L0 16" stroke="#b51153" stroke-width="0.9" opacity=".65"/>
     </pattern>
-    <pattern id="${id}gk" width="18" height="18" patternUnits="userSpaceOnUse">
-      <rect width="18" height="18" fill="#0b6b45"/>
-      <path d="M0 18 L9 0 L18 18" fill="none" stroke="#28e07f" stroke-width="1.8" opacity=".55"/>
+    <pattern id="${id}web" width="22" height="22" patternUnits="userSpaceOnUse">
+      <rect width="22" height="22" fill="#141416"/>
+      <path d="M0 11 L7 4 L16 7 L22 0 M7 4 L11 15 L22 18 M0 20 L11 15 L6 22 M16 7 L19 16" fill="none" stroke="#e6196b" stroke-width="1.7" opacity=".9"/>
     </pattern>
   </defs>
   <g clip-path="url(#${id}c)">
@@ -158,26 +159,25 @@ function jersey(p, { size = 200 } = {}) {
       <path d="M62 12 Q100 34 138 12" stroke="#d4af37" stroke-width="7" fill="none"/>
       <path d="M4 52 L24 88" stroke="#d4af37" stroke-width="7"/><path d="M196 52 L176 88" stroke="#d4af37" stroke-width="7"/>`
     : gk ? `
-      <rect width="200" height="222" fill="url(#${id}gk)"/>
-      <rect x="0" y="0" width="44" height="222" fill="#0d1714"/>
-      <rect x="156" y="0" width="44" height="222" fill="#0d1714"/>
-      <rect x="44" y="0" width="8" height="222" fill="#28e07f" opacity=".8"/>
-      <rect x="148" y="0" width="8" height="222" fill="#28e07f" opacity=".8"/>
-      <path d="M62 12 Q100 34 138 12" stroke="#f0b323" stroke-width="7" fill="none"/>
-      <path d="M4 52 L24 88" stroke="#28e07f" stroke-width="7"/><path d="M196 52 L176 88" stroke="#28e07f" stroke-width="7"/>`
-    : `
       <rect width="200" height="222" fill="#f7f5f2"/>
       <rect x="78" y="0" width="44" height="222" fill="url(#${id}p)"/>
       <rect x="44" y="0" width="12" height="222" fill="url(#${id}p)"/>
       <rect x="144" y="0" width="12" height="222" fill="url(#${id}p)"/>
       <path d="M0 0 L44 0 L44 80 L0 80 Z" fill="url(#${id}p)"/><path d="M156 0 L200 0 L200 80 L156 80 Z" fill="url(#${id}p)"/>
-      <path d="M62 12 Q100 34 138 12" stroke="#6e0f36" stroke-width="6" fill="none"/>`}
+      <path d="M62 12 Q100 34 138 12" stroke="#141416" stroke-width="7" fill="none"/>
+      <path d="M4 52 L24 88" stroke="#141416" stroke-width="6"/><path d="M196 52 L176 88" stroke="#141416" stroke-width="6"/>`
+    : `
+      <rect width="200" height="222" fill="#151518"/>
+      <path d="M0 0 L54 0 L46 92 L0 92 Z" fill="url(#${id}web)"/>
+      <path d="M146 0 L200 0 L200 92 L154 92 Z" fill="url(#${id}web)"/>
+      <path d="M62 12 Q100 34 138 12" stroke="#f7f5f2" stroke-width="7" fill="none"/>
+      <path d="M4 52 L24 88" stroke="#f7f5f2" stroke-width="6"/><path d="M196 52 L176 88" stroke="#f7f5f2" stroke-width="6"/>`}
   </g>
-  <path d="${shirt}" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="2"/>
+  <path d="${shirt}" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="2"/>
   <text x="100" y="72" text-anchor="middle" font-family="Bebas Neue, Impact, sans-serif" font-size="${nameSize}" fill="${ink}"
-    stroke="${coach ? "none" : "#fff"}" stroke-width="3" paint-order="stroke">${esc(name)}</text>
+    stroke="${strokeInk}" stroke-width="${gk ? 3 : 2}" paint-order="stroke">${esc(name)}</text>
   <text x="100" y="${coach ? 160 : 168}" text-anchor="middle" font-family="Bebas Neue, Impact, sans-serif" font-size="${numSize}" fill="${ink}"
-    stroke="${coach ? "none" : "#fff"}" stroke-width="5" paint-order="stroke">${esc(num)}</text>
+    stroke="${strokeInk}" stroke-width="${gk ? 5 : 3}" paint-order="stroke">${esc(num)}</text>
   ${coach ? `<text x="100" y="192" text-anchor="middle" font-family="Bebas Neue, sans-serif" font-size="16" fill="#d4af37">${p.position === "Fotógrafo" ? "FOTÓGRAFO" : "ENTRENADOR"}</text>` : ""}
 </svg>`;
 }
@@ -222,7 +222,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "57";
+const APP_VERSION = "58";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;

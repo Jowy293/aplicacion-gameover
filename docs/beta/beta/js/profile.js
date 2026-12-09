@@ -1,25 +1,39 @@
 // Carta estilo FIFA / EA FC animada + Historial personal de evolución para el Perfil
 import { esc, toDate } from "./utils.js";
 
-const PLAYER_PROFILES = {
-  "samuel-4": { pos: "CIE", pose: "pose-power", tag: "Muro Firme" },
-  "victor-5": { pos: "PIV", pose: "pose-punch", tag: "Rematador" },
-  "valero-7": { pos: "ALA", pose: "pose-badge", tag: "Escudo" },
-  "mauro-8": { pos: "CIE", pose: "pose-hero", tag: "Titán" },
-  "yoshi-9": { pos: "DC", pose: "pose-sky", tag: "Killer" },
-  "enrique-10": { pos: "MCO", pose: "pose-chill", tag: "Mago" },
-  "sinuhe-11": { pos: "POR", pose: "pose-gk", tag: "Felino", gk: true },
-  "gandia-12": { pos: "ALA", pose: "pose-turn", tag: "Velocista" },
-  "alex-14": { pos: "EI", pose: "pose-shhh", tag: "Desequilibrio" },
-  "david-17": { pos: "DFC", pose: "pose-focus", tag: "Cerrojo" },
-  "llorens-19": { pos: "CAP", pose: "pose-lead", tag: "Capitán" },
-  "mofe-20": { pos: "ED", pose: "pose-open", tag: "Showtime" },
-  "quique-21": { pos: "SD", pose: "pose-swagger", tag: "Pícaro" },
-  "jowy-22": { pos: "MC", pose: "pose-ice", tag: "Sangre Fría" },
-  "mauro-el-moo-28": { pos: "PIV", pose: "pose-hype", tag: "Potencia" },
-  "marc-30": { pos: "ALA", pose: "pose-ear", tag: "Eléctrico" },
-  "mario-51": { pos: "CIE", pose: "pose-mind", tag: "Guerrero" },
+export const PLAYER_PROFILES = {
+  "samuel-4": { pos: "CIE", posFull: "Cierre", pose: "pose-power", tag: "Muro Firme" },
+  "victor-5": { pos: "PIV", posFull: "Pívot", pose: "pose-punch", tag: "Rematador" },
+  "valero-7": { pos: "ALA", posFull: "Ala", pose: "pose-badge", tag: "Escudo" },
+  "mauro-8": { pos: "CIE", posFull: "Cierre", pose: "pose-hero", tag: "Titán" },
+  "yoshi-9": { pos: "PIV", posFull: "Pívot", pose: "pose-sky", tag: "Killer" },
+  "enrique-10": { pos: "ALA", posFull: "Ala", pose: "pose-chill", tag: "Mago" },
+  "sinuhe-11": { pos: "POR", posFull: "Portero", pose: "pose-gk", tag: "Felino", gk: true },
+  "gandia-12": { pos: "ALA", posFull: "Ala", pose: "pose-turn", tag: "Velocista" },
+  "alex-14": { pos: "ALA", posFull: "Ala", pose: "pose-shhh", tag: "Desequilibrio" },
+  "david-17": { pos: "CIE", posFull: "Cierre", pose: "pose-focus", tag: "Cerrojo" },
+  "llorens-19": { pos: "POR", posFull: "Portero", pose: "pose-gk", tag: "Capitán", gk: true },
+  "mofe-20": { pos: "ALA", posFull: "Ala", pose: "pose-open", tag: "Showtime" },
+  "quique-21": { pos: "PIV", posFull: "Pívot", pose: "pose-swagger", tag: "Pícaro" },
+  "jowy-22": { pos: "UNI", posFull: "Universal", pose: "pose-ice", tag: "Sangre Fría" },
+  "mauro-el-moo-28": { pos: "PIV", posFull: "Pívot", pose: "pose-hype", tag: "Potencia" },
+  "marc-30": { pos: "ALA", posFull: "Ala", pose: "pose-ear", tag: "Eléctrico" },
+  "mario-51": { pos: "CIE", posFull: "Cierre", pose: "pose-mind", tag: "Guerrero" },
 };
+
+export function getPlayerProfile(p) {
+  if (!p) return { pos: "UNI", posFull: "Universal", pose: "pose-hero", tag: "Club", gk: false };
+  const base = PLAYER_PROFILES[p.id];
+  const isGK = !!(base?.gk || p.position === "Portero" || p.role === "goalkeeper");
+  if (base) return { ...base, gk: isGK, pos: isGK ? "POR" : base.pos, posFull: isGK ? "Portero" : base.posFull };
+  return {
+    pos: isGK ? "POR" : p.position === "Fotógrafo" ? "FOT" : p.position === "Entrenador" ? "DT" : "UNI",
+    posFull: isGK ? "Portero" : (p.position || "Universal"),
+    pose: isGK ? "pose-gk" : "pose-hero",
+    tag: isGK ? "Portero" : (p.position || "Club"),
+    gk: isGK,
+  };
+}
 
 const clamp = (v, min, max) => Math.max(min, Math.min(max, Math.round(v)));
 
@@ -28,13 +42,8 @@ export function computeFifaStats(ctx, pid) {
   const p = S.players.get(pid);
   if (!p) return null;
 
-  const meta = PLAYER_PROFILES[pid] || {
-    pos: p.position === "Portero" ? "POR" : p.position === "Fotógrafo" ? "FOT" : p.position === "Entrenador" ? "DT" : "JUG",
-    pose: "pose-hero",
-    tag: p.position || "Club",
-    gk: p.position === "Portero",
-  };
-  const isGK = !!(meta.gk || p.position === "Portero");
+  const meta = getPlayerProfile(p);
+  const isGK = !!meta.gk;
 
   const played = S.matches.filter(resultOf);
   const totalPlayed = Math.max(1, played.length);
@@ -101,7 +110,8 @@ export function fifaCardHtml(ctx, pid, { replayBtn = true } = {}) {
   const f = computeFifaStats(ctx, pid);
   if (!f) return "";
   const { p, meta, stats, ovr, tier, tierLabel, hasPhoto } = f;
-  const imgSrc = `players/${pid}.webp`;
+  const imgJpg = `players/${pid}.jpg`;
+  const imgWebp = `players/${pid}.webp`;
   const left = stats.slice(0, 3);
   const right = stats.slice(3, 6);
 
@@ -120,7 +130,7 @@ export function fifaCardHtml(ctx, pid, { replayBtn = true } = {}) {
         <div class="fifa-portrait-wrap">
           <div class="fifa-aura" aria-hidden="true"></div>
           ${hasPhoto
-            ? `<img src="${imgSrc}" alt="${esc(p.name)}" class="fifa-portrait" loading="eager" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+            ? `<img src="${imgJpg}" alt="${esc(p.name)}" class="fifa-portrait" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='${imgWebp}';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}">
                <div class="fifa-portrait-fallback" style="display:none">${esc(p.number)}</div>`
             : `<div class="fifa-portrait-fallback">${esc(p.number)}</div>`}
         </div>
