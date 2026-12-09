@@ -369,7 +369,7 @@ function parseActaPage(html, homeName, awayName) {
     const start = h3s[i].idx;
     const end = h3s[i + 1]?.idx ?? slice.length;
     const seg = slice.slice(start, end);
-    if (!seg.includes("data-eventos")) continue;
+    if (!seg.includes("tabular-nums")) continue;
     // Quedarse con el último bloque válido (el móvil por equipo, tras la tabla combinada de escritorio)
     if (isMatch(h3s[i], homeName)) homeBlock = seg;
     else if (isMatch(h3s[i], awayName)) awayBlock = seg;
@@ -381,7 +381,7 @@ function parseActaPage(html, homeName, awayName) {
     if (!block) return out;
     for (const btn of block.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/g)) {
       const b = btn[1];
-      if (!b.includes("data-eventos")) continue;
+      if (!b.includes("tabular-nums")) continue;
       const numM = b.match(/tabular-nums[^>]*>(\d{1,3})<\/span>/);
       const nameM = b.match(/truncate[^>]*>([\s\S]*?)<\/span>/);
       if (!nameM) continue;
@@ -401,6 +401,7 @@ function parseActaPage(html, homeName, awayName) {
       const goals = extractCol("gol");
       const yellows = extractCol("amarilla");
       const reds = extractCol("roja");
+      const suspended = /🚫|sancionad[oa]/i.test(b);
       out.push({
         number,
         name,
@@ -408,6 +409,7 @@ function parseActaPage(html, homeName, awayName) {
         goalMins: goals,
         yellows: yellows.length,
         reds: reds.length,
+        suspended,
       });
     }
     return out;
@@ -419,8 +421,9 @@ function parseActaPage(html, homeName, awayName) {
 function mapActaToPlayers(teamEntries, playersByNumber, playersList) {
   const goals = {};
   const cards = {};
+  const attended = new Set();
+  const suspended = new Set();
   for (const e of teamEntries) {
-    if (!e.goals && !e.yellows && !e.reds) continue;
     let pid = e.number ? playersByNumber.get(String(e.number)) : null;
     if (!pid) {
       const en = norm(e.name);
@@ -431,6 +434,8 @@ function mapActaToPlayers(teamEntries, playersByNumber, playersList) {
       if (found) pid = found.id;
     }
     if (!pid) continue;
+    if (e.suspended) suspended.add(pid);
+    else attended.add(pid);
     if (e.goals > 0) goals[pid] = (goals[pid] || 0) + e.goals;
     if (e.yellows > 0 || e.reds > 0) {
       cards[pid] = {
@@ -439,7 +444,7 @@ function mapActaToPlayers(teamEntries, playersByNumber, playersList) {
       };
     }
   }
-  return { goals, cards };
+  return { goals, cards, attended: [...attended], suspended: [...suspended] };
 }
 
 function toGoMatch(m) {
@@ -533,12 +538,12 @@ function newMatchId(m) {
   return `j${String(m.jornada || 0).padStart(2, "0")}-${norm(m.rival)}`;
 }
 
-async function sendPush(db, messaging, title, body, link) {
+async function sendPush(db, messaging, title, body, link, only = null) {
   const snap = await db.collection("tokens").get();
   const tokens = [];
   for (const doc of snap.docs) {
     const t = doc.data();
-    if (t.token) tokens.push({ uid: doc.id, token: t.token });
+    if (t.token && (!only || only.includes(t.playerId))) tokens.push({ uid: doc.id, token: t.token });
   }
   if (!tokens.length) {
     console.log("  (no hay móviles con notificaciones activadas)");
@@ -707,19 +712,24 @@ async function main() {
     }
   }
 
-  // Upsert de partidos de Game Over FC (+ actas de goles y tarjetas para partidos finalizados)
+  // Upsert de partidos de Game Over FC (+ actas de goles/tarjetas y sancionados en próximos partidos)
   const existingSnap = await db.collection("matches").get();
   const existing = new Map(existingSnap.docs.map((d) => [d.id, d.data()]));
   let changed = 0;
   let actasSynced = 0;
+  const upcomingSuspByPlayer = new Map(); // pid -> [jornada, ...]
+  const upcomingMatchesSorted = goMatches.filter((x) => x.golesGO == null).sort((a, b) => (a.jornada || 99) - (b.jornada || 99));
+
   for (const m of goMatches) {
     const [docId, old] = findExistingDoc(existing, m);
     const ref = db.collection("matches").doc(docId || newMatchId(m));
 
-    // Leer acta oficial (goles y tarjetas) si el partido ya tiene resultado
+    // Leer acta oficial (partidos jugados: goles/tarjetas/convocados; próximos partidos: sancionados 🚫)
     let actaGoals = null;
     let actaCards = null;
-    if (m.golesGO != null && m.golesRival != null && m.matchUrl) {
+    let actaPlayers = null;
+    let suspendedList = null;
+    if (m.matchUrl) {
       try {
         const actaHtml = await fetchHtml(m.matchUrl);
         const homeName = m.isHome ? "Game Over FC" : m.rival;
@@ -729,9 +739,18 @@ async function main() {
           const goEntries = m.isHome ? acta.home : acta.away;
           if (goEntries.length) {
             const mapped = mapActaToPlayers(goEntries, playersByNumber, playersList);
-            actaGoals = mapped.goals;
-            actaCards = mapped.cards;
-            actasSynced++;
+            if (m.golesGO != null && m.golesRival != null) {
+              actaGoals = mapped.goals;
+              actaCards = mapped.cards;
+              if (mapped.attended.length) actaPlayers = mapped.attended;
+              actasSynced++;
+            } else {
+              suspendedList = mapped.suspended;
+              for (const pid of mapped.suspended) {
+                if (!upcomingSuspByPlayer.has(pid)) upcomingSuspByPlayer.set(pid, []);
+                if (m.jornada) upcomingSuspByPlayer.get(pid).push(m.jornada);
+              }
+            }
           }
         }
       } catch (e) {
@@ -745,6 +764,8 @@ async function main() {
       if (m.matchUrl && !old.matchUrl) extra.matchUrl = m.matchUrl;
       if (actaGoals && !Object.keys(old.goals || {}).length) extra.goals = actaGoals;
       if (actaCards && !Object.keys(old.cards || {}).length) extra.cards = actaCards;
+      if (actaPlayers && !(old.actaPlayers || []).length) extra.actaPlayers = actaPlayers;
+      if (suspendedList !== null) extra.suspended = suspendedList;
       if (Object.keys(extra).length) { await ref.update(extra); changed++; }
       continue;
     }
@@ -758,6 +779,8 @@ async function main() {
     if (old?.crest && !data.crest) delete data.crest;
     if (actaGoals) data.goals = actaGoals;
     if (actaCards) data.cards = actaCards;
+    if (actaPlayers) data.actaPlayers = actaPlayers;
+    if (suspendedList !== null) data.suspended = suspendedList;
 
     const oldDate = old?.date?.toDate ? old.date.toDate() : (old?.date || null);
     const dateChanged = Boolean(old && oldDate?.getTime() !== m.date?.getTime());
@@ -791,6 +814,34 @@ async function main() {
     }
   }
   console.log(`✔ Partidos Game Over FC: ${goMatches.length} leídos · ${actasSynced} actas · ${changed} actualizados`);
+
+  // Actualizar sanciones activas en cada jugador y avisar por push si hay sanción nueva
+  for (const p of playersList) {
+    const js = (upcomingSuspByPlayer.get(p.id) || []).sort((a, b) => a - b);
+    const count = js.length;
+    const prevCount = Number(p.suspendedMatches || 0);
+    const prevJs = JSON.stringify(p.suspendedJornadas || []);
+    const nextReturn = count
+      ? upcomingMatchesSorted.find((um) => !js.includes(um.jornada))?.date || null
+      : null;
+
+    if (count !== prevCount || JSON.stringify(js) !== prevJs) {
+      await db.collection("players").doc(p.id).update({
+        suspendedMatches: count,
+        suspendedJornadas: js,
+        returnMatchDate: nextReturn,
+      });
+      if (count > 0 && count > prevCount) {
+        const jTxt = js.map((j) => `J${j}`).join(", ");
+        const title = "🟥 Sanción publicada por la federación";
+        const body = `Te quedan ${count} ${count === 1 ? "partido" : "partidos"} de suspensión (${jTxt}). No podrás votar asistencia en esos partidos.`;
+        console.log(`🔔 Notificando sanción a ${p.name}: ${body}`);
+        await sendPush(db, messaging, title, body, process.env.APP_URL || DEFAULT_APP_URL, [p.id]);
+      } else if (count > 0) {
+        console.log(`✔ Sanción actualizada para ${p.name}: ${count} partido(s) (${js.join(", ")})`);
+      }
+    }
+  }
 
   // Notificaciones push si hay hora publicada o cambiada
   const limit = new Date(Date.now() - 3 * 3600_000);

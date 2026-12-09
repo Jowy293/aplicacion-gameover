@@ -179,7 +179,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "49";
+const APP_VERSION = "51";
 const ICONS_VERSION = "4";
 let pendingUpdate = null;
 
@@ -286,6 +286,7 @@ function renderWelcome() {
         ${p.fullName && p.fullName.toUpperCase() !== String(p.name).toUpperCase() ? `<div class="welcome-full">${esc(p.fullName)}</div>` : ""}
         <div class="muted small" style="margin-top:4px">${sub}</div>
         ${p.role && p.role !== "player" ? `<div style="margin-top:8px"><span class="tag ${p.role === "admin" ? "wine" : "gold"}">${esc(ROLE_LABELS[p.role] || p.role)}</span></div>` : ""}
+        ${p.suspendedMatches > 0 ? `<div class="banner" style="margin-top:10px;border-color:rgba(255,77,109,.55);background:rgba(255,77,109,.15);justify-content:center;text-align:center">🟥 Sancionado: te ${p.suspendedMatches === 1 ? "queda 1 partido" : `quedan ${p.suspendedMatches} partidos`} de suspensión${p.suspendedJornadas?.length ? ` (${p.suspendedJornadas.map((j) => "J" + j).join(", ")})` : ""}.</div>` : ""}
         ${p.email ? `<div class="muted small" style="margin-top:8px">📧 ${esc(p.email)}</div>` : ""}
         <button class="btn primary block welcome-btn" data-act="enter-app">⚽ Iniciar sesión</button>
         <div style="margin-top:10px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
@@ -505,21 +506,36 @@ function notifBanner() {
   return `<div class="banner">${st === "denied" ? "🔕 Tienes las notificaciones bloqueadas." : st === "ios-install" ? "📲 Instala la app para recibir avisos." : "🔔 Activa los avisos para no perderte nada."}<button class="btn sm primary" data-act="${st === "off" ? "notif" : "notif-help"}">${st === "off" ? "Activar" : "Cómo"}</button></div>`;
 }
 
+function suspensionBanner() {
+  const p = me();
+  if (!p || !(p.suspendedMatches > 0)) return "";
+  const n = p.suspendedMatches;
+  const js = p.suspendedJornadas?.length ? ` (${p.suspendedJornadas.map((j) => "J" + j).join(", ")})` : "";
+  const ret = toDate(p.returnMatchDate);
+  const retTxt = ret ? ` Vuelves el ${fmtShort(ret)}.` : "";
+  return `<div class="banner" style="border-color:rgba(255,77,109,.55);background:linear-gradient(135deg,rgba(255,77,109,.22),rgba(157,15,81,.16))">🟥 <span><b>Estás sancionado:</b> te ${n === 1 ? "queda 1 partido" : `quedan ${n} partidos`} de suspensión${js}.${retTxt}</span></div>`;
+}
+
 // ----- votación (común a partidos y entrenos) -----
 function pollBlock(kind, item) {
   const dl = toDate(item.pollDeadline);
   const votes = item.votes || {};
   const open = dl && dl > new Date();
   const mine = votes[S.me];
-  const players = sortedPlayers().filter((p) => p.position !== "Fotógrafo" && p.role !== "photographer" && p.role !== "guest" && p.perms?.canVote !== false);
+  const suspSet = new Set(kind === "match" ? (item.suspended || []) : []);
+  const amSuspended = kind === "match" && suspSet.has(S.me);
+  const mySuspN = me()?.suspendedMatches || 1;
+  const players = sortedPlayers().filter((p) => p.position !== "Fotógrafo" && p.role !== "photographer" && p.role !== "guest" && p.perms?.canVote !== false && !suspSet.has(p.id));
   const yes = players.filter((p) => votes[p.id] === "si");
   const no = players.filter((p) => votes[p.id] === "no");
   const none = players.filter((p) => !votes[p.id]);
+  const suspNames = [...suspSet].filter((pid) => S.players.has(pid)).map((pid) => pname(pid));
   const total = yes.length + no.length || 1;
   const names = (arr) => arr.map((p) => `<span>${p.id === S.me ? "<b>" : ""}${esc(p.name)}${p.id === S.me ? "</b>" : ""}</span>`).join("") || `<span class="muted">—</span>`;
   return `<div class="poll">
     <div class="bebas" style="font-size:20px">${kind === "match" ? "¿Vas al partido?" : "¿Vienes al entreno?"}</div>
-    ${canDo("canVote", true) ? `<div class="btns">
+    ${amSuspended ? `<div class="banner" style="margin:8px 0;border-color:rgba(255,77,109,.55);background:rgba(255,77,109,.18)">🚫 <span><b>Sancionado para este partido.</b> Te ${mySuspN === 1 ? "queda 1 partido" : `quedan ${mySuspN} partidos`} de suspensión y no puedes votar asistencia.</span></div>`
+      : canDo("canVote", true) ? `<div class="btns">
       <button class="btn yes ${mine === "si" ? "sel" : ""}" data-act="vote" data-kind="${kind}" data-id="${item.id}" data-v="si" ${open ? "" : "disabled"}>✅ Voy</button>
       <button class="btn no ${mine === "no" ? "sel" : ""}" data-act="vote" data-kind="${kind}" data-id="${item.id}" data-v="no" ${open ? "" : "disabled"}>❌ No voy</button>
     </div>` : `<p class="countdown" style="margin:6px 0">👀 Tu rol no tiene permiso para votar asistencia.</p>`}
@@ -529,6 +545,7 @@ function pollBlock(kind, item) {
       <div class="col"><b style="color:var(--ko)">No van (${no.length})</b>${names(no)}</div>
       <div class="col"><b class="muted">Sin votar (${none.length})</b>${names(none)}</div>
     </div>
+    ${suspNames.length ? `<p class="muted small" style="text-align:center;margin:8px 0 0;color:var(--ko)">🚫 Sancionados: <b>${esc(suspNames.join(", "))}</b></p>` : ""}
     <p class="countdown">${countdown(dl)}</p>
   </div>`;
 }
@@ -537,6 +554,10 @@ async function vote(kind, id, v) {
   const col = kind === "match" ? "matches" : "trainings";
   const item = (kind === "match" ? S.matches : S.trainings).find((x) => x.id === id);
   if (!item || !(toDate(item.pollDeadline) > new Date())) return toast("La votación está cerrada");
+  if (kind === "match" && (item.suspended || []).includes(S.me)) {
+    const n = me()?.suspendedMatches || 1;
+    return toast(`🚫 Estás sancionado (te ${n === 1 ? "queda 1 partido" : `quedan ${n} partidos`} de suspensión)`);
+  }
   try {
     await updateDoc(doc(db, col, id), { [`votes.${S.me}`]: v });
     toast(v === "si" ? "¡Apuntado! 💪" : "Anotado, ¡otra vez será!");
@@ -729,6 +750,7 @@ function viewMatches() {
       ${canSeeTab("clasif") ? `<button type="button" class="qbtn" data-act="tab" data-tab="clasif"><span>🏆</span>Clasif.</button>` : ""}
       ${canSeeTab("multas") ? `<button type="button" class="qbtn" data-act="tab" data-tab="multas"><span>🐷</span>Hucha</button>` : ""}
     </div>
+    ${suspensionBanner()}
     ${canSeeTab("multas") ? pendingFinesBanner(S, finesOf) : ""}
     ${lp && !lpRated && wentTo(lp, S.me) ? `<div class="banner">⭐ ¿Qué tal fue contra ${esc(lp.rival)}? Valora a tus compañeros.<button class="btn sm primary" data-act="rate" data-id="${lp.id}">Valorar</button></div>` : ""}
     <div class="desktop-grid">
@@ -949,8 +971,10 @@ function seasonRatings() {
   return out;
 }
 // Jugadores a valorar: los que dijeron "Voy" (si nadie votó, toda la plantilla)
-// Solo valoran los que fueron al partido y solo se valora a los que jugaron (fueron)
-const wentTo = (m, pid) => m.votes?.[pid] === "si";
+// Solo valoran los que están en el acta oficial del árbitro (o si aún no hay acta, los que votaron "Voy")
+const wentTo = (m, pid) => Array.isArray(m.actaPlayers) && m.actaPlayers.length
+  ? m.actaPlayers.includes(pid)
+  : m.votes?.[pid] === "si";
 function ratablePlayers(m) {
   return sortedPlayers().filter((p) => !isStaff(p) && p.id !== S.me && wentTo(m, p.id));
 }
@@ -968,7 +992,7 @@ function ratingsBlock(m) {
       <div class="bebas" style="font-size:22px">⭐ Valoraciones</div>
       ${wentTo(m, S.me) && canDo("canRate", true) ? `<button class="btn sm ${mine ? "" : "primary"}" data-act="rate" data-id="${m.id}">${mine ? "✏️ Editar mis notas" : "⭐ Valorar"}</button>` : `<span class="muted small">${canDo("canRate", true) ? "Solo valoran los que fueron" : "Sin permiso de valoración"}</span>`}
     </div>
-    <p class="muted small" style="margin:4px 0 8px">${raters ? `${raters} ${raters === 1 ? "persona ha" : "personas han"} valorado` : "Nadie ha valorado todavía. ¡Sé el primero!"}</p>
+    <p class="muted small" style="margin:4px 0 8px">${raters ? `${raters} ${raters === 1 ? "persona ha" : "personas han"} valorado` : "Nadie ha valorado todavía. ¡Sé el primero!"}${m.actaPlayers?.length ? ` · 📋 Según acta oficial (${m.actaPlayers.length} convocados)` : ""}</p>
     ${rated.map(([pid, v], i) => `<details class="rate-row">
       <summary><span class="rk">${i === 0 && v.avg ? "🏅" : i + 1}</span><span class="nm">${esc(pname(pid))}${pid === S.me ? " (tú)" : ""}</span>
         <span class="muted small">${v.n} ${v.n === 1 ? "nota" : "notas"}${v.comments.length ? ` · 💬 ${v.comments.length}` : ""}</span>

@@ -92,8 +92,11 @@ service cloud.firestore {
     // Valoraciones ANÓNIMAS: el documento tiene un código aleatorio; solo el usuario sabe cuál es el suyo
     function myRatingKeys() { return get(userPath()).data.get('ratingKeys', {}); }
     function validRating(mid) {
-      // solo pueden valorar los que fueron al partido (votaron "Voy" o el admin los marcó como asistentes)
-      return get(/databases/$(database)/documents/matches/$(mid)).data.get('votes', {}).get(myPlayer(), '') == 'si'
+      // solo pueden valorar los que están en el acta oficial del árbitro (o si no hay acta aún, los que votaron "Voy")
+      let m = get(/databases/$(database)/documents/matches/$(mid)).data;
+      let acta = m.get('actaPlayers', []);
+      let attended = (acta.size() > 0 && myPlayer() in acta) || (acta.size() == 0 && m.get('votes', {}).get(myPlayer(), '') == 'si');
+      return attended
         && request.resource.data.keys().hasOnly(['scores', 'comments', 'updatedAt'])
         && request.resource.data.scores is map && request.resource.data.comments is map
         && request.resource.data.scores.size() <= 40 && request.resource.data.comments.size() <= 40

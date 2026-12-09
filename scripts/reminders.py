@@ -73,7 +73,7 @@ def run(db):
             hours, mark = due(dl, done, "voto", VOTE_STEPS)
             updates.update(mark)
             if hours:
-                missing = voters - set((m.get("votes") or {}).keys())
+                missing = voters - set((m.get("votes") or {}).keys()) - set(m.get("suspended") or [])
                 if missing:
                     if hours == 0.5:
                         title = "🚨 ¡Últimos 30 min para votar el partido!"

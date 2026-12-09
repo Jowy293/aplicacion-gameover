@@ -1,8 +1,10 @@
 {
-  "version": "49",
+  "version": "51",
   "iconsVersion": "4",
-  "notes": "Arreglada la edición de precios con céntimos (coma o punto) en Multas, Hucha y Cuotas Over 365",
+  "notes": "Detección automática de sanciones de la federación, aviso al jugador y bloqueo de voto en partidos sancionados",
   "changes": [
-    "💸 Arreglado el error «Ingresa un valor válido» en Multas, Precios, Objetivo de la hucha y Cuotas Over 365: ahora acepta tanto coma (0,20) como punto (0.20) en cualquier móvil o PC."
+    "🟥 Sanciones automáticas desde ligacomarcal.com: detecta automáticamente qué jugadores están sancionados en los próximos partidos (ej. Mario: 2 partidos, J8 y J9).",
+    "🚫 Bloqueo de voto en partidos sancionados: el jugador sancionado no puede votar asistencia al partido y ve cuántos partidos de sanción le quedan y cuándo vuelve (sí puede votar entrenos).",
+    "🔔 Notificación push automática al jugador cuando la federación le publica una nueva sanción."
   ]
 }
