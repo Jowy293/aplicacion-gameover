@@ -68,3 +68,26 @@ export function downloadMatchIcs(m) {
   setTimeout(() => URL.revokeObjectURL(url), 1500);
   return true;
 }
+
+export function timeAgo(d) {
+  const dt = toDate(d);
+  if (!dt) return "";
+  const mins = Math.max(0, Math.floor((Date.now() - dt.getTime()) / 60_000));
+  if (mins < 1) return "hace un momento";
+  if (mins < 60) return `hace ${mins} min`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `hace ${hrs} h`;
+  const days = Math.floor(hrs / 24);
+  return `hace ${days} ${days === 1 ? "día" : "días"}`;
+}
+
+export function skeletonView() {
+  return `<div class="skel-wrap" aria-label="Cargando">
+    <div class="skel-bar"></div>
+    <div class="skel-hud"><div></div><div></div><div></div><div></div></div>
+    <div class="skel-hero"></div>
+    <div class="skel-row"></div>
+    <div class="skel-row"></div>
+    <div class="skel-row"></div>
+  </div>`;
+}

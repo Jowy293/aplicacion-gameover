@@ -765,3 +765,50 @@ dialog { position: fixed; }
   background: linear-gradient(135deg, rgba(0, 230, 118, .24), rgba(255, 216, 77, .22));
   border-color: rgba(0, 230, 118, .55); color: #fff;
 }
+
+/* Esqueletos de carga estilo Apple (Skeleton loaders) */
+.skel-wrap { display: flex; flex-direction: column; gap: 12px; padding: 6px 0; }
+.skel-bar, .skel-hero, .skel-row, .skel-hud > div {
+  background: linear-gradient(90deg, rgba(255,255,255,.05) 25%, rgba(255,255,255,.12) 50%, rgba(255,255,255,.05) 75%);
+  background-size: 200% 100%; animation: skelShimmer 1.3s ease-in-out infinite;
+  border-radius: 16px; border: 1px solid rgba(255,255,255,.07);
+}
+.skel-bar { height: 42px; }
+.skel-hud { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.skel-hud > div { height: 64px; }
+.skel-hero { height: 220px; border-radius: 24px; }
+.skel-row { height: 62px; }
+@keyframes skelShimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+/* Filtros rápidos y píldora de sincronización en vivo */
+.filter-bar { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+.filter-bar .btn { flex: 1; white-space: nowrap; }
+.sync-pill {
+  display: inline-flex; align-items: center; gap: 6px; margin: 0 auto 10px;
+  padding: 4px 11px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  color: var(--muted); background: rgba(0, 0, 0, .28); border: 1px solid rgba(255, 255, 255, .09);
+}
+.sync-pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+
+/* Gráfica de evolución personal en Perfil */
+.evo-pills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.evo-pill {
+  text-align: center; padding: 10px 6px; border-radius: 14px;
+  background: rgba(0, 0, 0, .28); border: 1px solid rgba(255, 255, 255, .09);
+}
+.evo-pill b { display: block; font-family: "Bebas Neue", sans-serif; font-size: 26px; color: var(--gold); line-height: 1; }
+.evo-pill span { font-size: 10px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.evo-chart { display: flex; align-items: flex-end; gap: 8px; height: 96px; padding: 8px 6px 2px; background: rgba(0,0,0,.22); border-radius: 14px; }
+.evo-col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; gap: 3px; }
+.evo-val { font-size: 11px; font-weight: 800; color: var(--gold); min-height: 14px; }
+.evo-bar-bg { width: 100%; max-width: 24px; flex: 1; display: flex; align-items: flex-end; background: rgba(255,255,255,.05); border-radius: 8px; overflow: hidden; }
+.evo-bar { width: 100%; background: linear-gradient(180deg, #ffe27a, var(--wine)); border-radius: 8px; transition: height .5s cubic-bezier(.22, 1, .36, 1); }
+.evo-lbl { font-size: 10px; color: var(--muted); font-weight: 600; }
+
+/* Adaptación a pantalla grande (PC y tablet) */
+@media (min-width: 820px) {
+  main { max-width: 980px; padding: 20px 24px; }
+  .desktop-grid { display: grid; grid-template-columns: 1.08fr .92fr; gap: 18px; align-items: start; }
+  .bet-pgrid { grid-template-columns: repeat(3, 1fr); }
+  .albums { grid-template-columns: repeat(3, 1fr); }
+}

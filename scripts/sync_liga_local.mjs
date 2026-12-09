@@ -842,7 +842,19 @@ async function main() {
 
   // Encuesta automática del entreno: lunes a partir de las 21:00 (para el miércoles a las 20:00)
   await ensureAutoTraining(db, messaging, cfg);
+  rotateSyncLog();
   console.log("Sincronización completada.");
+}
+
+function rotateSyncLog() {
+  try {
+    const logPath = path.join(__dirname, "sync.log");
+    if (!fs.existsSync(logPath)) return;
+    const lines = fs.readFileSync(logPath, "utf8").split(/\r?\n/);
+    if (lines.length > 500) {
+      fs.writeFileSync(logPath, lines.slice(-500).join("\n"), "utf8");
+    }
+  } catch (_) {}
 }
 
 async function ensureAutoTraining(db, messaging, cfg) {

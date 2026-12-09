@@ -10,12 +10,14 @@ import {
 import { getMessaging, getToken, onMessage, isSupported } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js";
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
-  toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs,
+  toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
 } from "./js/utils.js";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor, createOver365Engine,
 } from "./js/over365.js";
 import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js";
+import { playerEvolutionCard } from "./js/profile.js";
 
 const $app = document.getElementById("app");
 const $tabs = document.getElementById("tabs");
@@ -177,7 +179,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "46";
+const APP_VERSION = "47";
 const ICONS_VERSION = "4";
 let pendingUpdate = null;
 
@@ -487,7 +489,7 @@ function paint() {
   const views = { partidos: viewMatches, entrenos: viewTrainings, fantasy: viewFantasy, fotos: viewPhotos, clasif: viewClas, mas: viewMore, perfil: viewProfile, multas: viewFines, admin: viewAdmin };
   const ready = S.loaded.matches && S.loaded.players;
   const viewKey = `${S.tab}|${S.matchTab || "go"}|${S.clasTab || "liga"}|${S.fxTab || "quinteto"}|${S.adminTab || ""}|${S.albumOpen || ""}|${S.leagueJornada || ""}`;
-  morph($app, ready ? views[S.tab]() : `<div class="loading"><div class="ball"></div>Cargando…</div>`);
+  morph($app, ready ? views[S.tab]() : skeletonView());
   if (ready && viewKey !== lastViewKey) {
     lastViewKey = viewKey;
     $app.classList.remove("view-anim");
@@ -715,8 +717,10 @@ function viewMatches() {
   const W = played.filter((m) => resultOf(m) === "W").length, D = played.filter((m) => resultOf(m) === "D").length, L = played.length - W - D;
   const lp = lastPlayed();
   const lpRated = lp && !!myRating(lp.id);
+  const syncUpd = S.leagueCal?.updatedAt || S.clas?.updatedAt;
   return `${notifBanner()}
     ${toggle}
+    ${syncUpd ? `<div style="text-align:center"><span class="sync-pill"><i></i>Liga sincronizada ${timeAgo(syncUpd)}</span></div>` : ""}
     ${clubHudHtml()}
     <div class="quick-strip">
       ${canSeeTab("fantasy") ? `<button type="button" class="qbtn" data-act="go-bet"><span>🎰</span>Over 365</button>` : ""}
@@ -724,21 +728,27 @@ function viewMatches() {
       ${canSeeTab("clasif") ? `<button type="button" class="qbtn" data-act="tab" data-tab="clasif"><span>🏆</span>Clasif.</button>` : ""}
       ${canSeeTab("multas") ? `<button type="button" class="qbtn" data-act="tab" data-tab="multas"><span>🐷</span>Hucha</button>` : ""}
     </div>
+    ${canSeeTab("multas") ? pendingFinesBanner(S, finesOf) : ""}
     ${lp && !lpRated && wentTo(lp, S.me) ? `<div class="banner">⭐ ¿Qué tal fue contra ${esc(lp.rival)}? Valora a tus compañeros.<button class="btn sm primary" data-act="rate" data-id="${lp.id}">Valorar</button></div>` : ""}
-    ${nx ? matchCard(nx, true) : `<div class="card empty">No hay partidos pendientes ahora mismo.</div>`}
-    <div class="section-title"><h2>Temporada 26/27</h2><span class="muted small">${W}V · ${D}E · ${L}D</span></div>
-    ${isAdmin() ? `<button class="btn primary block" style="margin-bottom:10px" data-act="match-edit">➕ Crear partido</button>` : ""}
-    <div class="card" style="padding:4px 12px">
-      ${S.matches.length ? S.matches.map((m) => {
-        const d = toDate(m.date), r = resultOf(m);
-        return `<div class="match-row" data-act="match" data-id="${m.id}">
-          <div class="j">${d ? fmtShort(d) : "–"}<small>${m.jornada ? "J" + m.jornada : d ? fmt(d, { weekday: "short" }) : ""}</small></div>
-          <div class="t"><span class="rowteam">${crestImg(m.crest)}<span>${m.isHome !== false ? "vs " : "@ "}${esc(m.rival)}</span></span><small>${d && m.timeKnown ? fmtTime(d) + " h" : d ? (resultOf(m) ? "" : "Hora por publicar") : ""}${m.venue ? " · " + esc(m.venue) : ""}</small></div>
-          <div class="res ${r || ""}">${r ? `${m.golesGO}-${m.golesRival}` : m.id === nx?.id ? "Próx." : "—"}${(S.ratings.get(m.id) || []).length ? `<small class="star">⭐ ${(S.ratings.get(m.id) || []).length}</small>` : ""}</div>
-        </div>`;
-      }).join("") : `<div class="empty">Aún no hay partidos.</div>`}
-    </div>
-    <p class="muted small" style="text-align:center">Datos de <a href="${esc(S.cfg.leagueUrl || "https://ligacomarcal.com")}" target="_blank" rel="noopener">ligacomarcal.com</a>${S.clas?.updatedAt ? " · actualizado " + fmt(toDate(S.clas.updatedAt), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""}</p>`;
+    <div class="desktop-grid">
+      <div>
+        ${nx ? matchCard(nx, true) : `<div class="card empty">No hay partidos pendientes ahora mismo.</div>`}
+      </div>
+      <div>
+        <div class="section-title" style="margin-top:4px"><h2>Temporada 26/27</h2><span class="muted small">${W}V · ${D}E · ${L}D</span></div>
+        ${isAdmin() ? `<button class="btn primary block" style="margin-bottom:10px" data-act="match-edit">➕ Crear partido</button>` : ""}
+        <div class="card" style="padding:4px 12px">
+          ${S.matches.length ? S.matches.map((m) => {
+            const d = toDate(m.date), r = resultOf(m);
+            return `<div class="match-row" data-act="match" data-id="${m.id}">
+              <div class="j">${d ? fmtShort(d) : "–"}<small>${m.jornada ? "J" + m.jornada : d ? fmt(d, { weekday: "short" }) : ""}</small></div>
+              <div class="t"><span class="rowteam">${crestImg(m.crest)}<span>${m.isHome !== false ? "vs " : "@ "}${esc(m.rival)}</span></span><small>${d && m.timeKnown ? fmtTime(d) + " h" : d ? (resultOf(m) ? "" : "Hora por publicar") : ""}${m.venue ? " · " + esc(m.venue) : ""}</small></div>
+              <div class="res ${r || ""}">${r ? `${m.golesGO}-${m.golesRival}` : m.id === nx?.id ? "Próx." : "—"}${(S.ratings.get(m.id) || []).length ? `<small class="star">⭐ ${(S.ratings.get(m.id) || []).length}</small>` : ""}</div>
+            </div>`;
+          }).join("") : `<div class="empty">Aún no hay partidos.</div>`}
+        </div>
+      </div>
+    </div>`;
 }
 
 function viewLeagueCalendar() {
@@ -2003,21 +2013,7 @@ function finesSummaryHtml(pid) {
   return `<p class="small">Pendiente: <b class="${pend ? "txt-ko" : "txt-ok"}">${money(pend)}</b> · Total: ${money(list.reduce((a, f) => a + (+f.price || 0), 0))}</p>${list.map((f) => fineRow(f, false)).join("")}`;
 }
 function viewFines() {
-  const all = S.fines;
-  const pend = all.filter((f) => !f.paid).reduce((a, f) => a + (+f.price || 0), 0);
-  const paid = all.filter((f) => f.paid).reduce((a, f) => a + (+f.price || 0), 0);
-  const debt = {};
-  for (const f of all) if (!f.paid) { (debt[f.playerId] ||= { sum: 0, n: 0 }); debt[f.playerId].sum += +f.price || 0; debt[f.playerId].n++; }
-  const ranking = Object.entries(debt).filter(([pid]) => S.players.has(pid)).sort((a, b) => b[1].sum - a[1].sum);
-  return `${backToMore()}
-    <div class="section-title"><h2>💸 Multas</h2><span class="muted small">${all.length} ${all.length === 1 ? "multa" : "multas"}</span></div>
-    ${piggyBank()}
-    ${hasPerm("canManageFines") ? `<div class="row2" style="margin-top:12px"><button class="btn primary" data-act="fine-edit">➕ Poner multa</button><button class="btn" data-act="fine-types">⚙️ Precios y hucha</button></div>` : ""}
-    <div class="card" style="margin-top:12px"><h3>📋 Precios</h3>${fineTypes().map((t) => `<div class="admin-item"><span>${esc(t.name)}</span><b>${money(t.price)}</b></div>`).join("") || `<p class="muted small">No hay tipos de multa.</p>`}</div>
-    <div class="card"><h3>🙋 Mis multas</h3>${finesSummaryHtml(S.me)}</div>
-    ${ranking.length ? `<div class="card" style="padding:4px 12px"><h3 style="margin-top:10px">🧾 Quién debe</h3>${ranking.map(([pid, v], i) => `<div class="rate-row flat" data-act="player" data-id="${pid}"><span class="rk">${i + 1}</span><span class="nm">${esc(pname(pid))}</span><span class="muted small">${v.n} ${v.n === 1 ? "multa" : "multas"}</span><span class="avg lo" style="font-size:18px">${money(v.sum)}</span></div>`).join("")}</div>` : ""}
-    <div class="section-title"><h3>Todas las multas</h3></div>
-    ${all.length ? all.map((f) => fineRow(f)).join("") : `<div class="card empty">Ninguna multa todavía.</div>`}`;
+  return renderFinesView({ S, backToMore, piggyBank, hasPerm, fineTypes, finesSummaryHtml, fineRow, pname, sortedPlayers });
 }
 function fineForm(fid) {
   const f = S.fines.find((x) => x.id === fid) || {};
@@ -2135,6 +2131,7 @@ function viewProfile() {
       ${!isStaff(p) ? (() => { const g = scorersTable().find(([pid]) => pid === S.me); return `<div class="stat" style="margin-top:10px"><div class="v">⚽ ${g ? g[1].goals : 0}</div><div class="l">Goles esta temporada${g ? ` · en ${g[1].matches} ${g[1].matches === 1 ? "partido" : "partidos"}` : ""}</div></div>`; })() : ""}
       ${!isStaff(p) ? `<div class="stat" style="margin-top:10px"><div class="v">⭐ ${fmtAvg(my?.avg)}</div><div class="l">Media de valoraciones${my ? ` · ${my.n} notas en ${my.matches.size} ${my.matches.size === 1 ? "partido" : "partidos"}` : ""}</div></div>` : ""}
     </div>
+    ${!isStaff(p) ? playerEvolutionCard({ S, resultOf, playerWallet }, S.me) : ""}
     ${!isStaff(p) ? `<div class="card"><h3>⚽ Mis goles</h3>${goalsListHtml(S.me)}</div>` : ""}
     <div class="card"><h3>💸 Mis multas</h3>${finesSummaryHtml(S.me)}</div>
     ${myComments.length ? `<div class="card"><h3>💬 Lo que dicen de ti</h3>${myComments.map((c) => `<div class="cmt"><b>🕶️ Anónimo</b>${c.score ? ` <span class="muted">(${c.score})</span>` : ""} · <span class="muted small">${c.m.isHome !== false ? "vs" : "@"} ${esc(c.m.rival)}</span><br>${esc(c.text)}</div>`).join("")}</div>` : ""}
@@ -2786,6 +2783,19 @@ document.addEventListener("click", async (e) => {
       case "fine-edit": return fineForm(id);
       case "fine-types": return fineTypesForm();
       case "fine-paid": { const f = S.fines.find((x) => x.id === id); await updateDoc(doc(db, "fines", id), { paid: !f.paid }); return toast(f.paid ? "Marcada como pendiente" : "Multa pagada ✓"); }
+      case "fine-filter": S.fineFilter = b.dataset.v; return render();
+      case "pich-filter": S.pichichiOnlyGo = b.dataset.v === "go"; return render();
+      case "fine-pay-all": {
+        if (!hasPerm("canManageFines")) return;
+        const list = S.fines.filter((f) => !f.paid && (!S.finePlayer || f.playerId === S.finePlayer));
+        if (!list.length) return toast("No hay multas pendientes en este filtro");
+        const ok = await confirmBox("¿Marcar como pagadas?", `Se marcarán como pagadas ${list.length} ${list.length === 1 ? "multa" : "multas"} pendientes.`);
+        if (!ok) return;
+        const bt = writeBatch(db);
+        list.forEach((f) => bt.update(doc(db, "fines", f.id), { paid: true }));
+        await bt.commit();
+        return toast(`✅ ${list.length} multas marcadas como pagadas`);
+      }
       case "fine-del": if (await confirmBox("¿Quitar esta multa?", "Se borrará del todo.")) { await deleteDoc(doc(db, "fines", id)); toast("Multa quitada"); } return;
       case "ft-add": { const box = $modal.querySelector("#ftRows"); box.insertAdjacentHTML("beforeend", $modal.querySelector("#ftTpl").innerHTML); return; }
       case "ft-del": return b.closest(".ft-row").remove();
@@ -2939,6 +2949,7 @@ document.addEventListener("change", (e) => {
     }
     return;
   }
+  if (e.target.matches?.("[data-fine-player]")) { S.finePlayer = e.target.value; return render(); }
   if (e.target.matches?.("[data-jsel]")) { S.leagueJornada = +e.target.value; return render(); }
   if (e.target.dataset?.upload) { uploadPhotos(e.target.dataset.upload, e.target.files); e.target.value = ""; return; }
   if (e.target.matches?.("[data-fine-type]")) {

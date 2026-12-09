@@ -1,8 +1,9 @@
-"""Sincroniza clasificación, calendario completo de la liga y partidos del GAME OVER FC
-desde ligacomarcal.com, y envía notificación push cuando se publica (o cambia) la hora del partido.
+"""Tarea de GitHub Actions: envía avisos push pendientes (hora publicada, Fantasy, fotos y cola del admin).
 
-Uso manual de prueba (sin tocar Firebase):
-    python sync_liga.py --dry-run
+Nota: ligacomarcal.com usa Cloudflare y bloquea las IPs de GitHub Actions (403).
+Por eso la sincronización completa de la liga (clasificación, calendario, Pichichi y actas)
+se ejecuta desde Windows mediante `scripts/sync_liga_local.mjs` (ver `GUIA_SYNC_LOCAL.md`).
+Este script se mantiene para los avisos automáticos en GitHub Actions (`tareas.yml`).
 """
 import argparse
 import os

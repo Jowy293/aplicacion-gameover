@@ -1,9 +1,12 @@
 {
-  "version": "46",
+  "version": "47",
   "iconsVersion": "4",
-  "notes": "Nueva pestaña exclusiva para admins: 🔑 Permisos con control en 1 toque por usuario",
+  "notes": "Limpieza modular, esqueletos de carga, filtros rápidos, gráfica de evolución personal, pago en bloque de multas y modo PC/tablet",
   "changes": [
-    "🔑 Nueva pestaña Admin → Permisos (solo visible para administradores): despliega a cualquier jugador y activa o desactiva en 1 toque qué pestañas puede ver y qué acciones puede realizar.",
-    "🎭 Cambio rápido de rol (Entrenador, Entrenador de porteros, Fotógrafo, Jugador, Invitado) con guardado automático al instante."
+    "✨ Esqueletos de carga estilo Apple al abrir la app + píldora en vivo indicando hace cuántos minutos se sincronizó la liga.",
+    "📈 Evolución personal en tu Perfil: gráfica de goles por jornada, racha de asistencia a partidos/entrenos y resumen de Over 365.",
+    "💸 Multas mejoradas: filtro Pendientes/Pagadas, filtro por jugador, botón «Pagar todas» en 1 toque para admins y aviso automático si tienes multas pendientes.",
+    "🔥 Filtro rápido en Pichichi 4ª División (Toda la liga vs Solo Game Over FC).",
+    "💻 Diseño adaptado a pantallas grandes (PC y tablet en 2 columnas) y código modularizado en docs/js/ + rotación automática de sync.log."
   ]
 }
