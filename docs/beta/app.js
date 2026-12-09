@@ -17,7 +17,8 @@ import {
 } from "./js/over365.js";
 import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js";
 import { pendingFinesBanner, renderFinesView } from "./js/fines.js";
-import { playerEvolutionCard } from "./js/profile.js";
+import { fifaCardHtml, playerEvolutionCard } from "./js/profile.js";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js";
 
 const $app = document.getElementById("app");
 const $tabs = document.getElementById("tabs");
@@ -35,7 +36,7 @@ const db = getFirestore(fb);
 const S = {
   uid: null, email: null, isAnon: true, me: null, players: new Map(), matches: [], trainings: [],
   cfg: { pollWeekday: 3, pollHour: 20, trainingTime: "20:00", trainingOpenHour: 21, trainingPlace: "", trainingAuto: true },
-  loaded: {}, entered: false, albums: {}, photos: new Map(), fullCache: new Map(), fines: [], fineTypes: null, clas: null, betCustom: null, syncReq: null, ratings: new Map(), myKeys: {}, preds: new Map(), tab: "partidos", adminTab: "partidos", unsub: [], swReg: null,
+  loaded: {}, entered: false, albums: {}, photos: new Map(), fullCache: new Map(), fines: [], fineTypes: null, clas: null, betCustom: null, syncReq: null, tacticsDoc: null, tacticsBoard: null, rolesDoc: null, permSub: "groups", ratings: new Map(), myKeys: {}, preds: new Map(), tab: "partidos", adminTab: "partidos", unsub: [], swReg: null,
 };
 
 // ---------- utilidades (importadas desde ./js/utils.js) ----------
@@ -47,27 +48,56 @@ function toast(msg) {
 }
 const ROLE_LABELS = {
   admin: "👑 Administrador",
+  player: "⚽ Jugador",
+  goalkeeper: "🧤 Portero",
   coach: "🧠 Entrenador",
   goalkeeper_coach: "🧤 Entrenador de porteros",
   photographer: "📷 Fotógrafo",
-  player: "⚽ Jugador",
   guest: "👀 Invitado",
 };
+function getAllRoles() {
+  const out = {};
+  for (const [k, label] of Object.entries(ROLE_LABELS)) {
+    const base = ROLE_PRESETS[k] || ROLE_PRESETS.player;
+    out[k] = { key: k, label, perms: { ...base.perms }, tabs: [...base.tabs], builtin: true };
+  }
+  const saved = S.rolesDoc?.roles || {};
+  for (const [k, v] of Object.entries(saved)) {
+    if (!v || typeof v !== "object") continue;
+    const prev = out[k] || { key: k, label: v.label || k, perms: { ...ROLE_PRESETS.player.perms }, tabs: [...ROLE_PRESETS.player.tabs], builtin: false };
+    out[k] = {
+      key: k,
+      label: v.label || prev.label,
+      perms: { ...prev.perms, ...(v.perms || {}) },
+      tabs: Array.isArray(v.tabs) && v.tabs.length ? [...v.tabs] : prev.tabs,
+      builtin: !!prev.builtin,
+    };
+  }
+  return out;
+}
+const roleLabel = (k) => getAllRoles()[k]?.label || ROLE_LABELS[k] || k;
 const ALL_TABS = [
   ["partidos", "⚽ Partidos"],
   ["entrenos", "🏃 Entrenos"],
   ["fantasy", "🎯 Fantasy / Over 365"],
   ["fotos", "📷 Fotos"],
   ["clasif", "🏆 Clasificación"],
+  ["tacticas", "📋 Tácticas"],
   ["multas", "🐷 Multas"],
 ];
 const me = () => S.players.get(S.me);
 const isAdmin = () => me()?.role === "admin";
 const hasPerm = (k) => isAdmin() || !!me()?.perms?.[k];
+const isCoach = () => isAdmin() || ["coach", "goalkeeper_coach"].includes(me()?.role) || ["Entrenador", "Entrenador de porteros"].includes(me()?.position) || hasPerm("canManageTactics");
 const canDo = (k, def = true) => isAdmin() ? true : (me()?.perms?.[k] !== undefined ? !!me().perms[k] : def);
 const canSeeTab = (tab) => {
   if (isAdmin()) return true;
   if (["mas", "perfil"].includes(tab)) return true;
+  if (tab === "tacticas") {
+    if (isCoach()) return true;
+    const list = me()?.allowedTabs;
+    return Array.isArray(list) && list.includes("tacticas");
+  }
   const list = me()?.allowedTabs;
   return !Array.isArray(list) || !list.length || list.includes(tab);
 };
@@ -179,7 +209,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "53";
+const APP_VERSION = "56";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -406,6 +436,8 @@ function startMain() {
   S.unsub.push(onSnapshot(doc(db, "config", "goleadores_liga"), (s) => { S.leagueScorers = s.exists() ? s.data() : null; render(); }));
   S.unsub.push(onSnapshot(doc(db, "config", "bet_custom"), (s) => { S.betCustom = s.exists() ? s.data() : null; render(); }));
   S.unsub.push(onSnapshot(doc(db, "config", "sync_request"), (s) => { S.syncReq = s.exists() ? s.data() : null; render(); }));
+  S.unsub.push(onSnapshot(doc(db, "config", "tactics"), (s) => { S.tacticsDoc = s.exists() ? s.data() : null; render(); }));
+  S.unsub.push(onSnapshot(doc(db, "config", "roles"), (s) => { S.rolesDoc = s.exists() ? s.data() : null; render(); }));
   // Valoraciones ANÓNIMAS: matches/{partido}/ratings/{código aleatorio}. Solo mi móvil sabe cuál es mi código
   // (users/{uid}.ratingKeys, que solo puede leer el propio usuario).
   S.unsub.push(onSnapshot(doc(db, "users", S.uid), (s) => { S.myKeys = s.data()?.ratingKeys || {}; render(); refreshMatchModal(); }));
@@ -462,7 +494,7 @@ function startMain() {
 }
 
 function renderTabs() {
-  const all = [["partidos", "⚽", "Partidos"], ["entrenos", "🏃", "Entrenos"], ["fantasy", "🎯", "Fantasy"], ["fotos", "📷", "Fotos"], ["clasif", "🏆", "Clasif."], ["mas", "☰", "Más"]];
+  const all = [["partidos", "⚽", "Partidos"], ["entrenos", "🏃", "Entrenos"], ["fantasy", "🎯", "Fantasy"], ["tacticas", "📋", "Tácticas"], ["fotos", "📷", "Fotos"], ["clasif", "🏆", "Clasif."], ["mas", "☰", "Más"]];
   const tabs = all.filter(([k]) => k === "mas" || canSeeTab(k));
   const inMore = ["mas", "perfil", "multas", "admin"].includes(S.tab);
   $tabs.classList.remove("hidden");
@@ -519,11 +551,12 @@ function paint() {
     S.tab = first || "mas";
   }
   renderTabs();
-  const views = { partidos: viewMatches, entrenos: viewTrainings, fantasy: viewFantasy, fotos: viewPhotos, clasif: viewClas, mas: viewMore, perfil: viewProfile, multas: viewFines, admin: viewAdmin };
+  const views = { partidos: viewMatches, entrenos: viewTrainings, fantasy: viewFantasy, tacticas: viewTactics, fotos: viewPhotos, clasif: viewClas, mas: viewMore, perfil: viewProfile, multas: viewFines, admin: viewAdmin };
   const ready = S.loaded.matches && S.loaded.players;
   const betaBanner = IS_BETA ? `<div class="beta-bar"><span>🧪 <b>ENTORNO BETA</b> · v${APP_VERSION} (solo pruebas)</span><a class="btn sm" href="../">Salir a oficial</a></div>` : "";
   const viewKey = `${S.tab}|${S.matchTab || "go"}|${S.clasTab || "liga"}|${S.fxTab || "quinteto"}|${S.adminTab || ""}|${S.albumOpen || ""}|${S.leagueJornada || ""}`;
   morph($app, betaBanner + (ready ? views[S.tab]() : skeletonView()));
+  if (ready && S.tab === "tacticas") bindTacticsBoard({ S, render });
   if (ready && viewKey !== lastViewKey) {
     lastViewKey = viewKey;
     $app.classList.remove("view-anim");
@@ -1721,6 +1754,10 @@ async function saveCards(form) {
 // =====================================================================
 //  MÁS (perfil, multas, administración)
 // =====================================================================
+function viewTactics() {
+  return renderTacticsView({ S, sortedPlayers, isStaff, canEdit: isCoach() });
+}
+
 function viewMore() {
   const p = me();
   const pend = finesOf(S.me).filter((f) => !f.paid).reduce((a, f) => a + (+f.price || 0), 0);
@@ -1728,6 +1765,7 @@ function viewMore() {
   return `<div class="section-title"><h2>Más</h2></div>
     <div data-act="tab" data-tab="multas" class="piggy-link">${piggyBank()}</div>
     ${item("perfil", "👕", "Mi perfil", `${esc(p.fullName || p.name)} · ${isStaff(p) ? esc(p.position) : "Dorsal " + esc(p.number)}`)}
+    ${canSeeTab("tacticas") ? item("tacticas", "📋", "Pizarra Táctica", "Campo, jugadores, balón, flechas y jugadas guardadas") : ""}
     ${item("multas", "🐷", "Multas y hucha de la cena", `Hucha: ${money(S.fines.reduce((a, f) => a + (+f.price || 0), 0))} · ${pend ? `debes ${money(pend)}` : "estás al día 👍"}`)}
     ${isAdmin() ? item("admin", "🛠️", "Administración", "Partidos, Fantasy, entrenos, jugadores, ajustes") : ""}`;
 }
@@ -2146,7 +2184,8 @@ function playerModal(pid) {
   const r = seasonRatings()[pid];
   const att = S.matches.filter((m) => toDate(m.pollDeadline) && toDate(m.pollDeadline) < new Date());
   const went = att.filter((m) => m.votes?.[pid] === "si").length;
-  openModal(`<div class="profile">${jersey(p)}
+  const fifa = !isStaff(p) ? fifaCardHtml({ S, resultOf, seasonRatings, playerGoals, cardsTable, playerWallet }, pid) : "";
+  openModal(`<div class="profile">${fifa || jersey(p)}
     <h2 style="margin-top:6px">${esc(p.fullName || p.name)}</h2>
     <div class="muted">${isStaff(p) ? esc(p.position) : "Dorsal " + esc(p.number)} · GAME OVER FC</div>
     ${(() => { const c = cardsTable().find(([x]) => x === pid)?.[1]; return c ? `<div style="margin-top:6px">🟨 ${c.y} · 🟥 ${c.r}</div>` : ""; })()}
@@ -2177,7 +2216,7 @@ function viewProfile() {
     (S.ratings.get(m.id) || []).filter((r) => r.comments?.[S.me]).map((r) => ({ m, text: r.comments[S.me], score: r.scores?.[S.me] }))).slice(0, 15);
   return `${back}${notifBanner()}
     <div class="card profile hero">
-      ${jersey(p)}
+      ${!isStaff(p) ? fifaCardHtml({ S, resultOf, seasonRatings, playerGoals, cardsTable, playerWallet }, S.me) : jersey(p)}
       <h2 style="margin-top:8px">${esc(p.fullName || p.name)}</h2>
       <div class="muted">${isStaff(p) ? esc(p.position) : "Dorsal " + esc(p.number)} · GAME OVER FC ${p.role === "admin" ? ` · <span class="tag gold">ADMIN</span>` : ""}</div>
       <div class="stats">
@@ -2297,6 +2336,7 @@ function adminLab() {
     : `<span class="tag ok">✅ Listo</span>`;
   const hold = !!S.cfg.holdUpdates;
   const pubV = S.cfg.publishedVersion || APP_VERSION;
+  const rejected = S.cfg.rejectedVersion && String(S.cfg.rejectedVersion) === APP_VERSION;
 
   return `
     <div class="card hero">
@@ -2317,18 +2357,19 @@ function adminLab() {
     </div>
 
     <div class="card">
-      <div class="row-between"><h3>🛡️ Control de publicación</h3><span class="tag ${hold ? "wine" : "ok"}">${hold ? "🧪 Modo borrador" : "🚀 Publicado"}</span></div>
+      <div class="row-between"><h3>🛡️ Control de publicación</h3><span class="tag ${rejected ? "wine" : hold ? "gold" : "ok"}">${rejected ? "🚫 No publicada" : hold ? "🧪 Modo borrador" : "🚀 Publicado"}</span></div>
       <p class="muted small" style="margin:6px 0 10px">
-        Activa el <b>Modo borrador</b> antes de subir cambios nuevos a GitHub: solo los <b>administradores</b> recibirán la actualización para probarla. Los usuarios normales seguirán en la versión estable hasta que pulses <b>Publicar</b>.
+        Activa el <b>Modo borrador</b> antes de subir cambios nuevos a GitHub: solo los <b>administradores</b> recibirán la actualización para probarla. Si no os convence, pulsa <b>No publicar</b> y los usuarios seguirán intactos en la versión anterior.
       </p>
       <div class="lab-meta">
-        <div>📱 <b>Tu versión actual:</b> v${APP_VERSION}</div>
+        <div>📱 <b>Tu versión actual:</b> v${APP_VERSION}${rejected ? ` <span style="color:#ff8ea8">(descartada)</span>` : ""}</div>
         <div>👥 <b>Versión publicada para usuarios:</b> v${esc(pubV)}</div>
       </div>
       <div class="row2" style="margin-top:12px">
         <button type="button" class="btn ${hold ? "gold" : ""}" data-act="toggle-hold-updates">${hold ? "🔓 Desactivar borrador" : "🛡️ Activar modo borrador"}</button>
         <button type="button" class="btn primary" data-act="publish-version">🚀 Publicar v${APP_VERSION} a todos</button>
       </div>
+      <button type="button" class="btn block" style="margin-top:8px;border-color:rgba(255,77,109,.45);color:#ff8ea8" data-act="discard-version">❌ No publicar v${APP_VERSION} (descartar para usuarios)</button>
     </div>
 
     <div class="card">
@@ -2354,10 +2395,61 @@ function adminPermissions() {
     ["canEditMatches", "📅 Editar partidos", false],
     ["canManageFines", "💸 Multas", false],
     ["canManageBet", "🎰 Cuotas Over365", false],
+    ["canManageTactics", "📋 Tácticas", false],
     ["canSendPush", "🔔 Avisos", false],
   ];
-  return `<p class="muted small">Toca cualquier pestaña o permiso para activarlo o desactivarlo al instante (solo visible para administradores).</p>
-    ${sortedPlayers().map((p) => {
+  const roles = getAllRoles();
+  const mode = S.permSub || "groups";
+  const allP = sortedPlayers();
+
+  const toggleBar = `<div class="subtabs" style="margin-bottom:10px">
+    <button class="btn sm ${mode === "groups" ? "on" : ""}" data-act="perm-sub" data-k="groups">👥 Grupos y Roles (${Object.keys(roles).length})</button>
+    <button class="btn sm ${mode === "players" ? "on" : ""}" data-act="perm-sub" data-k="players">👤 Por jugador (${allP.length})</button>
+  </div>`;
+
+  if (mode === "groups") {
+    return `${toggleBar}
+      <button type="button" class="btn primary block" style="margin-bottom:10px" data-act="role-new">➕ Crear nuevo grupo / rol</button>
+      <p class="muted small">Edita los permisos y pestañas de cada grupo y toca los jugadores para meterlos en ese grupo. Los cambios se aplican automáticamente a todos los miembros.</p>
+      ${Object.values(roles).map((r) => {
+        const isAdm = r.key === "admin";
+        const members = allP.filter((p) => (p.role || "player") === r.key);
+        return `<details class="card perm-card" ${S.roleOpen === r.key ? "open" : ""}>
+          <summary class="perm-head" data-role-sum="${esc(r.key)}">
+            <div>
+              <b>${esc(r.label)}</b>
+              <span class="muted small" style="display:block">${members.length ? members.map((m) => esc(m.name)).slice(0, 5).join(", ") + (members.length > 5 ? ` +${members.length - 5}` : "") : "Sin miembros todavía"}</span>
+            </div>
+            <span class="tag ${isAdm ? "wine" : "gold"}">${members.length} ${members.length === 1 ? "miembro" : "miembros"}</span>
+          </summary>
+          <div class="perm-body">
+            ${isAdm ? `<p class="muted small" style="margin:4px 0 10px">👑 Los administradores siempre tienen acceso total a toda la app.</p>` : `
+              <label style="margin-top:4px">📱 Pestañas que ve este grupo</label>
+              <div class="perm-chips">
+                ${ALL_TABS.map(([k, l]) => `<button type="button" class="perm-chip ${r.tabs.includes(k) ? "on" : ""}" data-act="role-tab" data-id="${esc(r.key)}" data-k="${k}">${r.tabs.includes(k) ? "✓ " : ""}${l}</button>`).join("")}
+              </div>
+              <label style="margin-top:12px">🔑 Permisos de este grupo</label>
+              <div class="perm-chips">
+                ${shortPerms.map(([k, l, def]) => {
+                  const on = r.perms?.[k] !== undefined ? !!r.perms[k] : def;
+                  return `<button type="button" class="perm-chip ${on ? "on" : ""}" data-act="role-perm" data-id="${esc(r.key)}" data-k="${k}">${on ? "✓ " : ""}${l}</button>`;
+                }).join("")}
+              </div>`}
+            <label style="margin-top:12px">👥 Jugadores dentro de ${esc(r.label)} (toca para meter/sacar)</label>
+            <div class="perm-chips">
+              ${allP.map((p) => {
+                const inG = (p.role || "player") === r.key;
+                return `<button type="button" class="perm-chip ${inG ? "on" : ""}" data-act="role-member" data-id="${esc(r.key)}" data-pid="${esc(p.id)}">${inG ? "✓ " : ""}#${esc(p.number)} ${esc(p.name)}</button>`;
+              }).join("")}
+            </div>
+            ${!r.builtin ? `<div class="acts" style="margin-top:12px"><button type="button" class="btn sm" data-act="role-del" data-id="${esc(r.key)}">🗑️ Eliminar grupo</button></div>` : ""}
+          </div>
+        </details>`;
+      }).join("")}`;
+  }
+
+  return `${toggleBar}<p class="muted small">Ajuste fino individual: toca cualquier pestaña o permiso para modificar solo a ese jugador.</p>
+    ${allP.map((p) => {
       const role = p.role || "player";
       const isAdm = role === "admin";
       const tabs = Array.isArray(p.allowedTabs) && p.allowedTabs.length ? p.allowedTabs : ALL_TABS.map(([k]) => k);
@@ -2366,14 +2458,14 @@ function adminPermissions() {
         <summary class="perm-head" data-perm-sum="${p.id}">
           <div>
             <b>#${esc(p.number)} ${esc(p.name)}</b>
-            <span class="muted small" style="display:block">${esc(ROLE_LABELS[role] || role)}${p.email ? " · " + esc(p.email) : ""}</span>
+            <span class="muted small" style="display:block">${esc(roleLabel(role))}${p.email ? " · " + esc(p.email) : ""}</span>
           </div>
           <span class="tag ${isAdm ? "wine" : "gold"}">${isAdm ? "Acceso total" : `${tabs.length}/${ALL_TABS.length} pestañas`}</span>
         </summary>
         <div class="perm-body">
-          <label>Rol rápido (aplica preajuste)</label>
+          <label>Grupo / Rol (aplica permisos del grupo)</label>
           <select data-perm-role="${p.id}">
-            ${Object.entries(ROLE_LABELS).map(([k, l]) => `<option value="${k}" ${role === k ? "selected" : ""}>${l}</option>`).join("")}
+            ${Object.values(roles).map((r) => `<option value="${esc(r.key)}" ${role === r.key ? "selected" : ""}>${esc(r.label)}</option>`).join("")}
           </select>
           ${isAdm ? `<p class="muted small" style="margin:10px 0 0">👑 Los administradores siempre tienen acceso completo a toda la app.</p>` : `
             <label style="margin-top:12px">📱 Pestañas a las que puede entrar</label>
@@ -2390,6 +2482,20 @@ function adminPermissions() {
         </div>
       </details>`;
     }).join("")}`;
+}
+
+async function saveRoleAndSyncMembers(roleKey, roleDef) {
+  const saved = { ...(S.rolesDoc?.roles || {}) };
+  saved[roleKey] = { label: roleDef.label, perms: roleDef.perms, tabs: roleDef.tabs };
+  await setDoc(doc(db, "config", "roles"), { roles: saved, updatedAt: serverTimestamp() }, { merge: true });
+  const members = [...S.players.values()].filter((p) => (p.role || "player") === roleKey);
+  if (members.length && roleKey !== "admin") {
+    const batch = writeBatch(db);
+    for (const m of members) {
+      batch.update(doc(db, "players", m.id), { perms: roleDef.perms, allowedTabs: roleDef.tabs });
+    }
+    await batch.commit();
+  }
 }
 
 function adminMatches() {
@@ -2633,16 +2739,18 @@ const PERM_DEFS = [
   ["canEditMatches", "📅 Puede editar partidos y resultados", false],
   ["canManageFines", "💸 Puede gestionar multas y precios", false],
   ["canManageBet", "🎰 Puede poner y resolver cuotas Over 365", false],
+  ["canManageTactics", "📋 Puede crear y editar tácticas en la pizarra", false],
   ["canSendPush", "🔔 Puede enviar avisos push", false],
 ];
 
 const ROLE_PRESETS = {
-  admin: { perms: { canVote: true, canRate: true, canPlayFantasy: true, canUploadPhotos: true, canEditMatches: true, canManageFines: true, canManageBet: true, canSendPush: true }, tabs: ["partidos", "entrenos", "fantasy", "fotos", "clasif", "multas"] },
-  player: { perms: { canVote: true, canRate: true, canPlayFantasy: true, canUploadPhotos: false, canEditMatches: false, canManageFines: false, canManageBet: false, canSendPush: false }, tabs: ["partidos", "entrenos", "fantasy", "fotos", "clasif", "multas"] },
-  coach: { perms: { canVote: true, canRate: true, canPlayFantasy: true, canUploadPhotos: false, canEditMatches: true, canManageFines: false, canManageBet: false, canSendPush: true }, tabs: ["partidos", "entrenos", "fantasy", "fotos", "clasif", "multas"] },
-  goalkeeper_coach: { perms: { canVote: true, canRate: true, canPlayFantasy: true, canUploadPhotos: false, canEditMatches: false, canManageFines: false, canManageBet: false, canSendPush: false }, tabs: ["partidos", "entrenos", "fantasy", "fotos", "clasif", "multas"] },
-  photographer: { perms: { canVote: false, canRate: false, canPlayFantasy: false, canUploadPhotos: true, canEditMatches: false, canManageFines: false, canManageBet: false, canSendPush: false }, tabs: ["partidos", "fotos", "clasif"] },
-  guest: { perms: { canVote: false, canRate: false, canPlayFantasy: false, canUploadPhotos: false, canEditMatches: false, canManageFines: false, canManageBet: false, canSendPush: false }, tabs: ["partidos", "fotos", "clasif"] },
+  admin: { perms: { canVote: true, canRate: true, canPlayFantasy: true, canUploadPhotos: true, canEditMatches: true, canManageFines: true, canManageBet: true, canManageTactics: true, canSendPush: true }, tabs: ["partidos", "entrenos", "fantasy", "tacticas", "fotos", "clasif", "multas"] },
+  player: { perms: { canVote: true, canRate: true, canPlayFantasy: true, canUploadPhotos: false, canEditMatches: false, canManageFines: false, canManageBet: false, canManageTactics: false, canSendPush: false }, tabs: ["partidos", "entrenos", "fantasy", "fotos", "clasif", "multas"] },
+  goalkeeper: { perms: { canVote: true, canRate: true, canPlayFantasy: true, canUploadPhotos: false, canEditMatches: false, canManageFines: false, canManageBet: false, canManageTactics: false, canSendPush: false }, tabs: ["partidos", "entrenos", "fantasy", "fotos", "clasif", "multas"] },
+  coach: { perms: { canVote: true, canRate: true, canPlayFantasy: true, canUploadPhotos: false, canEditMatches: true, canManageFines: false, canManageBet: false, canManageTactics: true, canSendPush: true }, tabs: ["partidos", "entrenos", "fantasy", "tacticas", "fotos", "clasif", "multas"] },
+  goalkeeper_coach: { perms: { canVote: true, canRate: true, canPlayFantasy: true, canUploadPhotos: false, canEditMatches: false, canManageFines: false, canManageBet: false, canManageTactics: true, canSendPush: false }, tabs: ["partidos", "entrenos", "fantasy", "tacticas", "fotos", "clasif", "multas"] },
+  photographer: { perms: { canVote: false, canRate: false, canPlayFantasy: false, canUploadPhotos: true, canEditMatches: false, canManageFines: false, canManageBet: false, canManageTactics: false, canSendPush: false }, tabs: ["partidos", "fotos", "clasif"] },
+  guest: { perms: { canVote: false, canRate: false, canPlayFantasy: false, canUploadPhotos: false, canEditMatches: false, canManageFines: false, canManageBet: false, canManageTactics: false, canSendPush: false }, tabs: ["partidos", "fotos", "clasif"] },
 };
 
 function playerForm(p = {}) {
@@ -2658,7 +2766,7 @@ function playerForm(p = {}) {
     <input type="email" name="email" placeholder="jugador@gmail.com" value="${esc(p.email || "")}">
     <div class="row2">
       <div><label>Posición</label><select name="position">${["Jugador", "Portero", "Entrenador", "Entrenador de porteros", "Fotógrafo", "Invitado"].map((x) => `<option ${p.position === x ? "selected" : ""}>${x}</option>`).join("")}</select></div>
-      <div><label>Rol</label><select name="role" data-role-preset>${Object.entries(ROLE_LABELS).map(([k, l]) => `<option value="${k}" ${curRole === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+      <div><label>Rol</label><select name="role" data-role-preset>${Object.values(getAllRoles()).map((r) => `<option value="${esc(r.key)}" ${curRole === r.key ? "selected" : ""}>${esc(r.label)}</option>`).join("")}</select></div>
     </div>
     <label style="margin-top:12px">🔑 Qué puede hacer (editable)</label>
     <div style="background:rgba(0,0,0,.22);border:1px solid var(--card-b);border-radius:12px;padding:4px 12px 10px">
@@ -2714,7 +2822,7 @@ async function savePlayer(form) {
   const perms = Object.fromEntries(PERM_DEFS.map(([k]) => [k, !!f[`perm_${k}`]]));
   const allowedTabs = ALL_TABS.map(([k]) => k).filter((k) => !!f[`tab_${k}`]);
   const email = (f.email || "").trim().toLowerCase();
-  const role = ROLE_LABELS[f.role] ? f.role : "player";
+  const role = getAllRoles()[f.role] ? f.role : "player";
   const data = {
     name: f.name.trim().toUpperCase(),
     number: f.number.trim(),
@@ -2791,6 +2899,80 @@ document.addEventListener("click", async (e) => {
         return;
       }
       case "share-wa": return shareMatchWhatsApp(id);
+      case "perm-sub": S.permSub = b.dataset.k; return render();
+      case "role-new": {
+        if (!isAdmin()) return;
+        openModal(`<form data-form="role-new">
+          <h3>➕ Nuevo grupo / rol</h3>
+          <div class="row2">
+            <div><label>Emoji</label><input name="icon" value="⭐" maxlength="4" required></div>
+            <div><label>Nombre del grupo</label><input name="name" placeholder="Ej: Capitán, Tesorero" required></div>
+          </div>
+          <p class="muted small">Después podrás activar sus pestañas, permisos y meter jugadores con un toque.</p>
+          <div class="acts"><button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">Crear grupo</button></div>
+        </form>`);
+        return;
+      }
+      case "role-tab": {
+        if (!isAdmin()) return;
+        const r = getAllRoles()[id]; if (!r || id === "admin") return;
+        S.roleOpen = id;
+        const k = b.dataset.k;
+        const next = r.tabs.includes(k) ? r.tabs.filter((x) => x !== k) : [...r.tabs, k];
+        if (!next.length) return toast("El grupo debe tener al menos 1 pestaña");
+        await saveRoleAndSyncMembers(id, { ...r, tabs: next });
+        return toast(`Pestañas de ${r.label} actualizadas`);
+      }
+      case "role-perm": {
+        if (!isAdmin()) return;
+        const r = getAllRoles()[id]; if (!r || id === "admin") return;
+        S.roleOpen = id;
+        const k = b.dataset.k;
+        const def = PERM_DEFS.find(([x]) => x === k)?.[2] ?? false;
+        const cur = r.perms?.[k] !== undefined ? !!r.perms[k] : def;
+        await saveRoleAndSyncMembers(id, { ...r, perms: { ...r.perms, [k]: !cur } });
+        return toast(`Permisos de ${r.label} actualizados`);
+      }
+      case "role-member": {
+        if (!isAdmin()) return;
+        const pid = b.dataset.pid;
+        const p = S.players.get(pid);
+        const roles = getAllRoles();
+        const r = roles[id];
+        if (!p || !r) return;
+        S.roleOpen = id;
+        const alreadyIn = (p.role || "player") === id;
+        const targetRole = alreadyIn ? "player" : id;
+        if (p.role === "admin" && targetRole !== "admin" && [...S.players.values()].filter((x) => x.role === "admin").length <= 1) {
+          return toast("Debe quedar al menos un administrador");
+        }
+        const target = roles[targetRole] || roles.player;
+        const upd = { role: targetRole, perms: target.perms, allowedTabs: target.tabs };
+        if (targetRole === "goalkeeper") upd.position = "Portero";
+        else if (targetRole === "coach") upd.position = "Entrenador";
+        else if (targetRole === "goalkeeper_coach") upd.position = "Entrenador de porteros";
+        else if (targetRole === "photographer") upd.position = "Fotógrafo";
+        else if (targetRole === "player" && p.position === "Portero" && alreadyIn && id === "goalkeeper") upd.position = "Jugador";
+        await updateDoc(doc(db, "players", pid), upd);
+        return toast(alreadyIn ? `${p.name} movido a ⚽ Jugador` : `${p.name} añadido a ${target.label}`);
+      }
+      case "role-del": {
+        if (!isAdmin()) return;
+        const r = getAllRoles()[id];
+        if (!r || r.builtin) return;
+        if (!(await confirmBox(`¿Eliminar el grupo «${esc(r.label)}»?`, "Sus miembros pasarán al grupo Jugador."))) return;
+        const saved = { ...(S.rolesDoc?.roles || {}) };
+        delete saved[id];
+        await setDoc(doc(db, "config", "roles"), { roles: saved, updatedAt: serverTimestamp() });
+        const members = [...S.players.values()].filter((p) => p.role === id);
+        if (members.length) {
+          const defP = getAllRoles().player;
+          const batch = writeBatch(db);
+          for (const m of members) batch.update(doc(db, "players", m.id), { role: "player", perms: defP.perms, allowedTabs: defP.tabs });
+          await batch.commit();
+        }
+        return toast(`Grupo «${r.label}» eliminado`);
+      }
       case "perm-tab": {
         if (!isAdmin()) return;
         const p = S.players.get(id); if (!p) return;
@@ -2838,9 +3020,113 @@ document.addEventListener("click", async (e) => {
         await setDoc(doc(db, "config", "app"), {
           holdUpdates: false,
           publishedVersion: APP_VERSION,
+          rejectedVersion: deleteField(),
           publishedAt: serverTimestamp(),
         }, { merge: true });
         return toast(`🚀 Versión v${APP_VERSION} publicada para todo el equipo`);
+      }
+      case "discard-version": {
+        if (!isAdmin()) return;
+        const keepV = S.cfg.publishedVersion && String(S.cfg.publishedVersion) !== APP_VERSION
+          ? String(S.cfg.publishedVersion)
+          : String(Math.max(1, Number(APP_VERSION) - 1));
+        if (!(await confirmBox(`¿No publicar v${APP_VERSION}?`, `Los usuarios normales se quedarán en v${keepV} y no recibirán esta actualización.`))) return;
+        await setDoc(doc(db, "config", "app"), {
+          holdUpdates: true,
+          publishedVersion: keepV,
+          rejectedVersion: APP_VERSION,
+          rejectedAt: serverTimestamp(),
+        }, { merge: true });
+        return toast(`🚫 v${APP_VERSION} descartada · usuarios protegidos en v${keepV}`);
+      }
+      case "fifa-replay": {
+        const stage = b.closest(".fifa-stage");
+        const card = stage?.querySelector(".fifa-card");
+        if (card) {
+          const clone = card.cloneNode(true);
+          card.replaceWith(clone);
+        }
+        return;
+      }
+      case "tac-tool": {
+        const tb = ensureTacticsState(S, sortedPlayers, isStaff);
+        tb.tool = b.dataset.k;
+        return render();
+      }
+      case "tac-color": {
+        const tb = ensureTacticsState(S, sortedPlayers, isStaff);
+        tb.color = b.dataset.c;
+        return render();
+      }
+      case "tac-undo": {
+        const tb = ensureTacticsState(S, sortedPlayers, isStaff);
+        tb.shapes.pop();
+        return render();
+      }
+      case "tac-clear": {
+        const tb = ensureTacticsState(S, sortedPlayers, isStaff);
+        tb.shapes = [];
+        return render();
+      }
+      case "tac-rivals": {
+        const tb = ensureTacticsState(S, sortedPlayers, isStaff);
+        tb.showRivals = !tb.showRivals;
+        return render();
+      }
+      case "tac-form": {
+        const tb = ensureTacticsState(S, sortedPlayers, isStaff);
+        applyFormation(tb, b.dataset.k, sortedPlayers, isStaff);
+        return render();
+      }
+      case "tac-all": {
+        const tb = ensureTacticsState(S, sortedPlayers, isStaff);
+        const list = sortedPlayers().filter((p) => !isStaff(p));
+        list.forEach((p, i) => {
+          if (!tb.tokens[p.id]) {
+            const col = i % 4, row = Math.floor(i / 4);
+            tb.tokens[p.id] = { x: 105 + col * 130, y: 170 + row * 145 };
+          }
+        });
+        return render();
+      }
+      case "tac-toggle-p": {
+        const tb = ensureTacticsState(S, sortedPlayers, isStaff);
+        if (tb.tokens[id]) delete tb.tokens[id];
+        else {
+          const n = Object.keys(tb.tokens).length;
+          tb.tokens[id] = { x: 140 + ((n * 85) % 340), y: 450 + ((n * 55) % 240) };
+        }
+        return render();
+      }
+      case "tac-load": {
+        const plays = Array.isArray(S.tacticsDoc?.plays) ? S.tacticsDoc.plays : [];
+        const pl = plays.find((x) => x.id === id);
+        if (!pl) return;
+        const tb = ensureTacticsState(S, sortedPlayers, isStaff);
+        tb.tokens = JSON.parse(JSON.stringify(pl.tokens || {}));
+        tb.rivals = JSON.parse(JSON.stringify(pl.rivals || tb.rivals));
+        tb.showRivals = pl.showRivals !== false;
+        tb.ball = pl.ball ? { ...pl.ball } : { x: 300, y: 450 };
+        tb.shapes = JSON.parse(JSON.stringify(pl.shapes || []));
+        tb.playName = pl.name || "";
+        tb.activePlayId = pl.id;
+        toast(`📋 Jugada «${pl.name}» cargada`);
+        return render();
+      }
+      case "tac-del": {
+        if (!isCoach()) return toast("Solo entrenadores o admins pueden borrar jugadas");
+        const plays = Array.isArray(S.tacticsDoc?.plays) ? S.tacticsDoc.plays : [];
+        const pl = plays.find((x) => x.id === id);
+        if (!pl || !(await confirmBox(`¿Borrar jugada «${esc(pl.name)}»?`, "Desaparecerá de la pizarra."))) return;
+        const next = plays.filter((x) => x.id !== id);
+        await setDoc(doc(db, "config", "tactics"), { plays: next, updatedAt: serverTimestamp() }, { merge: true });
+        return toast("Jugada borrada");
+      }
+      case "tac-export": {
+        const tb = ensureTacticsState(S, sortedPlayers, isStaff);
+        const ok = await exportTacticsPng(tb.playName);
+        if (ok) toast("📸 Imagen de la pizarra guardada");
+        return;
       }
       case "go-bet": S.tab = "fantasy"; S.fxTab = "bet365"; window.scrollTo(0, 0); return render();
       case "bet-admin": return betAdminForm();
@@ -3011,6 +3297,48 @@ document.addEventListener("submit", async (e) => {
     if (kind === "finetypes") await saveFineTypes(form);
     if (kind === "betcustom") await saveBetCustom(form);
     if (kind === "betresolve") await saveBetResolve(form);
+    if (kind === "role-new") {
+      if (!isAdmin()) return;
+      const f = Object.fromEntries(new FormData(form));
+      const nm = (f.name || "").trim();
+      const ic = (f.icon || "⭐").trim();
+      const key = slug(nm);
+      if (!key || getAllRoles()[key]) return toast("Escribe otro nombre (ese grupo ya existe)");
+      const def = ROLE_PRESETS.player;
+      const saved = { ...(S.rolesDoc?.roles || {}) };
+      saved[key] = { label: `${ic} ${nm}`, perms: { ...def.perms }, tabs: [...def.tabs] };
+      await setDoc(doc(db, "config", "roles"), { roles: saved, updatedAt: serverTimestamp() }, { merge: true });
+      S.roleOpen = key;
+      toast(`✅ Grupo «${ic} ${nm}» creado`);
+    }
+    if (kind === "tac-save") {
+      if (!isCoach()) return toast("Solo entrenadores o admins pueden guardar jugadas");
+      const f = Object.fromEntries(new FormData(form));
+      const name = (f.name || "").trim();
+      if (!name) return toast("Escribe un nombre para la jugada");
+      const tb = ensureTacticsState(S, sortedPlayers, isStaff);
+      const plays = Array.isArray(S.tacticsDoc?.plays) ? [...S.tacticsDoc.plays] : [];
+      const playId = tb.activePlayId && plays.some((x) => x.id === tb.activePlayId && x.name === name)
+        ? tb.activePlayId
+        : `p-${Date.now()}`;
+      const entry = {
+        id: playId,
+        name,
+        by: me()?.name || S.me,
+        tokens: tb.tokens,
+        rivals: tb.rivals,
+        showRivals: tb.showRivals,
+        ball: tb.ball,
+        shapes: tb.shapes,
+      };
+      const idx = plays.findIndex((x) => x.id === playId);
+      if (idx >= 0) plays[idx] = entry;
+      else plays.unshift(entry);
+      tb.playName = name;
+      tb.activePlayId = playId;
+      await setDoc(doc(db, "config", "tactics"), { plays: plays.slice(0, 40), updatedAt: serverTimestamp() }, { merge: true });
+      toast(`💾 Jugada «${name}» guardada`);
+    }
     if (kind === "link-email") {
       const f = Object.fromEntries(new FormData(form));
       const email = f.email.trim().toLowerCase();
@@ -3076,14 +3404,16 @@ document.addEventListener("change", (e) => {
       return toast("Debe quedar al menos un administrador");
     }
     S.permOpen = pid;
-    const preset = ROLE_PRESETS[role] || ROLE_PRESETS.player;
-    updateDoc(doc(db, "players", pid), { role, perms: preset.perms, allowedTabs: preset.tabs })
-      .then(() => toast(`Rol de ${p.name}: ${ROLE_LABELS[role]}`))
+    const preset = getAllRoles()[role] || ROLE_PRESETS.player;
+    const upd = { role, perms: preset.perms, allowedTabs: preset.tabs };
+    if (role === "goalkeeper") upd.position = "Portero";
+    updateDoc(doc(db, "players", pid), upd)
+      .then(() => toast(`Rol de ${p.name}: ${roleLabel(role)}`))
       .catch((err) => toast("Error: " + err.message));
     return;
   }
   if (e.target.matches?.("[data-role-preset]")) {
-    const preset = ROLE_PRESETS[e.target.value];
+    const preset = getAllRoles()[e.target.value];
     if (preset && e.target.form) {
       for (const [k, v] of Object.entries(preset.perms)) {
         const cb = e.target.form.querySelector(`[name="perm_${k}"]`);

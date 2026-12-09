@@ -168,9 +168,13 @@ service cloud.firestore {
       allow create, update, delete: if hasPerm('canManageFines');
     }
 
+    function isCoach() {
+      let p = get(/databases/$(database)/documents/players/$(myPlayer())).data;
+      return isAdmin() || p.get('role', '') in ['coach', 'goalkeeper_coach'] || p.get('position', '') in ['Entrenador', 'Entrenador de porteros'] || hasPerm('canManageTactics');
+    }
     match /config/{id} {
       allow read: if signedIn();
-      allow write: if isAdmin() || (id == 'bet_custom' && hasPerm('canManageBet')) || (id == 'fines' && hasPerm('canManageFines'));
+      allow write: if isAdmin() || (id == 'bet_custom' && hasPerm('canManageBet')) || (id == 'fines' && hasPerm('canManageFines')) || (id == 'tactics' && hasUser() && isCoach());
     }
   }
 }

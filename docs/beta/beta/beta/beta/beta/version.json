@@ -1,0 +1,10 @@
+{
+  "version": "56",
+  "iconsVersion": "4",
+  "notes": "Grupos y Roles editables (Portero, Jugador, Entrenador, Entrenador de porteros, Fotógrafo, Invitado + grupos personalizados) con permisos por grupo y asignación de miembros en 1 toque",
+  "changes": [
+    "👥 Nueva gestión por Grupos y Roles en Admin -> 🔑 Permisos: incluye 🧤 Portero, ⚽ Jugador, 🧠 Entrenador, 🧤 Entrenador de porteros, 📷 Fotógrafo, 👀 Invitado y 👑 Administrador.",
+    "➕ Botón «Crear nuevo grupo / rol» para añadir grupos propios (p. ej. Capitán, Tesorero, Directiva).",
+    "🔑 Edita las pestañas y permisos de cada grupo y mete/saca jugadores con un toque: los cambios se aplican automáticamente a todos los miembros del grupo."
+  ]
+}

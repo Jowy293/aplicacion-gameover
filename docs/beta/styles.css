@@ -848,3 +848,174 @@ dialog { position: fixed; }
 /* Entorno Beta & Laboratorio Admin */
 .beta-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; margin-bottom: 12px; border-radius: 14px; background: linear-gradient(135deg, rgba(240, 179, 35, .24), rgba(157, 15, 81, .22)); border: 1px solid rgba(240, 179, 35, .55); font-size: 12.5px; }
 .lab-meta { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: rgba(0, 0, 0, .24); border: 1px solid var(--card-b); font-size: 13px; }
+
+/* =====================================================================
+   CARTA FIFA / EA FC DINÁMICA CON WALKOUT Y 17 POSTURAS ANIMADAS
+   ===================================================================== */
+.fifa-stage { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 4px 0 14px; perspective: 1100px; }
+.fifa-card {
+  position: relative; width: min(286px, 92vw); padding: 18px 18px 22px; border-radius: 26px 26px 44% 44% / 20px 20px 16% 16%;
+  overflow: hidden; transform-style: preserve-3d;
+  border: 2px solid rgba(245, 206, 98, .72);
+  box-shadow: 0 24px 55px rgba(0, 0, 0, .62), 0 0 32px rgba(240, 179, 35, .24), inset 0 1px 0 rgba(255, 255, 255, .42);
+  animation: fifaWalkout .95s cubic-bezier(.16, 1, .3, 1) both;
+}
+.fifa-card.tier-totw {
+  background: radial-gradient(circle at 72% 24%, rgba(240, 179, 35, .36), transparent 52%),
+    linear-gradient(155deg, #1b1710 0%, #0d0f13 42%, #241908 78%, #101216 100%);
+  border-color: #f5ce62; color: #ffe59c;
+  box-shadow: 0 26px 60px rgba(0, 0, 0, .74), 0 0 42px rgba(240, 179, 35, .38), inset 0 1px 1px rgba(255, 232, 160, .6);
+}
+.fifa-card.tier-gold {
+  background: radial-gradient(circle at 70% 22%, rgba(255, 244, 198, .46), transparent 50%),
+    linear-gradient(155deg, #6d5218 0%, #b88a28 32%, #f0c95c 52%, #8a6419 82%, #4a350b 100%);
+  border-color: #ffe99e; color: #1b1304;
+}
+.fifa-card.tier-silver {
+  background: radial-gradient(circle at 70% 22%, rgba(255, 255, 255, .45), transparent 50%),
+    linear-gradient(155deg, #2d3844 0%, #7d8d9e 38%, #c7d5e2 56%, #59697a 84%, #202832 100%);
+  border-color: #dce8f2; color: #101720;
+}
+.fifa-card.tier-bronze {
+  background: radial-gradient(circle at 70% 22%, rgba(255, 200, 155, .34), transparent 52%),
+    linear-gradient(155deg, #4b2416 0%, #8c4a2b 38%, #b96e43 58%, #5b2c1a 86%, #2c140c 100%);
+  border-color: #e4a178; color: #fff0e5;
+}
+.fifa-foil {
+  position: absolute; inset: 0; pointer-events: none; opacity: .28;
+  background: repeating-linear-gradient(125deg, transparent 0 14px, rgba(255, 255, 255, .14) 14px 16px, transparent 16px 34px);
+}
+.fifa-shine {
+  position: absolute; inset: -40% -80%; pointer-events: none;
+  background: linear-gradient(112deg, transparent 36%, rgba(255, 255, 255, .58) 50%, transparent 64%);
+  animation: fifaShine 1.35s .25s cubic-bezier(.2, .8, .2, 1) both;
+}
+.fifa-top { position: relative; z-index: 2; display: flex; align-items: flex-start; gap: 6px; min-height: 158px; }
+.fifa-left-col { width: 64px; display: flex; flex-direction: column; align-items: center; text-align: center; padding-top: 2px; }
+.fifa-ovr { font-size: 52px; line-height: .9; letter-spacing: 1px; text-shadow: 0 3px 12px rgba(0, 0, 0, .35); animation: fifaStatPop .55s .35s both; }
+.fifa-pos { font-size: 14px; font-weight: 800; letter-spacing: 1.5px; margin-top: 2px; opacity: .92; }
+.fifa-divider { width: 32px; height: 1.5px; background: currentColor; opacity: .35; margin: 7px 0; }
+.fifa-crest { width: 36px; height: 36px; object-fit: contain; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .45)); }
+.fifa-num { font-size: 11px; font-weight: 800; opacity: .78; margin-top: 4px; }
+
+.fifa-portrait-wrap {
+  position: relative; flex: 1; height: 162px; display: flex; align-items: flex-end; justify-content: center; overflow: visible;
+}
+.fifa-aura {
+  position: absolute; width: 146px; height: 146px; border-radius: 50%; top: 8px;
+  background: radial-gradient(circle, rgba(245, 206, 98, .52), rgba(40, 224, 127, .22) 52%, transparent 72%);
+  filter: blur(12px); animation: fifaAuraPulse 3.2s ease-in-out infinite;
+}
+.fifa-portrait {
+  position: relative; z-index: 2; width: 148px; height: 156px; object-fit: cover; object-position: center top;
+  border-radius: 22px 22px 16px 16px;
+  filter: contrast(1.08) saturate(1.14) drop-shadow(0 12px 18px rgba(0, 0, 0, .55));
+  -webkit-mask-image: linear-gradient(to bottom, #000 78%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 78%, transparent 100%);
+  border: 1.5px solid rgba(255, 255, 255, .24);
+}
+.fifa-portrait-fallback {
+  position: relative; z-index: 2; width: 120px; height: 120px; margin-bottom: 14px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; font-family: 'Bebas Neue', sans-serif; font-size: 46px;
+  background: radial-gradient(circle at 30% 25%, rgba(255, 255, 255, .24), rgba(0, 0, 0, .45));
+  border: 2px solid currentColor;
+}
+.fifa-name-bar {
+  position: relative; z-index: 2; text-align: center; margin: 6px 0 10px; padding: 6px 0 8px;
+  border-top: 1px solid rgba(255, 255, 255, .24); border-bottom: 1px solid rgba(255, 255, 255, .24);
+}
+.fifa-name { font-size: 30px; line-height: 1; letter-spacing: 1.4px; }
+.fifa-sub { font-size: 10.5px; font-weight: 800; letter-spacing: 1.6px; text-transform: uppercase; opacity: .78; margin-top: 2px; }
+.fifa-stats { position: relative; z-index: 2; display: grid; grid-template-columns: 1fr 1px 1fr; gap: 12px; padding: 0 8px; }
+.fifa-vsep { background: currentColor; opacity: .28; }
+.fifa-col { display: flex; flex-direction: column; gap: 4px; }
+.fifa-stat {
+  display: flex; align-items: baseline; justify-content: center; gap: 7px;
+  animation: fifaStatPop .48s calc(.32s + var(--d, 0ms)) both;
+}
+.fifa-stat b { font-size: 24px; line-height: 1; min-width: 24px; text-align: right; }
+.fifa-stat span { font-size: 12px; font-weight: 800; letter-spacing: .9px; opacity: .85; min-width: 32px; }
+.fifa-replay { opacity: .86; }
+
+@keyframes fifaWalkout {
+  0% { opacity: 0; transform: translateY(28px) scale(.76) rotateY(-28deg) rotateX(10deg); filter: brightness(1.6); }
+  55% { opacity: 1; transform: translateY(-4px) scale(1.03) rotateY(6deg) rotateX(-2deg); filter: brightness(1.12); }
+  100% { opacity: 1; transform: none; filter: none; }
+}
+@keyframes fifaShine {
+  0% { transform: translateX(-75%) rotate(8deg); opacity: 0; }
+  35% { opacity: .95; }
+  100% { transform: translateX(85%) rotate(8deg); opacity: 0; }
+}
+@keyframes fifaStatPop {
+  0% { opacity: 0; transform: translateY(10px) scale(.86); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes fifaAuraPulse {
+  0%, 100% { transform: scale(.96); opacity: .7; }
+  50% { transform: scale(1.1); opacity: 1; }
+}
+
+/* 17 posturas y animaciones de entrada únicas (una por jugador) */
+.pose-power .fifa-portrait { animation: posePower .95s .22s cubic-bezier(.16, 1, .3, 1) both, poseFloat 4s 1.2s ease-in-out infinite; }
+.pose-punch .fifa-portrait { animation: posePunch .9s .22s cubic-bezier(.16, 1, .3, 1) both, poseFloat 3.6s 1.2s ease-in-out infinite; }
+.pose-badge .fifa-portrait { animation: poseBadge .95s .22s cubic-bezier(.16, 1, .3, 1) both, poseFloat 4.2s 1.2s ease-in-out infinite; }
+.pose-hero .fifa-portrait { animation: poseHero .95s .22s cubic-bezier(.16, 1, .3, 1) both, poseFloat 4s 1.2s ease-in-out infinite; }
+.pose-sky .fifa-portrait { animation: poseSky 1s .2s cubic-bezier(.16, 1, .3, 1) both, poseFloat 3.4s 1.2s ease-in-out infinite; }
+.pose-chill .fifa-portrait { animation: poseChill .95s .22s cubic-bezier(.16, 1, .3, 1) both, poseFloat 4.4s 1.2s ease-in-out infinite; }
+.pose-gk .fifa-portrait { animation: poseGk .95s .2s cubic-bezier(.16, 1, .3, 1) both, poseFloat 3.8s 1.2s ease-in-out infinite; }
+.pose-turn .fifa-portrait { animation: poseTurn .95s .22s cubic-bezier(.16, 1, .3, 1) both, poseFloat 4s 1.2s ease-in-out infinite; }
+.pose-shhh .fifa-portrait { animation: poseShhh .95s .22s cubic-bezier(.16, 1, .3, 1) both, poseFloat 4.1s 1.2s ease-in-out infinite; }
+.pose-focus .fifa-portrait { animation: poseFocus .9s .22s cubic-bezier(.16, 1, .3, 1) both, poseFloat 4.3s 1.2s ease-in-out infinite; }
+.pose-lead .fifa-portrait { animation: poseLead .95s .22s cubic-bezier(.16, 1, .3, 1) both, poseFloat 3.9s 1.2s ease-in-out infinite; }
+.pose-open .fifa-portrait { animation: poseOpen 1s .2s cubic-bezier(.16, 1, .3, 1) both, poseFloat 3.7s 1.2s ease-in-out infinite; }
+.pose-swagger .fifa-portrait { animation: poseSwagger .95s .22s cubic-bezier(.16, 1, .3, 1) both, poseFloat 4s 1.2s ease-in-out infinite; }
+.pose-ice .fifa-portrait { animation: poseIce .95s .22s cubic-bezier(.16, 1, .3, 1) both, poseFloat 4.2s 1.2s ease-in-out infinite; }
+.pose-hype .fifa-portrait { animation: poseHype .9s .2s cubic-bezier(.16, 1, .3, 1) both, poseFloat 3.5s 1.2s ease-in-out infinite; }
+.pose-ear .fifa-portrait { animation: poseEar .95s .22s cubic-bezier(.16, 1, .3, 1) both, poseFloat 4.1s 1.2s ease-in-out infinite; }
+.pose-mind .fifa-portrait { animation: poseMind .95s .22s cubic-bezier(.16, 1, .3, 1) both, poseFloat 3.9s 1.2s ease-in-out infinite; }
+
+@keyframes posePower { 0% { opacity: 0; transform: scale(1.22) translateY(18px); } 100% { opacity: 1; transform: scale(1.03); } }
+@keyframes posePunch { 0% { opacity: 0; transform: translate(-24px, 22px) rotate(-8deg) scale(.86); } 65% { transform: translate(4px, -6px) rotate(3deg) scale(1.06); } 100% { opacity: 1; transform: rotate(1.5deg) scale(1.02); } }
+@keyframes poseBadge { 0% { opacity: 0; transform: rotateY(32deg) scale(.86); } 100% { opacity: 1; transform: rotate(-1.5deg) scale(1.02); } }
+@keyframes poseHero { 0% { opacity: 0; transform: translateY(28px) scale(.84); } 100% { opacity: 1; transform: scale(1.03); } }
+@keyframes poseSky { 0% { opacity: 0; transform: translateY(34px) scale(.8); } 60% { transform: translateY(-10px) scale(1.08); } 100% { opacity: 1; transform: translateY(-2px) scale(1.04); } }
+@keyframes poseChill { 0% { opacity: 0; transform: translateX(26px) rotate(4deg); } 100% { opacity: 1; transform: rotate(-2deg) scale(1.02); } }
+@keyframes poseGk { 0% { opacity: 0; transform: translate(-28px, 14px) skewX(-6deg) scale(.88); } 65% { transform: translate(4px, -4px) skewX(2deg) scale(1.06); } 100% { opacity: 1; transform: scale(1.03); } }
+@keyframes poseTurn { 0% { opacity: 0; transform: rotateY(-38deg) translateX(16px); } 100% { opacity: 1; transform: rotate(2deg) scale(1.02); } }
+@keyframes poseShhh { 0% { opacity: 0; transform: scale(.78) translateY(12px); } 100% { opacity: 1; transform: scale(1.05); } }
+@keyframes poseFocus { 0% { opacity: 0; transform: scale(1.18); filter: blur(4px); } 100% { opacity: 1; transform: scale(1.02); filter: none; } }
+@keyframes poseLead { 0% { opacity: 0; transform: translateY(22px) rotateX(18deg) scale(.88); } 100% { opacity: 1; transform: scale(1.04); } }
+@keyframes poseOpen { 0% { opacity: 0; transform: scale(.72) translateY(24px); } 60% { transform: scale(1.09) translateY(-6px); } 100% { opacity: 1; transform: scale(1.04); } }
+@keyframes poseSwagger { 0% { opacity: 0; transform: translateX(-22px) rotate(-6deg); } 65% { transform: rotate(3deg) scale(1.05); } 100% { opacity: 1; transform: rotate(-2deg) scale(1.02); } }
+@keyframes poseIce { 0% { opacity: 0; transform: translateY(-18px) scale(.9); filter: hue-rotate(18deg) brightness(1.3); } 100% { opacity: 1; transform: scale(1.03); filter: none; } }
+@keyframes poseHype { 0% { opacity: 0; transform: translateY(26px) scale(.85); } 50% { transform: translateY(-8px) scale(1.07); } 75% { transform: translateY(2px) scale(.99); } 100% { opacity: 1; transform: scale(1.03); } }
+@keyframes poseEar { 0% { opacity: 0; transform: translateX(22px) rotate(8deg) scale(.88); } 100% { opacity: 1; transform: rotate(3deg) scale(1.03); } }
+@keyframes poseMind { 0% { opacity: 0; transform: scale(.82) rotate(-4deg); } 100% { opacity: 1; transform: rotate(-1deg) scale(1.04); } }
+@keyframes poseFloat { 0%, 100% { translate: 0 0; } 50% { translate: 0 -4px; } }
+
+/* =====================================================================
+   PIZARRA TÁCTICA DE FÚTBOL SALA
+   ===================================================================== */
+.tac-bar { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.tac-tools, .tac-forms { display: flex; flex-wrap: wrap; gap: 6px; }
+.tac-colors-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.tac-colors { display: flex; align-items: center; gap: 8px; }
+.tac-dot { width: 24px; height: 24px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .28); cursor: pointer; transition: transform .15s ease, box-shadow .15s ease; padding: 0; }
+.tac-dot.on { transform: scale(1.18); border-color: #fff; box-shadow: 0 0 0 3px rgba(240, 179, 35, .45); }
+.tac-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.tac-wrap { width: 100%; max-width: 520px; margin: 0 auto 14px; border-radius: 20px; overflow: hidden; box-shadow: 0 18px 42px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .14); }
+.tac-svg { display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+.tac-svg.tool-move { cursor: grab; }
+.tac-svg:not(.tool-move) { cursor: crosshair; }
+.tac-token { cursor: grab; }
+.tac-token:active { cursor: grabbing; }
+.tac-bench { display: flex; flex-wrap: wrap; gap: 6px; }
+.tac-chip { padding: 6px 10px; border-radius: 999px; border: 1px solid var(--card-b); background: rgba(255, 255, 255, .05); color: var(--txt); font-size: 12px; font-weight: 600; cursor: pointer; transition: all .18s ease; }
+.tac-chip.on { background: linear-gradient(135deg, rgba(157, 15, 81, .75), rgba(240, 179, 35, .35)); border-color: rgba(240, 179, 35, .75); color: #fff; }
+.tac-save-row { display: flex; gap: 8px; margin: 8px 0 10px; }
+.tac-save-row input { flex: 1; margin: 0; }
+.tac-saved-list { display: flex; flex-direction: column; gap: 6px; }
+.tac-saved-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border-radius: 12px; background: rgba(0, 0, 0, .24); border: 1px solid var(--card-b); }
+.tac-saved-item.on { border-color: rgba(240, 179, 35, .65); background: rgba(240, 179, 35, .12); }
+.tac-saved-info { flex: 1; display: flex; flex-direction: column; gap: 2px; cursor: pointer; }
