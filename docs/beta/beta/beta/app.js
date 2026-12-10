@@ -222,7 +222,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "58";
+const APP_VERSION = "59";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -341,7 +341,7 @@ function renderWelcome() {
   const sub = isStaff(p)
     ? `${esc(p.position)} · GAME OVER FC`
     : `Dorsal #${esc(p.number)} · ${esc(prof.posFull)} (${esc(prof.pos)}) · GAME OVER FC`;
-  const imgJpg = `players/${p.id}.jpg`;
+  const imgJpg = `players/${p.id}.jpg?v=59`;
   const imgWebp = `players/${p.id}.webp`;
   $app.innerHTML = `
     <div class="welcome-screen">

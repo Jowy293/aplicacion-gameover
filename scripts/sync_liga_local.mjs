@@ -893,7 +893,9 @@ async function main() {
       updates.pollDeadline = dl;
     }
     const dStamp = d.toISOString();
-    if (m.notifiedFor !== dStamp) {
+    const prevMs = m.notifiedFor ? Date.parse(String(m.notifiedFor)) : NaN;
+    const sameInstant = Number.isFinite(prevMs) && Math.abs(prevMs - d.getTime()) < 60_000;
+    if (!sameInstant) {
       const isChange = Boolean(m.notifiedFor);
       const lugar = m.isHome !== false ? "en casa 🏠" : "fuera 🚌";
       const donde = m.venue ? ` en ${m.venue}` : "";

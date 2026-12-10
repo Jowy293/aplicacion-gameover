@@ -10,7 +10,7 @@ import os
 import re
 import sys
 import unicodedata
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urljoin, urlparse
 
@@ -547,6 +547,18 @@ def upsert(db, matches, cfg):
     return changed
 
 
+def _same_instant(prev_str, dt_obj):
+    if not prev_str:
+        return False
+    try:
+        prev_dt = datetime.fromisoformat(str(prev_str).replace("Z", "+00:00"))
+        if prev_dt.tzinfo is None:
+            prev_dt = prev_dt.replace(tzinfo=TZ)
+        return abs((prev_dt.astimezone(timezone.utc) - dt_obj.astimezone(timezone.utc)).total_seconds()) < 60
+    except Exception:
+        return False
+
+
 def notify_pending(db, cfg):
     """Avisa de los partidos con hora publicada que aún no se han notificado (o cuya hora ha cambiado)."""
     limit = now() - timedelta(hours=3)
@@ -565,7 +577,7 @@ def notify_pending(db, cfg):
             updates["pollDeadline"] = dl
         dl = dl.astimezone(TZ)
         stamp = d.isoformat()
-        if m.get("notifiedFor") != stamp:
+        if not _same_instant(m.get("notifiedFor"), d):
             changed = bool(m.get("notifiedFor"))
             lugar = "en casa 🏠" if m.get("isHome", True) else "fuera 🚌"
             donde = f" en {m['venue']}" if m.get("venue") else ""
