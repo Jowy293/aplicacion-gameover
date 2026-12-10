@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;800&display=block"
     rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=63">
+  <link rel="stylesheet" href="styles.css?v=64">
   <script src="firebase-config.js"></script>
 </head>
 
@@ -48,7 +48,27 @@
   <dialog id="modal"></dialog>
   <div id="toast" class="toast"></div>
 
-  <script type="module" src="app.js?v=63"></script>
+  <script type="module" src="app.js?v=64"></script>
+  <script>
+    setTimeout(function () {
+      if (window.__gofcBooted) return;
+      var s = document.querySelector(".splash-load");
+      if (!s) return;
+      var btn = document.createElement("button");
+      btn.className = "btn primary sm";
+      btn.style.marginTop = "18px";
+      btn.textContent = "🔄 Actualizar y entrar";
+      btn.onclick = async function () {
+        btn.disabled = true; btn.textContent = "Limpiando caché…";
+        try {
+          if ("caches" in window) { var ks = await caches.keys(); await Promise.all(ks.map(function (k) { return caches.delete(k); })); }
+          if ("serviceWorker" in navigator) { var rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(function (r) { return r.unregister(); })); }
+        } catch (_) {}
+        location.replace(location.pathname + "?r=" + Date.now());
+      };
+      s.appendChild(btn);
+    }, 6000);
+  </script>
 </body>
 
 </html>

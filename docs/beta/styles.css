@@ -815,8 +815,10 @@ dialog { position: fixed; }
 
 /* Pantalla de carga inicial bonita + overlay de actualización */
 .splash-load {
-  min-height: calc(100dvh - 160px); display: flex; flex-direction: column;
-  align-items: center; justify-content: center; text-align: center; gap: 6px; padding: 24px 16px;
+  position: fixed; inset: 0; z-index: 90; overflow: hidden; touch-action: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; gap: 6px; padding: 24px 16px;
+  background: radial-gradient(circle at 50% 35%, #123c28 0%, #091d14 68%, #06120c 100%);
 }
 .splash-pulse { animation: splashPulse 1.8s ease-in-out infinite; }
 @keyframes splashPulse {

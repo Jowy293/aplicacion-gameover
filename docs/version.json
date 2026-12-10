@@ -1,9 +1,9 @@
 {
-  "version": "63",
+  "version": "64",
   "iconsVersion": "4",
-  "notes": "Barra fija superior con botón «‹ Atrás» y «✕» al abrir el perfil de cualquier jugador + cierre al tocar fuera de la ventana",
+  "notes": "Corregido el bloqueo en «Preparando el vestuario…» (caché versionada ?v=64 en todos los módulos JS) y pantalla de carga fija sin scroll",
   "changes": [
-    "⬅️ Nuevo botón fijo «‹ Atrás» y «✕» arriba al entrar en el perfil de cualquier jugador (siempre visible incluso al hacer scroll).",
-    "👆 Ahora también puedes cerrar cualquier ventana tocando fuera de ella."
+    "⚡ Arreglado el bloqueo en «Preparando el vestuario…»: todos los módulos JS llevan versión (?v=64) para evitar que el navegador cargue archivos antiguos de caché.",
+    "🔒 Pantalla de carga fija a pantalla completa sin scroll y botón automático «🔄 Actualizar y entrar» si tarda más de 6 segundos."
   ]
 }

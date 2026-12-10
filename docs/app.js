@@ -11,14 +11,16 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js";
+} from "./js/utils.js?v=64";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor, createOver365Engine,
-} from "./js/over365.js";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js";
-import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js";
+} from "./js/over365.js?v=64";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=64";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=64";
+import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=64";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=64";
+
+window.__gofcBooted = true;
 
 const $app = document.getElementById("app");
 const $tabs = document.getElementById("tabs");
@@ -222,7 +224,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "63";
+const APP_VERSION = "64";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
