@@ -135,14 +135,15 @@ function courtSvg(ctx, tb) {
     const p = S.players.get(pid);
     if (!p) return "";
     const isGK = p.position === "Portero" || p.role === "goalkeeper" || ["sinuhe-11", "llorens-19"].includes(pid);
-    const fill = isGK ? "#0d8a55" : "#9d0f51";
-    const stroke = isGK ? "#7ef7c0" : "#f0b323";
+    const fill = isGK ? "#f7f5f2" : "#151518";
+    const stroke = "#e6196b";
+    const txtColor = isGK ? "#111114" : "#ffffff";
     const num = esc(p.number || "");
     const nm = esc((p.name || "").slice(0, 9));
     return `<g class="tac-token" data-tok="p:${esc(pid)}" transform="translate(${pos.x},${pos.y})">
       <circle r="27" fill="rgba(0,0,0,0.42)" cy="4"/>
       <circle r="25" fill="${fill}" stroke="${stroke}" stroke-width="3.5"/>
-      <text y="6" text-anchor="middle" fill="#fff" font-family="'Bebas Neue',sans-serif" font-size="24" letter-spacing="0.5">${num}</text>
+      <text y="6" text-anchor="middle" fill="${txtColor}" font-family="'Bebas Neue',sans-serif" font-size="24" letter-spacing="0.5">${num}</text>
       <rect x="-36" y="24" width="72" height="17" rx="6" fill="rgba(7,14,11,0.85)" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
       <text y="36" text-anchor="middle" fill="#eef6f0" font-family="'Inter',sans-serif" font-size="10.5" font-weight="800">${nm}</text>
     </g>`;

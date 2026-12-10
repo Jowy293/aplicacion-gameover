@@ -1,10 +1,10 @@
 {
-  "version": "60",
+  "version": "61",
   "iconsVersion": "4",
-  "notes": "Arreglado Admin -> Ajustes: nueva interfaz con selectores de hora cómodos y actualización automática del cierre de votación en próximos partidos y entrenos al guardar",
+  "notes": "Clasificación renovada estilo profesional: resumen de Game Over FC arriba y tabla completa con PTS, PJ, G, E, P, GF, GC, DG y racha con columna de equipo fija",
   "changes": [
-    "⚙️ Interfaz de Admin -> Ajustes renovada en 3 tarjetas claras (Partidos, Entrenos y Liga) con selectores de hora (00:00–23:00) y vista previa del próximo cierre.",
-    "🔄 Al guardar cambios en día/hora de votación, se recalcula y actualiza automáticamente el cierre de todos los próximos partidos y entrenos ya publicados.",
-    "🔕 Corregido el bucle de notificaciones repetidas de hora de partido entre el sincronizador local y GitHub Actions."
+    "🏆 Nueva tarjeta resumen de Game Over FC encima de la clasificación (posición, distancia al líder, G-E-P, GF, GC y DG).",
+    "📊 Tabla completa con todas las columnas: #, Equipo + racha, PTS, PJ, G, E, P, GF (verde), GC (rosa) y DG (verde/rojo).",
+    "📱 Columna de # y Equipo fija al deslizar horizontalmente en móvil para no perder nunca de vista cada equipo."
   ]
 }

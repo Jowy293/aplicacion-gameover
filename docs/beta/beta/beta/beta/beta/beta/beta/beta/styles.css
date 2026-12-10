@@ -1047,3 +1047,24 @@ dialog { position: fixed; }
   animation: fifaStatPop .6s .45s both;
 }
 @keyframes welcomeRaysSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+/* Clasificación Pro (GF, GC, DG, columna fija y resumen Game Over) */
+.clas-hero { padding: 14px; margin-bottom: 12px; }
+.clas-hero-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.clas-hero-pts { font-size: 36px; line-height: 1; color: var(--gold); display: flex; align-items: baseline; gap: 4px; }
+.clas-hero-pts span { font-family: 'Inter', sans-serif; font-size: 11px; font-weight: 800; opacity: .8; }
+.clas-hero-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .1); text-align: center; }
+.clas-hero-grid b { display: block; font-size: 15px; }
+.clas-hero-grid span { font-size: 10.5px; color: var(--muted); font-weight: 700; letter-spacing: .5px; }
+.clas-scroll { padding: 6px 0; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.clas-pro { width: 100%; min-width: 540px; border-collapse: separate; border-spacing: 0; }
+.clas-pro th { font-size: 11px; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); padding: 8px 7px; border-bottom: 1px solid rgba(255, 255, 255, .1); }
+.clas-pro td { padding: 8px 7px; white-space: nowrap; }
+.clas-pro .sticky-pos { position: sticky; left: 0; z-index: 2; width: 32px; text-align: center; background: #102019; }
+.clas-pro .sticky-team { position: sticky; left: 32px; z-index: 2; min-width: 164px; max-width: 185px; background: #102019; box-shadow: 6px 0 12px -6px rgba(0, 0, 0, .55); }
+.clas-pro tr.me .sticky-pos, .clas-pro tr.me .sticky-team { background: #241824; }
+.clas-pro .tname { overflow: hidden; text-overflow: ellipsis; max-width: 126px; }
+.clas-pro td.gf { color: #7ef7c0; font-weight: 600; }
+.clas-pro td.gc { color: #ffb3c4; font-weight: 600; }
+.dg-pos { color: #28e07f !important; font-weight: 700; }
+.dg-neg { color: #ff6b8b !important; font-weight: 700; }

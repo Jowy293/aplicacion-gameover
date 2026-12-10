@@ -646,10 +646,28 @@ async function main() {
   const { teams, scorersLeague, jornadasData, selected, goMatches, clasUrl, calUrl, golUrl } = await fetchAllLeagueData(cfg.leagueUrl || DEFAULT_LEAGUE_URL);
 
   if (teams.length) {
+    // Calcular GF y GC exactos desde todos los partidos jugados del calendario de la liga
+    const goalsMap = new Map();
+    for (const jd of jornadasData || []) {
+      for (const m of jd.matches || []) {
+        if (m.golesHome == null || m.golesAway == null) continue;
+        const hk = norm(m.home), ak = norm(m.away);
+        if (!goalsMap.has(hk)) goalsMap.set(hk, { gf: 0, gc: 0 });
+        if (!goalsMap.has(ak)) goalsMap.set(ak, { gf: 0, gc: 0 });
+        goalsMap.get(hk).gf += Number(m.golesHome);
+        goalsMap.get(hk).gc += Number(m.golesAway);
+        goalsMap.get(ak).gf += Number(m.golesAway);
+        goalsMap.get(ak).gc += Number(m.golesHome);
+      }
+    }
+    for (const t of teams) {
+      const g = goalsMap.get(norm(t.name));
+      if (g) { t.gf = g.gf; t.gc = g.gc; }
+    }
     await db.collection("config").doc("clasificacion").set({
       teams, url: clasUrl, updatedAt: new Date(), source: "liga",
     });
-    console.log(`✔ Clasificación actualizada: ${teams.length} equipos`);
+    console.log(`✔ Clasificación actualizada: ${teams.length} equipos (con GF/GC)`);
   }
 
   if (scorersLeague.length) {

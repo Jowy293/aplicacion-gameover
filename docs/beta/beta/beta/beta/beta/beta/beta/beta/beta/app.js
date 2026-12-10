@@ -222,7 +222,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "60";
+const APP_VERSION = "61";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -1000,24 +1000,97 @@ function viewClasLiga() {
   }
   const upd = toDate(c.updatedAt);
   const total = c.teams.length;
+  // Fallback de GF/GC desde el calendario si algún equipo no los trajera aún
+  const calGoals = {};
+  for (const j of S.leagueCal?.jornadas || []) {
+    for (const m of j.matches || []) {
+      if (m.golesHome == null || m.golesAway == null) continue;
+      const hk = slug(m.home), ak = slug(m.away);
+      (calGoals[hk] ||= { gf: 0, gc: 0 }); (calGoals[ak] ||= { gf: 0, gc: 0 });
+      calGoals[hk].gf += +m.golesHome; calGoals[hk].gc += +m.golesAway;
+      calGoals[ak].gf += +m.golesAway; calGoals[ak].gc += +m.golesHome;
+    }
+  }
+  const rows = c.teams.map((t) => {
+    const cg = calGoals[slug(t.name)];
+    const gf = t.gf != null ? t.gf : (cg ? cg.gf : null);
+    const gc = t.gc != null ? t.gc : (cg ? cg.gc : null);
+    return { ...t, gf, gc };
+  });
+  const go = rows.find((t) => /game\s*over/i.test(t.name));
+  const leader = rows[0];
+  const goCard = go ? `<div class="card hero clas-hero">
+    <div class="clas-hero-top">
+      <div style="display:flex;align-items:center;gap:10px">
+        ${crestImg("crests/game-over-fc.png")}
+        <div>
+          <div class="bebas" style="font-size:24px;line-height:1;letter-spacing:.8px">GAME OVER FC</div>
+          <div class="muted small">Posición #${go.pos} de ${total}${leader && go.pos > 1 ? ` · a ${leader.pts - go.pts} pts del líder` : " · ¡Líderes!"}</div>
+        </div>
+      </div>
+      <div class="clas-hero-pts bebas">${go.pts}<span>PTS</span></div>
+    </div>
+    <div class="clas-hero-grid">
+      <div><b>${go.pj}</b><span>PJ</span></div>
+      <div><b>${go.g}-${go.e}-${go.p}</b><span>G-E-P</span></div>
+      <div><b>${go.gf ?? "–"}</b><span>GF</span></div>
+      <div><b>${go.gc ?? "–"}</b><span>GC</span></div>
+      <div><b class="${go.dg > 0 ? "dg-pos" : go.dg < 0 ? "dg-neg" : ""}">${go.dg > 0 ? "+" : ""}${go.dg}</b><span>DG</span></div>
+    </div>
+  </div>` : "";
+
   return `<div class="section-title"><h2>Clasificación</h2><span class="muted small">Cuarta División 26/27</span></div>
-    <div class="card" style="padding:6px 8px"><table class="clas">
-      <tr><th>#</th><th>Equipo</th><th class="n">PJ</th><th class="n">DG</th><th class="n">PTS</th></tr>
-      ${c.teams.map((t) => {
-        const cls = [
-          /game\s*over/i.test(t.name) ? "me" : "",
-          t.pos <= 2 ? "pos-up" : "",
-          total >= 10 && t.pos >= total - 1 ? "pos-down" : "",
-        ].filter(Boolean).join(" ");
-        return `<tr class="${cls}">
-        <td class="pos">${t.pos}</td>
-        <td><div class="rowteam">${crestImg(teamCrest(t.name))}<div><div class="tname">${esc(t.name)}</div>
-          <div class="form">${[...(t.form || "")].map((x) => `<i class="f${x}">${x}</i>`).join("")}<span class="muted"> ${t.g}G ${t.e}E ${t.p}P</span></div></div></div></td>
-        <td class="n">${t.pj}</td><td class="n">${t.dg > 0 ? "+" : ""}${t.dg}</td><td class="n pts">${t.pts}</td></tr>`;
-      }).join("")}
-    </table></div>
+    ${goCard}
+    <div class="card clas-scroll">
+      <table class="clas clas-pro">
+        <thead>
+          <tr>
+            <th class="sticky-pos">#</th>
+            <th class="sticky-team">Equipo</th>
+            <th class="n">PTS</th>
+            <th class="n">PJ</th>
+            <th class="n">G</th>
+            <th class="n">E</th>
+            <th class="n">P</th>
+            <th class="n">GF</th>
+            <th class="n">GC</th>
+            <th class="n">DG</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map((t) => {
+            const cls = [
+              /game\s*over/i.test(t.name) ? "me" : "",
+              t.pos <= 2 ? "pos-up" : "",
+              total >= 10 && t.pos >= total - 1 ? "pos-down" : "",
+            ].filter(Boolean).join(" ");
+            const dgCls = t.dg > 0 ? "dg-pos" : t.dg < 0 ? "dg-neg" : "";
+            return `<tr class="${cls}">
+              <td class="pos sticky-pos">${t.pos}</td>
+              <td class="sticky-team">
+                <div class="rowteam">${crestImg(teamCrest(t.name))}
+                  <div>
+                    <div class="tname">${esc(t.name)}</div>
+                    <div class="form">${[...(t.form || "")].map((x) => `<i class="f${x}">${x}</i>`).join("")}</div>
+                  </div>
+                </div>
+              </td>
+              <td class="n pts">${t.pts}</td>
+              <td class="n">${t.pj}</td>
+              <td class="n">${t.g}</td>
+              <td class="n">${t.e}</td>
+              <td class="n">${t.p}</td>
+              <td class="n gf">${t.gf ?? "–"}</td>
+              <td class="n gc">${t.gc ?? "–"}</td>
+              <td class="n ${dgCls}">${t.dg > 0 ? "+" : ""}${t.dg}</td>
+            </tr>`;
+          }).join("")}
+        </tbody>
+      </table>
+    </div>
+    <p class="muted small" style="text-align:center;margin:4px 0 8px">↔️ Desliza la tabla para ver G · E · P · GF · GC · DG</p>
     <div class="clas-legend">
-      <span><i class="lg-up"></i>Ascenso</span>
+      <span><i class="lg-up"></i>Ascenso (1º–2º)</span>
       <span><i class="lg-down"></i>Descenso</span>
       <span><i class="lg-me"></i>Game Over FC</span>
     </div>
