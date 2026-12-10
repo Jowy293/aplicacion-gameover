@@ -8,7 +8,7 @@
 //   - champions: 🌌 Noche de Champions (5 jugadores en abanico + broadcast)
 //   - squad:     👥 Convocatoria 8 (8 jugadores en 4x2)
 // =====================================================================
-import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=77";
+import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=78";
 
 export const STYLE_MAX_PLAYERS = {
   gold: 5, vice: 6, squad: 8, champions: 5, arcade: 4, arena: 0,
@@ -194,7 +194,7 @@ export function buildInstagramCopy(m) {
   ].join("\n");
 }
 
-export function buildAiPromptForMatch(m) {
+export function buildAiPromptForMatch(m, st = null, S = null) {
   if (!m) return "";
   const k = slug(m.rival || "");
   const mascotEs = RIVAL_MASCOTS[k]?.name || `una mascota guerrera inspirada en el equipo ${m.rival}`;
@@ -205,6 +205,27 @@ export function buildAiPromptForMatch(m) {
   const jornada = m.jornada ? `JORNADA ${m.jornada}` : "LIGA COMARCAL";
   const left = m.isHome !== false ? "GAME OVER FC ALCOY" : String(m.rival || "").toUpperCase();
   const right = m.isHome !== false ? String(m.rival || "").toUpperCase() : "GAME OVER FC ALCOY";
+
+  if (st?.style === "cabinet") {
+    const homeTeamName = m.isHome !== false ? "Game Over FC" : (m.rival || "");
+    const homeRow = (S?.clas?.teams || []).find((t) => slug(t.name) === slug(homeTeamName) || (m.isHome !== false && /game\s*over/i.test(t.name)));
+    const pts = homeRow?.pts ?? 0;
+    const p1 = S?.players?.get(st.players?.[0]);
+    const p2 = S?.players?.get(st.players?.[1]);
+    const p1Txt = p1 ? `"${String(p1.name).toUpperCase()}" con el dorsal "${p1.number}"` : `"YOSHI" con el dorsal "9"`;
+    const p2Txt = p2 ? `"${String(p2.name).toUpperCase()}" con el dorsal "${p2.number}"` : `"JOWY" con el dorsal "22"`;
+    return `Crea un cartel fotográfico hiperrealista de partido de fútbol sala (formato vertical 4:5 para Instagram) estilo fotografía cinematográfica en una sala oscura de recreativas.
+- En primer plano (izquierda y derecha): 2 jugadores jóvenes vistos de espaldas jugando a una máquina recreativa retro con joystick rojo y botones iluminados entre ambos. Ambos llevan la camiseta negra de GAME OVER FC con mangas de grietas magenta fucsia y cuello blanco:
+  · Jugador izquierdo: en la espalda pone ${p1Txt}.
+  · Jugador derecho: en la espalda pone ${p2Txt}.
+- En la marquesina luminosa superior de la máquina: "GAME OVER NIGHTS" en oro con estrellas y focos de estadio.
+- En la pantalla CRT retro pixel-art (estilo 16-bit con sutil reflejo de cristal):
+  · Arriba de la pantalla: "${fecha}  ·  ${lugar}  ·  ${hora}"
+  · En el centro: los escudos pixel-art de "${left}" y "${right}" sobre un estadio pixelado con 2 jugadores 16-bit y un balón en césped verde.
+  · Abajo izquierda de la pantalla en grande: "${pts} PTS"
+  · Abajo centro de la pantalla: "${jornada}"`;
+  }
+
   return `Crea un cartel épico de partido de fútbol sala (formato vertical 4:5 para Instagram) estilo ilustración de videojuego dentro de un Coliseo Romano oscuro de noche con grietas de lava naranja en el suelo y rayos eléctricos en el cielo tormentoso.
 - A la izquierda: un gorila musculoso estilo Donkey Kong con la camiseta negra de mangas con grietas magenta y corbata roja de GAME OVER FC, envuelto en llamas doradas y en postura de combate.
 - A la derecha: ${mascotEs} representando a ${m.rival}, en postura desafiante.

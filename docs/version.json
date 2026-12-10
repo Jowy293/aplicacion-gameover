@@ -1,8 +1,8 @@
 {
-  "version": "77",
+  "version": "78",
   "iconsVersion": "4",
-  "notes": "Nueva escena 🕹️ Recreativa CRT (11 estilos HD): máquina arcade retro con escudos en la pantalla, puntos reales del equipo local en vivo, jugadores pixel-art y 2 jugadores de espaldas con su nombre y dorsal oficiales",
+  "notes": "Prompt IA para Gemini adaptado también a la escena 🕹️ Recreativa CRT hiperrealista (con los 2 nombres y dorsales elegidos, puntos reales del equipo local, fecha, hora y pabellón)",
   "changes": [
-    "🕹️ Nueva escena «Recreativa CRT» en Admin -> 🎨 Carteles: marquesina luminosa «GAME OVER NIGHTS», pantalla CRT con scanlines, los 2 escudos, muñequitos pixel-art, los puntos reales del equipo local sacados de la clasificación, joystick rojo y 2 jugadores de espaldas con vuestra camiseta negra/magenta y su nombre y dorsal elegidos."
+    "🕹️ Al elegir «Recreativa CRT» y pulsar «🤖 Copiar prompt IA rival», genera el prompt hiperrealista exacto estilo Bournemouth listo para Gemini con los 2 nombres y dorsales que hayas seleccionado, los puntos reales de la clasificación, fecha, polideportivo, hora y jornada."
   ]
 }
