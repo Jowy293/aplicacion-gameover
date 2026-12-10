@@ -1105,3 +1105,6 @@ dialog { position: fixed; }
   .topbar { max-width: 980px; margin: 0 auto; border-radius: 0 0 22px 22px; }
   .tabs { max-width: 680px; left: 50%; right: auto; transform: translateX(-50%); width: calc(100% - 32px); }
 }
+
+/* Generador de carteles Matchday HD */
+.poster-canvas { width: 100%; max-width: 440px; height: auto; border-radius: 16px; border: 1.5px solid rgba(240, 179, 35, .45); box-shadow: 0 20px 44px rgba(0, 0, 0, .6); background: #0a1218; display: block; margin: 0 auto; }

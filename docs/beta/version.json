@@ -1,8 +1,10 @@
 {
-  "version": "67",
+  "version": "68",
   "iconsVersion": "4",
-  "notes": "100% de la plantilla (18/18) con retratos IA en sus equipaciones oficiales: camiseta negra para los 15 jugadores de campo (incluidos Marc #30 y Mario #51), blanca con guantes para los 2 porteros y traje para el míster Toni",
+  "notes": "Nuevo Generador de Carteles Matchday HD (solo admins) en Admin -> 🎨 Carteles: detecta el próximo partido y crea carteles listos para Instagram/WhatsApp en 3 estilos (@gameoveralcoy)",
   "changes": [
-    "🖤 Completados Marc (#30) y Mario (#51) con la camiseta negra oficial de mangas magenta: ya están los 18/18 retratos IA con las equipaciones exactas del equipo."
+    "🎨 Nueva pestaña Admin -> 🎨 Carteles: detecta automáticamente el próximo partido con sus escudos oficiales, jornada en números romanos, fecha, hora y pabellón.",
+    "✨ 3 estilos profesionales inspirados en @gameoveralcoy: 🌴 GTA Vice City (4 jugadores), 🏆 Matchday Oro Estadio (2 jugadores) y 🔥 Arena de Fuego (3 jugadores), usando vuestros 18 retratos IA.",
+    "📸 Descarga instantánea en HD para Post de Instagram (1080×1350) o Historia/WhatsApp (1080×1920) + botón para copiar el texto de Instagram con emojis y hashtags."
   ]
 }

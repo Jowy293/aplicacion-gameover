@@ -11,14 +11,15 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=67";
+} from "./js/utils.js?v=68";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor, createOver365Engine,
-} from "./js/over365.js?v=67";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=67";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=67";
-import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=67";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=67";
+} from "./js/over365.js?v=68";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=68";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=68";
+import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=68";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=68";
+import { defaultPosterState, buildInstagramCopy, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=68";
 
 window.__gofcBooted = true;
 
@@ -224,7 +225,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "67";
+const APP_VERSION = "68";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -582,6 +583,10 @@ function paint() {
   const viewKey = `${S.tab}|${S.matchTab || "go"}|${S.clasTab || "liga"}|${S.fxTab || "quinteto"}|${S.adminTab || ""}|${S.albumOpen || ""}|${S.leagueJornada || ""}`;
   morph($app, betaBanner + (ready ? views[S.tab]() : skeletonView()));
   if (ready && S.tab === "tacticas") bindTacticsBoard({ S, render });
+  if (ready && S.tab === "admin" && S.adminTab === "carteles") {
+    const cv = document.getElementById("posterCanvas");
+    if (cv) renderPosterCanvas(cv, { S, sortedPlayers, isStaff, teamCrest });
+  }
   if (ready && viewKey !== lastViewKey) {
     lastViewKey = viewKey;
     $app.classList.remove("view-anim");
@@ -2498,11 +2503,15 @@ async function setupForegroundPush() {
 //  PANEL DE ADMINISTRACIÓN (solo role == "admin")
 // =====================================================================
 function viewAdmin() {
-  const sub = [["partidos", "Partidos"], ["avisos", "🔔 Avisos"], ["fantasy", "Fantasy"], ["entrenos", "Entrenos"], ["clasif", "Clasificación"], ["jugadores", "Jugadores"], ["permisos", "🔑 Permisos"], ["pruebas", "🧪 Pruebas"], ["ajustes", "Ajustes"]];
-  const body = { partidos: adminMatches, avisos: adminPush, fantasy: adminFantasy, entrenos: adminTrainings, clasif: adminStandings, jugadores: adminPlayers, permisos: adminPermissions, pruebas: adminLab, ajustes: adminSettings }[S.adminTab]();
+  const sub = [["partidos", "Partidos"], ["carteles", "🎨 Carteles"], ["avisos", "🔔 Avisos"], ["fantasy", "Fantasy"], ["entrenos", "Entrenos"], ["clasif", "Clasificación"], ["jugadores", "Jugadores"], ["permisos", "🔑 Permisos"], ["pruebas", "🧪 Pruebas"], ["ajustes", "Ajustes"]];
+  const body = { partidos: adminMatches, carteles: adminPosters, avisos: adminPush, fantasy: adminFantasy, entrenos: adminTrainings, clasif: adminStandings, jugadores: adminPlayers, permisos: adminPermissions, pruebas: adminLab, ajustes: adminSettings }[S.adminTab]();
   return `${backToMore()}<div class="section-title"><h2>Administración</h2></div>
     <div class="subtabs">${sub.map(([k, l]) => `<button class="btn sm ${S.adminTab === k ? "on" : ""}" data-act="atab" data-tab="${k}">${l}</button>`).join("")}</div>
     ${body}`;
+}
+
+function adminPosters() {
+  return renderPosterAdminView({ S, sortedPlayers, isStaff });
 }
 
 function adminLab() {
@@ -3334,6 +3343,53 @@ document.addEventListener("click", async (e) => {
         if (ok) toast("📸 Imagen de la pizarra guardada");
         return;
       }
+      case "poster-style": {
+        if (!isAdmin()) return;
+        const st = defaultPosterState(S, sortedPlayers, isStaff);
+        st.style = b.dataset.k;
+        return render();
+      }
+      case "poster-player": {
+        if (!isAdmin()) return;
+        const st = defaultPosterState(S, sortedPlayers, isStaff);
+        if (st.players.includes(id)) st.players = st.players.filter((x) => x !== id);
+        else {
+          if (st.players.length >= 4) st.players.shift();
+          st.players.push(id);
+        }
+        return render();
+      }
+      case "poster-rand": {
+        if (!isAdmin()) return;
+        const st = defaultPosterState(S, sortedPlayers, isStaff);
+        const pool = sortedPlayers().filter((p) => !isStaff(p) && /^\d+$/.test(String(p.number || "").trim())).map((p) => p.id);
+        for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+        st.players = pool.slice(0, 4);
+        return render();
+      }
+      case "poster-dl": {
+        if (!isAdmin()) return;
+        const cv = document.getElementById("posterCanvas");
+        if (!cv) return;
+        const st = defaultPosterState(S, sortedPlayers, isStaff);
+        const m = S.matches.find((x) => x.id === st.matchId);
+        const a = document.createElement("a");
+        a.href = cv.toDataURL("image/png");
+        a.download = `matchday-j${m?.jornada || "go"}-${slug(m?.rival || "partido")}-${st.style}.png`;
+        a.click();
+        return toast("⬇️ Cartel Matchday HD descargado");
+      }
+      case "poster-copy": {
+        if (!isAdmin()) return;
+        const st = defaultPosterState(S, sortedPlayers, isStaff);
+        const m = S.matches.find((x) => x.id === st.matchId);
+        const txt = buildInstagramCopy(m);
+        if (txt) {
+          await navigator.clipboard?.writeText(txt).catch(() => {});
+          toast("📋 Texto de Instagram copiado");
+        }
+        return;
+      }
       case "go-bet": S.tab = "fantasy"; S.fxTab = "bet365"; window.scrollTo(0, 0); return render();
       case "bet-admin": return betAdminForm();
       case "bet-resolve": return betResolveForm(id);
@@ -3670,6 +3726,12 @@ document.addEventListener("change", (e) => {
       }
     }
     return;
+  }
+  if (e.target.matches?.("[data-poster-field]")) {
+    if (!isAdmin()) return;
+    const st = defaultPosterState(S, sortedPlayers, isStaff);
+    st[e.target.dataset.posterField] = e.target.value;
+    return render();
   }
   if (e.target.matches?.("[data-fine-player]")) { S.finePlayer = e.target.value; return render(); }
   if (e.target.matches?.("[data-jsel]")) { S.leagueJornada = +e.target.value; return render(); }
