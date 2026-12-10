@@ -1071,3 +1071,37 @@ dialog { position: fixed; }
 .dg-pos { color: #28e07f !important; font-weight: 700; }
 .dg-neg { color: #ff6b8b !important; font-weight: 700; }
 .modal-topbar { position: sticky; top: -18px; z-index: 20; display: flex; align-items: center; justify-content: space-between; margin: -18px -18px 10px; padding: 10px 14px; background: rgba(11, 28, 20, .92); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid rgba(255, 255, 255, .1); }
+
+/* Botón WhatsApp lista de asistencia */
+.wa-poll-btn { background: linear-gradient(135deg, rgba(37, 211, 102, .22), rgba(18, 140, 126, .26)); border-color: rgba(37, 211, 102, .52); color: #9effc4; font-weight: 700; }
+.wa-poll-btn:hover { background: linear-gradient(135deg, rgba(37, 211, 102, .34), rgba(18, 140, 126, .38)); }
+
+/* Interfaz adaptable PC vs Móvil (mismo estilo, cero scroll horizontal en móvil) */
+.clas-desktop { display: none; padding: 8px 12px; }
+.clas-mobile { display: flex; flex-direction: column; padding: 4px 8px; gap: 2px; }
+.cm-row { padding: 9px 8px; border-bottom: 1px solid rgba(255, 255, 255, .07); border-left: 3px solid transparent; border-radius: 8px; }
+.cm-row:last-child { border-bottom: 0; }
+.cm-row.pos-up { border-left-color: #28e07f; }
+.cm-row.pos-down { border-left-color: #ff4d6d; }
+.cm-row.me { background: linear-gradient(90deg, rgba(157, 15, 81, .28), rgba(240, 179, 35, .12)); border-left-color: var(--gold); }
+.cm-top { display: flex; align-items: center; gap: 8px; }
+.cm-pos { width: 20px; text-align: center; font-weight: 800; font-size: 13px; color: var(--muted); flex-shrink: 0; }
+.cm-row.me .cm-pos { color: var(--gold); }
+.cm-name { flex: 1; font-weight: 700; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cm-pts { font-family: 'Bebas Neue', sans-serif; font-size: 24px; line-height: 1; color: var(--gold); display: flex; align-items: baseline; gap: 2px; }
+.cm-pts small { font-family: 'Inter', sans-serif; font-size: 10px; font-weight: 700; opacity: .75; }
+.cm-bot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 5px; padding-left: 28px; flex-wrap: wrap; }
+.cm-nums { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); flex-wrap: wrap; }
+.cm-nums b { color: var(--txt); }
+.cm-nums .gf, .cm-nums .gf b { color: #7ef7c0; }
+.cm-nums .gc, .cm-nums .gc b { color: #ffb3c4; }
+
+@media (min-width: 760px) {
+  .clas-desktop { display: block; }
+  .clas-mobile { display: none; }
+  .clas-pro { min-width: 0; }
+  .clas-pro .tname { max-width: none; }
+  main#app { max-width: 980px; }
+  .topbar { max-width: 980px; margin: 0 auto; border-radius: 0 0 22px 22px; }
+  .tabs { max-width: 680px; left: 50%; right: auto; transform: translateX(-50%); width: calc(100% - 32px); }
+}

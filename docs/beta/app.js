@@ -11,14 +11,14 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=65";
+} from "./js/utils.js?v=67";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor, createOver365Engine,
-} from "./js/over365.js?v=65";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=65";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=65";
-import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=65";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=65";
+} from "./js/over365.js?v=67";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=67";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=67";
+import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=67";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=67";
 
 window.__gofcBooted = true;
 
@@ -224,7 +224,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "65";
+const APP_VERSION = "67";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -343,7 +343,7 @@ function renderWelcome() {
   const sub = isStaff(p)
     ? `${esc(p.position)} · GAME OVER FC`
     : `Dorsal #${esc(p.number)} · ${esc(prof.posFull)} (${esc(prof.pos)}) · GAME OVER FC`;
-  const imgJpg = `players/${p.id}.jpg?v=62`;
+  const imgJpg = `players/${p.id}.jpg?v=67`;
   const imgWebp = `players/${p.id}.webp`;
   $app.innerHTML = `
     <div class="welcome-screen">
@@ -637,7 +637,59 @@ function pollBlock(kind, item) {
     </div>
     ${suspNames.length ? `<p class="muted small" style="text-align:center;margin:8px 0 0;color:var(--ko)">🚫 Sancionados: <b>${esc(suspNames.join(", "))}</b></p>` : ""}
     <p class="countdown">${countdown(dl)}</p>
+    ${isAdmin() ? `<button type="button" class="btn sm block wa-poll-btn" style="margin-top:8px" data-act="share-poll-wa" data-kind="${kind}" data-id="${item.id}">📲 Compartir resultado encuesta en WhatsApp</button>` : ""}
   </div>`;
+}
+
+function sharePollWhatsApp(kind, id) {
+  if (!isAdmin()) return;
+  const item = (kind === "match" ? S.matches : S.trainings).find((x) => x.id === id);
+  if (!item) return;
+  const votes = item.votes || {};
+  const suspSet = new Set(kind === "match" ? (item.suspended || []) : []);
+  const players = sortedPlayers().filter((p) => p.position !== "Fotógrafo" && p.role !== "photographer" && p.role !== "guest" && p.perms?.canVote !== false && !suspSet.has(p.id));
+  const yes = players.filter((p) => votes[p.id] === "si");
+  const no = players.filter((p) => votes[p.id] === "no");
+  const none = players.filter((p) => !votes[p.id]);
+  const susp = [...suspSet].map((pid) => S.players.get(pid)).filter(Boolean);
+  const isGKPlayer = (p) => p.position === "Portero" || p.role === "goalkeeper" || ["sinuhe-11", "llorens-19"].includes(p.id);
+  const yesGK = yes.filter(isGKPlayer);
+  const yesField = yes.filter((p) => !isGKPlayer(p));
+  const d = toDate(item.date);
+  const fmtLine = (p) => `• ${isStaff(p) ? p.position : "#" + p.number} ${p.name}`;
+  const lines = [];
+  if (kind === "match") {
+    lines.push(`⚽ *CONVOCATORIA · GAME OVER FC*`);
+    lines.push(`🆚 ${item.isHome !== false ? "Game Over FC vs " + item.rival : item.rival + " vs Game Over FC"}`);
+    if (d) lines.push(`📅 ${cap(fmtDay(d))}${item.timeKnown ? " · " + fmtTime(d) : ""}`);
+    if (item.venue) lines.push(`📍 ${item.venue}`);
+  } else {
+    lines.push(`🏃 *LISTA ENTRENO · GAME OVER FC*`);
+    if (d) lines.push(`📅 ${cap(fmtDay(d))}${item.time ? " · " + item.time : ""}`);
+    if (item.place) lines.push(`📍 ${item.place}`);
+  }
+  lines.push("");
+  lines.push(`✅ *VAN (${yes.length})* — 🧤 ${yesGK.length} portero${yesGK.length === 1 ? "" : "s"} · ⚽ ${yesField.length} de campo:`);
+  if (yesGK.length) lines.push(yesGK.map((p) => `🧤 #${p.number} ${p.name}`).join("\n"));
+  if (yesField.length) lines.push(yesField.map(fmtLine).join("\n"));
+  if (!yes.length) lines.push("• Nadie todavía");
+  lines.push("");
+  lines.push(`❌ *NO VAN (${no.length}):*`);
+  lines.push(no.length ? no.map(fmtLine).join("\n") : "• Ninguno");
+  if (susp.length) {
+    lines.push("");
+    lines.push(`🚫 *SANCIONADOS (${susp.length}):*`);
+    lines.push(susp.map(fmtLine).join("\n"));
+  }
+  if (none.length) {
+    lines.push("");
+    lines.push(`⏳ *SIN RESPONDER (${none.length}):*`);
+    lines.push(none.map(fmtLine).join("\n"));
+  }
+  const text = lines.join("\n");
+  navigator.clipboard?.writeText(text).catch(() => {});
+  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+  toast("📲 Lista copiada y lista para pegar en WhatsApp");
 }
 
 async function vote(kind, id, v) {
@@ -1043,12 +1095,13 @@ function viewClasLiga() {
 
   return `<div class="section-title"><h2>Clasificación</h2><span class="muted small">Cuarta División 26/27</span></div>
     ${goCard}
-    <div class="card clas-scroll">
+    <!-- Vista PC / Tablet: tabla completa ancha sin recortes -->
+    <div class="card clas-desktop">
       <table class="clas clas-pro">
         <thead>
           <tr>
-            <th class="sticky-pos">#</th>
-            <th class="sticky-team">Equipo</th>
+            <th>#</th>
+            <th>Equipo</th>
             <th class="n">PTS</th>
             <th class="n">PJ</th>
             <th class="n">G</th>
@@ -1068,8 +1121,8 @@ function viewClasLiga() {
             ].filter(Boolean).join(" ");
             const dgCls = t.dg > 0 ? "dg-pos" : t.dg < 0 ? "dg-neg" : "";
             return `<tr class="${cls}">
-              <td class="pos sticky-pos">${t.pos}</td>
-              <td class="sticky-team">
+              <td class="pos">${t.pos}</td>
+              <td>
                 <div class="rowteam">${crestImg(teamCrest(t.name))}
                   <div>
                     <div class="tname">${esc(t.name)}</div>
@@ -1090,7 +1143,36 @@ function viewClasLiga() {
         </tbody>
       </table>
     </div>
-    <p class="muted small" style="text-align:center;margin:4px 0 8px">↔️ Desliza la tabla para ver G · E · P · GF · GC · DG</p>
+    <!-- Vista Móvil: todos los datos visibles sin scroll horizontal -->
+    <div class="card clas-mobile">
+      ${rows.map((t) => {
+        const cls = [
+          "cm-row",
+          /game\s*over/i.test(t.name) ? "me" : "",
+          t.pos <= 2 ? "pos-up" : "",
+          total >= 10 && t.pos >= total - 1 ? "pos-down" : "",
+        ].filter(Boolean).join(" ");
+        const dgCls = t.dg > 0 ? "dg-pos" : t.dg < 0 ? "dg-neg" : "";
+        return `<div class="${cls}">
+          <div class="cm-top">
+            <span class="cm-pos">${t.pos}</span>
+            ${crestImg(teamCrest(t.name))}
+            <span class="cm-name">${esc(t.name)}</span>
+            <span class="cm-pts">${t.pts}<small>pts</small></span>
+          </div>
+          <div class="cm-bot">
+            <div class="cm-nums">
+              <span>PJ <b>${t.pj}</b></span>
+              <span><b>${t.g}</b>G <b>${t.e}</b>E <b>${t.p}</b>P</span>
+              <span class="gf">GF <b>${t.gf ?? "–"}</b></span>
+              <span class="gc">GC <b>${t.gc ?? "–"}</b></span>
+              <span class="${dgCls}">DG ${t.dg > 0 ? "+" : ""}${t.dg}</span>
+            </div>
+            <div class="form">${[...(t.form || "")].map((x) => `<i class="f${x}">${x}</i>`).join("")}</div>
+          </div>
+        </div>`;
+      }).join("")}
+    </div>
     <div class="clas-legend">
       <span><i class="lg-up"></i>Ascenso (1º–2º)</span>
       <span><i class="lg-down"></i>Descenso</span>
@@ -3022,6 +3104,7 @@ document.addEventListener("click", async (e) => {
         return;
       }
       case "share-wa": return shareMatchWhatsApp(id);
+      case "share-poll-wa": return sharePollWhatsApp(b.dataset.kind, id);
       case "perm-sub": S.permSub = b.dataset.k; return render();
       case "role-new": {
         if (!isAdmin()) return;

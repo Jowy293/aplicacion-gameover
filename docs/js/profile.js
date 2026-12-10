@@ -128,7 +128,7 @@ export function fifaCardHtml(ctx, pid, { replayBtn = true } = {}) {
   const f = computeFifaStats(ctx, pid);
   if (!f) return "";
   const { p, meta, stats, ovr, tier, tierLabel, hasPhoto } = f;
-  const imgJpg = `players/${pid}.jpg?v=62`;
+  const imgJpg = `players/${pid}.jpg?v=67`;
   const imgWebp = `players/${pid}.webp`;
   const left = stats.slice(0, 3);
   const right = stats.slice(3, 6);
