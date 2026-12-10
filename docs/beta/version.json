@@ -1,9 +1,8 @@
 {
-  "version": "70",
+  "version": "72",
   "iconsVersion": "4",
-  "notes": "Carteles Matchday v70: selector de jugadores exacto por diseño (2/2, 3/3 o 4/4) y estilo 🦍 DK vs Mascota con arte IA de Donkey Kong vs Serpiente Cobra (Tex-Textiles FS) sin fotos de jugadores",
+  "notes": "10 escenas HD en Admin -> 🎨 Carteles: añadidos Diario Deportivo, Fuego vs Hielo, Estreno de Cine y Cómic Pop-Art",
   "changes": [
-    "🦍 Estilo DK vs Mascota arreglado: ya NO pone fotos de jugadores, sino el arte épico de Donkey Kong vs Cobra eléctrica de Tex-Textiles FS (y DK en el Coliseo para el resto de rivales).",
-    "👥 Selector de protagonistas exacto según el diseño elegido: 4/4 en GTA Vice City, 3/3 en Champions, 2/2 en Matchday Oro y Arcade."
+    "🎨 10 escenas distintas para carteles Matchday HD: 🏆 Oro (5), 🌴 Vice City (6), 👥 Convocatoria (8), 🌌 Champions (5), 🕹️ Arcade (4), 📰 Diario Deportivo (5), 🔥 Fuego/Hielo (6), 🎬 Estreno de Cine (4), ⚡ Cómic Pop-Art (6) y 🦍 DK vs Mascota."
   ]
 }
