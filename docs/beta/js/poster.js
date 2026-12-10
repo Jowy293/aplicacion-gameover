@@ -8,7 +8,7 @@
 //   - champions: 🌌 Noche de Champions (5 jugadores en abanico + broadcast)
 //   - squad:     👥 Convocatoria 8 (8 jugadores en 4x2)
 // =====================================================================
-import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=74";
+import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=75";
 
 export const STYLE_MAX_PLAYERS = {
   gold: 5, vice: 6, squad: 8, champions: 5, arcade: 4, arena: 0,

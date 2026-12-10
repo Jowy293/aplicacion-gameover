@@ -11,15 +11,15 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=74";
+} from "./js/utils.js?v=75";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor, createOver365Engine,
-} from "./js/over365.js?v=74";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=74";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=74";
-import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=74";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=74";
-import { STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=74";
+} from "./js/over365.js?v=75";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=75";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=75";
+import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=75";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=75";
+import { STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=75";
 
 window.__gofcBooted = true;
 
@@ -48,6 +48,23 @@ function toast(msg) {
   const t = document.getElementById("toast");
   t.textContent = msg; t.classList.add("show");
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2600);
+}
+async function copyTextSmart(text) {
+  try {
+    if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); return true; }
+  } catch (_) {}
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;top:-999px;left:-999px;opacity:0";
+    document.body.appendChild(ta);
+    ta.focus(); ta.select();
+    ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  } catch (_) { return false; }
 }
 const ROLE_LABELS = {
   admin: "👑 Administrador",
@@ -225,7 +242,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "74";
+const APP_VERSION = "75";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -3359,7 +3376,7 @@ document.addEventListener("click", async (e) => {
         if (!isAdmin()) return;
         const ta = document.getElementById("chronicleBox");
         if (ta?.value) {
-          await navigator.clipboard?.writeText(ta.value).catch(() => {});
+          await copyTextSmart(ta.value);
           toast("📋 Crónica copiada y lista para Instagram / WhatsApp");
         }
         return;
@@ -3410,7 +3427,7 @@ document.addEventListener("click", async (e) => {
         const m = S.matches.find((x) => x.id === st.matchId);
         const txt = buildInstagramCopy(m);
         if (txt) {
-          await navigator.clipboard?.writeText(txt).catch(() => {});
+          await copyTextSmart(txt);
           toast("📋 Texto de Instagram copiado");
         }
         return;
@@ -3418,11 +3435,25 @@ document.addEventListener("click", async (e) => {
       case "poster-prompt": {
         if (!isAdmin()) return;
         const st = defaultPosterState(S, sortedPlayers, isStaff);
-        const m = S.matches.find((x) => x.id === st.matchId);
+        const m = S.matches.find((x) => x.id === st.matchId) || S.matches[0];
         const pr = buildAiPromptForMatch(m);
-        if (pr) {
-          await navigator.clipboard?.writeText(pr).catch(() => {});
-          toast("🤖 Prompt IA con mascota del rival copiado");
+        if (!pr) return toast("Selecciona un partido primero");
+        const copied = await copyTextSmart(pr);
+        openModal(`<div class="modal-topbar"><button type="button" class="btn sm" data-act="close">‹ Atrás</button><button type="button" class="btn sm ghost" data-act="close">✕</button></div>
+          <h3>🤖 Prompt IA · ${esc(m?.rival || "Partido")}</h3>
+          <p class="muted small">${copied ? "✅ Ya está copiado en tu portapapeles." : "Toca «Copiar texto» para copiarlo."} Pégalo en Gemini o ChatGPT, descarga la imagen y súbela aquí con «🖼️ Subir fondo IA propio».</p>
+          <textarea id="aiPromptBox" rows="8" readonly style="width:100%;font-size:12.5px;line-height:1.45">${esc(pr)}</textarea>
+          <div class="acts" style="flex-wrap:wrap">
+            <button type="button" class="btn primary" data-act="copy-prompt-box">📋 Copiar texto</button>
+            <a class="btn gold" href="https://gemini.google.com/app" target="_blank" rel="noopener">✨ Abrir Gemini</a>
+          </div>`);
+        return;
+      }
+      case "copy-prompt-box": {
+        const ta = document.getElementById("aiPromptBox");
+        if (ta?.value) {
+          await copyTextSmart(ta.value);
+          toast("✅ Prompt copiado al portapapeles");
         }
         return;
       }

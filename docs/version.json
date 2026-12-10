@@ -1,9 +1,8 @@
 {
-  "version": "74",
+  "version": "75",
   "iconsVersion": "4",
-  "notes": "8 tonos de crónica estilo CM @gameoveralcoy (Manolo y Paco, Arcade/Gamer, Fútbol Champagne, El Chiringuito, Vacile Vestuario, Tráiler Cine, Prensa Deportiva y Épica) + botón «🎲 Otra versión»",
+  "notes": "Arreglado el botón «🤖 Copiar prompt IA rival» en iPhone/Safari: copia con fallback iOS y abre ventana con el prompt listo + acceso directo a Gemini",
   "changes": [
-    "📝 8 tonos de crónica automática inspirados en @gameoveralcoy: 🎙️ Manolo y Paco, 🎮 Arcade/Gamer, 🥂 Fútbol Champagne, 📺 El Chiringuito, 😂 Vacile Vestuario, 🎬 Tráiler Cine, 📰 Prensa Deportiva y 🔥 Épica.",
-    "🎲 Nuevo botón «Otra versión» para regenerar bromas y cierres distintos al instante antes de editar y copiar para Instagram."
+    "🤖 Botón «Copiar prompt IA rival» arreglado para iPhone/Safari: ahora copia automáticamente con compatibilidad iOS y abre una ventana con el prompt listo, botón «📋 Copiar texto» y enlace directo «✨ Abrir Gemini»."
   ]
 }
