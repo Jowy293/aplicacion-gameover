@@ -1,9 +1,9 @@
 {
-  "version": "73",
+  "version": "74",
   "iconsVersion": "4",
-  "notes": "Nuevo modo 🏁 Post-Partido en Admin -> 🎨 Carteles: cartel automático según resultado (LEVEL CLEARED / EMPATE / CONTINUE?) con goleadores y tarjetas + generador de crónica editable en 3 tonos",
+  "notes": "8 tonos de crónica estilo CM @gameoveralcoy (Manolo y Paco, Arcade/Gamer, Fútbol Champagne, El Chiringuito, Vacile Vestuario, Tráiler Cine, Prensa Deportiva y Épica) + botón «🎲 Otra versión»",
   "changes": [
-    "🏁 Nuevo modo Post-Partido en Admin -> 🎨 Carteles: genera automáticamente el cartel HD de resultado adaptado a Victoria («LEVEL CLEARED!»), Empate o Derrota («CONTINUE? · SÓLO HEMOS PERDIDO UNA VIDA. NOS QUEDAN CRÉDITOS.») con marcador, goleadores, tarjetas y retratos de los protagonistas.",
-    "📝 Crónica automática editable leyendo goles, tarjetas y MVP reales del acta en 3 tonos (🎮 Gamer, 🎙️ Manolo y Paco, 🔥 Épica) lista para añadir vuestras anécdotas y copiar con 1 toque."
+    "📝 8 tonos de crónica automática inspirados en @gameoveralcoy: 🎙️ Manolo y Paco, 🎮 Arcade/Gamer, 🥂 Fútbol Champagne, 📺 El Chiringuito, 😂 Vacile Vestuario, 🎬 Tráiler Cine, 📰 Prensa Deportiva y 🔥 Épica.",
+    "🎲 Nuevo botón «Otra versión» para regenerar bromas y cierres distintos al instante antes de editar y copiar para Instagram."
   ]
 }

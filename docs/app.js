@@ -11,15 +11,15 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=73";
+} from "./js/utils.js?v=74";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor, createOver365Engine,
-} from "./js/over365.js?v=73";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=73";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=73";
-import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=73";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=73";
-import { STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=73";
+} from "./js/over365.js?v=74";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=74";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=74";
+import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=74";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=74";
+import { STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=74";
 
 window.__gofcBooted = true;
 
@@ -225,7 +225,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "73";
+const APP_VERSION = "74";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -3347,6 +3347,12 @@ document.addEventListener("click", async (e) => {
         if (!isAdmin()) return;
         const st = defaultPosterState(S, sortedPlayers, isStaff);
         st.mode = b.dataset.k;
+        return render();
+      }
+      case "chronicle-regen": {
+        if (!isAdmin()) return;
+        const st = defaultPosterState(S, sortedPlayers, isStaff);
+        st.chronSeed = (st.chronSeed || 0) + 1;
         return render();
       }
       case "chronicle-copy": {
