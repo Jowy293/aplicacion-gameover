@@ -1,10 +1,9 @@
 {
-  "version": "69",
+  "version": "70",
   "iconsVersion": "4",
-  "notes": "Carteles Matchday PRO (5 estilos HD con fondos IA, Donkey Kong vs Cobra de Tex-Textiles FS, medallones limpios sin fondo blanco, caras sin tapar y subida de fondo IA propio)",
+  "notes": "Carteles Matchday v70: selector de jugadores exacto por diseño (2/2, 3/3 o 4/4) y estilo 🦍 DK vs Mascota con arte IA de Donkey Kong vs Serpiente Cobra (Tex-Textiles FS) sin fotos de jugadores",
   "changes": [
-    "🦍 Nuevo estilo «DK vs Mascota» con arte IA de Coliseo de Fuego: Donkey Kong con camiseta Game Over FC vs Serpiente Cobra eléctrica para Tex-Textiles FS (J8) + fondo DK épico para cualquier rival.",
-    "🎨 5 diseños profesionales: 🦍 DK vs Mascota, 🏆 Matchday Oro (fondo estadio IA), 🌴 GTA Vice City Pro (sin tapar caras), 🕹️ Arcade Game Over y 🌌 Noche de Champions.",
-    "✨ Escudos en medallón circular limpio (adiós al recuadro blanco), textos nítidos sin borrosidad, botón «🖼️ Subir fondo IA propio» y «🤖 Copiar prompt IA rival» con la mascota de los 12 rivales."
+    "🦍 Estilo DK vs Mascota arreglado: ya NO pone fotos de jugadores, sino el arte épico de Donkey Kong vs Cobra eléctrica de Tex-Textiles FS (y DK en el Coliseo para el resto de rivales).",
+    "👥 Selector de protagonistas exacto según el diseño elegido: 4/4 en GTA Vice City, 3/3 en Champions, 2/2 en Matchday Oro y Arcade."
   ]
 }

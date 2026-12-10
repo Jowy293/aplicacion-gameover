@@ -11,15 +11,15 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=69";
+} from "./js/utils.js?v=70";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor, createOver365Engine,
-} from "./js/over365.js?v=69";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=69";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=69";
-import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=69";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=69";
-import { defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=69";
+} from "./js/over365.js?v=70";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=70";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=70";
+import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=70";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=70";
+import { STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=70";
 
 window.__gofcBooted = true;
 
@@ -225,7 +225,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "69";
+const APP_VERSION = "70";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -3352,9 +3352,12 @@ document.addEventListener("click", async (e) => {
       case "poster-player": {
         if (!isAdmin()) return;
         const st = defaultPosterState(S, sortedPlayers, isStaff);
+        const maxP = STYLE_MAX_PLAYERS[st.style] ?? 2;
+        if (maxP <= 0) return;
+        st.players = st.players.slice(0, maxP);
         if (st.players.includes(id)) st.players = st.players.filter((x) => x !== id);
         else {
-          if (st.players.length >= 4) st.players.shift();
+          if (st.players.length >= maxP) st.players.shift();
           st.players.push(id);
         }
         return render();
@@ -3362,9 +3365,10 @@ document.addEventListener("click", async (e) => {
       case "poster-rand": {
         if (!isAdmin()) return;
         const st = defaultPosterState(S, sortedPlayers, isStaff);
+        const maxP = STYLE_MAX_PLAYERS[st.style] ?? 2;
         const pool = sortedPlayers().filter((p) => !isStaff(p) && /^\d+$/.test(String(p.number || "").trim())).map((p) => p.id);
         for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-        st.players = pool.slice(0, 4);
+        st.players = pool.slice(0, Math.max(1, maxP));
         return render();
       }
       case "poster-dl": {

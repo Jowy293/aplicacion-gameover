@@ -7,8 +7,9 @@
 //   - arcade:    🕹️ Arcade Game Over (LEVEL VIII · INSERT COIN + 2 jugadores)
 //   - champions: 🌌 Noche de Champions (broadcast europeo + 3 jugadores)
 // =====================================================================
-import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=69";
+import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=70";
 
+export const STYLE_MAX_PLAYERS = { arena: 0, gold: 2, vice: 4, arcade: 2, champions: 3 };
 const ROMANS = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX", "XXI", "XXII", "XXIII", "XXIV", "XXV", "XXVI"];
 const toRoman = (n) => ROMANS[Number(n)] || String(n || "");
 
@@ -199,8 +200,8 @@ export async function renderPosterCanvas(canvas, ctxApp) {
     // ======================== 1. DK VS MASCOTA (COLISEO DE FUEGO IA) ========================
     const bgImg = st.customBg
       ? await loadImg(st.customBg)
-      : (await loadImg(`posters/arena-${rivalSlug}.jpg?v=69`))
-        || (await loadImg("posters/arena-dk.jpg?v=69"))
+      : (await loadImg(`posters/arena-${rivalSlug}.jpg?v=70`))
+        || (await loadImg("posters/arena-dk.jpg?v=70"))
         || (await loadImg("posters/bg-stadium.jpg?v=69"));
 
     if (bgImg) {
@@ -209,29 +210,6 @@ export async function renderPosterCanvas(canvas, ctxApp) {
       const g = ctx.createLinearGradient(0, 0, 0, H);
       g.addColorStop(0, "#0b111d"); g.addColorStop(0.6, "#3b1108"); g.addColorStop(1, "#120402");
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    }
-    if (!st.customBg && !(await loadImg(`posters/arena-${rivalSlug}.jpg?v=69`)) && !(await loadImg("posters/arena-dk.jpg?v=69"))) {
-      // Tinte épico de fuego + 2 retratos IA en el centro hasta que se genere/suba arte de mascota
-      const fireOv = ctx.createLinearGradient(0, 0, 0, H);
-      fireOv.addColorStop(0, "rgba(10, 12, 22, 0.55)");
-      fireOv.addColorStop(0.55, "rgba(180, 45, 10, 0.35)");
-      fireOv.addColorStop(1, "rgba(255, 100, 10, 0.55)");
-      ctx.fillStyle = fireOv; ctx.fillRect(0, 0, W, H);
-      const midY = st.format === "story" ? 410 : 330;
-      const midH = H - midY - (st.format === "story" ? 360 : 280);
-      const cw = (W - 112) / 2;
-      [0, 1].forEach((i) => {
-        const x = 44 + i * (cw + 24);
-        ctx.save();
-        roundRectPath(ctx, x, midY, cw, midH, 24);
-        ctx.clip();
-        if (pImgs[i]) drawCover(ctx, pImgs[i], x, midY, cw, midH, true);
-        ctx.restore();
-        ctx.save();
-        roundRectPath(ctx, x, midY, cw, midH, 24);
-        ctx.lineWidth = 3.5; ctx.strokeStyle = i === 0 ? "#ff6a00" : "#38bdf8"; ctx.stroke();
-        ctx.restore();
-      });
     }
 
     // Viñetas superior e inferior para legibilidad perfecta
@@ -721,20 +699,21 @@ export function renderPosterAdminView(ctx) {
         </div>
       </div>
 
-      ${st.style !== "arena" ? `
-        <div class="row-between" style="margin-top:12px">
-          <label style="margin:0">👥 Protagonistas (${st.players.length}/4)</label>
+      ${(() => {
+        const maxP = STYLE_MAX_PLAYERS[st.style] ?? 2;
+        if (maxP === 0) return `<div class="lab-meta" style="margin-top:10px"><div>🦍 <b>Modo DK vs Mascota:</b> arte de Coliseo de Fuego sin jugadores${rivalMascot ? ` (DK vs ${esc(rivalMascot)})` : ""}. También puedes subir un fondo IA propio abajo.</div></div>`;
+        const shown = st.players.slice(0, maxP);
+        return `<div class="row-between" style="margin-top:12px">
+          <label style="margin:0">👥 Protagonistas en este diseño (${shown.length}/${maxP})</label>
           <button type="button" class="btn sm" data-act="poster-rand">🎲 Aleatorios</button>
         </div>
         <div class="perm-chips" style="margin-top:6px">
           ${pool.map((p) => {
-            const on = st.players.includes(p.id);
+            const on = shown.includes(p.id);
             return `<button type="button" class="perm-chip ${on ? "on" : ""}" data-act="poster-player" data-id="${p.id}">${on ? "✓ " : ""}#${esc(p.number)} ${esc(p.name)}</button>`;
           }).join("")}
-        </div>` : `
-        <div class="lab-meta" style="margin-top:10px">
-          <div>🦍 <b>Modo DK vs Mascota:</b> usa el arte IA de Coliseo de Fuego${rivalMascot ? ` (DK vs ${esc(rivalMascot)})` : ""}. También puedes subir un fondo IA propio abajo.</div>
-        </div>`}
+        </div>`;
+      })()}
 
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
         <label class="btn sm" style="margin:0;cursor:pointer">🖼️ Subir fondo IA propio<input type="file" accept="image/*" data-poster-bg style="display:none"></label>
