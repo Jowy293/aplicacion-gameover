@@ -2,8 +2,8 @@
 // Las notificaciones las muestra SIEMPRE este archivo (con la app abierta o cerrada, en Android y en iPhone),
 // sin depender de la librería de Firebase en segundo plano.
 
-const CACHE = "gofc-beta-v78";
-const SHELL = ["./", "./index.html", "./styles.css?v=78", "./app.js?v=78", "./js/utils.js?v=78", "./js/over365.js?v=78", "./js/league.js?v=78", "./js/fines.js?v=78", "./js/profile.js?v=78", "./js/tactics.js?v=78", "./js/poster.js?v=78",
+const CACHE = "gofc-beta-v79";
+const SHELL = ["./", "./index.html", "./styles.css?v=79", "./app.js?v=79", "./js/utils.js?v=79", "./js/over365.js?v=79", "./js/league.js?v=79", "./js/fines.js?v=79", "./js/profile.js?v=79", "./js/tactics.js?v=79", "./js/poster.js?v=79",
   "./firebase-config.js", "./manifest.json?v=7", "./icons/logo.png?v=5", "./icons/icon-192.png?v=4"];
 
 self.addEventListener("message", (e) => {

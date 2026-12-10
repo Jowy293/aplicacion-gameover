@@ -1,8 +1,9 @@
 {
-  "version": "78",
+  "version": "79",
   "iconsVersion": "4",
-  "notes": "Prompt IA para Gemini adaptado también a la escena 🕹️ Recreativa CRT hiperrealista (con los 2 nombres y dorsales elegidos, puntos reales del equipo local, fecha, hora y pabellón)",
+  "notes": "Crónicas con narración real minuto a minuto del acta oficial (goles nuestros y del rival en orden cronológico) y mucha más chicha/vacile personalizado por jugador en goles y tarjetas",
   "changes": [
-    "🕹️ Al elegir «Recreativa CRT» y pulsar «🤖 Copiar prompt IA rival», genera el prompt hiperrealista exacto estilo Bournemouth listo para Gemini con los 2 nombres y dorsales que hayas seleccionado, los puntos reales de la clasificación, fecha, polideportivo, hora y jornada."
+    "⏱️ Narración minuto a minuto real leyendo el acta del partido: cuenta cada gol nuestro y del rival en orden cronológico con el marcador al instante (ej. «14' ¡¡GOL DE MAURO!! (1-1)», «16' ¡¡OTRO MÁS, ENRIQUE!! ¡Dos goles seguidos!»).",
+    "😂 Comentarios con chicha personalizada para cada tarjeta amarilla/roja («No tiene remedio, Paco», «Tradición familiar. ¿Alguien tiene el correo de la federación?», «Speedrun a la ducha 🚿🟥», «El tesorero frotándose las manos 🐷💸») rotables con «🎲 Otra versión»."
   ]
 }

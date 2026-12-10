@@ -8,7 +8,7 @@
 //   - champions: 🌌 Noche de Champions (5 jugadores en abanico + broadcast)
 //   - squad:     👥 Convocatoria 8 (8 jugadores en 4x2)
 // =====================================================================
-import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=78";
+import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=79";
 
 export const STYLE_MAX_PLAYERS = {
   gold: 5, vice: 6, squad: 8, champions: 5, arcade: 4, arena: 0,
@@ -242,13 +242,15 @@ export function buildMatchChronicle(m, ctxApp, tone = "manolo", seed = 0) {
   const { S, pname, matchRatings } = ctxApp;
   const us = Number(m.golesGO), them = Number(m.golesRival);
   const res = us > them ? "win" : us < them ? "loss" : "draw";
-  const left = m.isHome !== false
+  const isHome = m.isHome !== false;
+  const left = isHome
     ? `GAME OVER ALCOY ${us}-${them} ${String(m.rival || "").toUpperCase()}`
     : `${String(m.rival || "").toUpperCase()} ${them}-${us} GAME OVER ALCOY`;
   const jTxt = m.jornada ? `Jornada ${m.jornada}` : "Liga Comarcal";
   const d = toDate(m.date);
   const venue = m.venue || "la pista";
-  const pick = (arr) => arr[Math.abs((seed || 0) + (m.jornada || 1) + us + them) % arr.length];
+  let salt = Math.abs((seed || 0) * 13 + (m.jornada || 1) * 7 + us * 3 + them);
+  const pick = (arr, extra = 0) => arr[Math.abs(salt + extra) % arr.length];
 
   const scorers = Object.entries(m.goals || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
   const cards = Object.entries(m.cards || {}).filter(([, c]) => (c?.y || 0) > 0 || (c?.r || 0) > 0);
@@ -256,6 +258,91 @@ export function buildMatchChronicle(m, ctxApp, tone = "manolo", seed = 0) {
   const mvpEntry = Object.entries(rats).filter(([, v]) => v.avg != null).sort((a, b) => b[1].avg - a[1].avg)[0];
   const mvpName = mvpEntry ? pname(mvpEntry[0]) : null;
   const mvpScore = mvpEntry ? mvpEntry[1].avg.toFixed(1).replace(".", ",") : null;
+
+  // Mapear nombre completo del acta -> nombre de camiseta del equipo
+  const normTxt = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const findGoNick = (fullName) => {
+    const fn = normTxt(fullName);
+    for (const p of S.players.values()) {
+      const pf = normTxt(p.fullName || "");
+      const pn = normTxt(p.name || "");
+      if ((pf && (pf === fn || fn.includes(pf) || pf.includes(fn))) || (pn && fn.includes(pn))) return p.name;
+    }
+    return String(fullName || "").split(" ")[0].toUpperCase();
+  };
+
+  // Extraer línea temporal real minuto a minuto desde el acta de S.leagueCal
+  let timeline = [];
+  let rivalCards = { y: 0, r: 0 };
+  if (S.leagueCal?.jornadas) {
+    for (const j of S.leagueCal.jornadas) {
+      const lm = (j.matches || []).find((x) => (m.matchUrl && x.url === m.matchUrl) || (x.isGameOver && j.numero === m.jornada));
+      if (lm?.acta) {
+        const goList = isHome ? (lm.acta.home || []) : (lm.acta.away || []);
+        const rvList = isHome ? (lm.acta.away || []) : (lm.acta.home || []);
+        for (const e of goList) {
+          const nick = findGoNick(e.n);
+          for (const minStr of (e.m || [])) {
+            const min = parseInt(minStr, 10) || 0;
+            timeline.push({ min, team: "go", who: nick });
+          }
+        }
+        for (const e of rvList) {
+          rivalCards.y += Number(e.y || 0);
+          rivalCards.r += Number(e.r || 0);
+          for (const minStr of (e.m || [])) {
+            const min = parseInt(minStr, 10) || 0;
+            timeline.push({ min, team: "rv", who: e.n || m.rival });
+          }
+        }
+        break;
+      }
+    }
+  }
+  timeline.sort((a, b) => a.min - b.min);
+
+  // Bancos de comentarios con chicha estilo @gameoveralcoy
+  const goalJokes1 = [
+    (w, min, sc) => `⚽ ${min}' ¡¡GOL DE ${w}!! (${sc}) Misil teledirigido que todavía está vibrando la red 🚀`,
+    (w, min, sc) => `⚽ ${min}' ¡¡${w} ENCHUFA!! (${sc}) Fútbol champagne y a callar bocas en ${venue} 🥂`,
+    (w, min, sc) => `⚽ ${min}' ¡¡GOOOOL DE ${w}!! (${sc}) Cuando la engancha así no la para ni el portero del FIFA 🎮🔥`,
+    (w, min, sc) => `⚽ ${min}' ¡¡APARECE ${w}!! (${sc}) Definición con smoking y pajarita 🎯`,
+    (w, min, sc) => `⚽ ${min}' ¡¡${w} PARA DENTRO!! (${sc}) Pase de temporada premium desbloqueado 🔓⚽`,
+  ];
+  const goalJokes2 = [
+    (w, min, sc) => `⚽ ${min}' ¡¡${w} OTRA VEZ!! (${sc}) Doblete en modo bestia, caños para todos y goles para todos ⚡🔥`,
+    (w, min, sc) => `⚽ ${min}' ¡¡DOBLETE DE ${w}!! (${sc}) Está en racha, Paco, ¡renuévamelo ya antes de que se lo lleve Primera! ✍️🔥`,
+    (w, min, sc) => `⚽ ${min}' ¡¡SEGUNDO DE ${w}!! (${sc}) Combo ×2 activado, hoy duerme con el balón ⚽⚡`,
+  ];
+  const goalJokes3 = [
+    (w, min, sc) => `⚽ ${min}' ¡¡HAT-TRICK DE ${w}!! (${sc}) ¡Paco, apaga y vámonos! Balón firmado y a pagar la ronda 🎩🍾🔥`,
+    (w, min, sc) => `⚽ ${min}' ¡¡LOCURA DE ${w}!! (${sc}) Tres chicharros como tres soles, modo leyenda desbloqueado 👑🔥`,
+  ];
+  const rvEarlyJokes = [
+    (min, sc) => `Minuto ${min}': gol de ellos (${sc}). Aún había gente atándose las botas, Paco 😅`,
+    (min, sc) => `Minuto ${min}': se adelantan (${sc}). Nada nuevo, al Game Over le gusta empezar en modo difícil 🎮`,
+  ];
+  const rvMidJokes = [
+    (min, sc) => `${min}': marca ${m.rival} (${sc}). Toca remangarse y apretar los dientes.`,
+    (min, sc) => `${min}': golpe del rival (${sc}). ¡Nadie dijo que esto fuera fácil, Manolo!`,
+    (min, sc) => `${min}': gol de ellos (${sc}). Partido de locos con más giros que una telenovela.`,
+  ];
+  const rvLateJokes = [
+    (min, sc) => `${min}': gol de ellos sobre la bocina (${sc}). ¡Qué drama en ${venue}, Paco! 😭`,
+    (min, sc) => `${min}': golpe durísimo al final (${sc}). Cuando ya olía a gloria nos cayó el jarro de agua fría.`,
+  ];
+  const yellowJokes = [
+    (w) => `🟨 Amarilla para ${w}. No tiene remedio, Paco, le pesa la pierna más que la conciencia 😂`,
+    (w) => `🟨 Amarilla para ${w}. Tradición familiar. ¿Alguien tiene el correo de la federación? 📩😂`,
+    (w) => `🟨 Amarilla para ${w} para que nadie se quede sin cromo en el álbum 📒🟨`,
+    (w) => `🟨 Amarilla para ${w}. Entrada con cariño… pero el árbitro no entendió el gesto 🤷‍♂️😂`,
+    (w) => `🟨 Amarilla para ${w}. El tesorero frotándose las manos mirando la hucha de la cena 🐷💸`,
+    (w) => `🟨 Amarilla para ${w}. Si no se lleva una tarjeta parece que no ha jugado el partido 😂`,
+  ];
+  const redJokes = [
+    (w) => `🟥 ¡ROJA PARA ${w}! Speedrun a la ducha antes que nadie, Paco. Agua caliente asegurada 🚿🟥`,
+    (w) => `🟥 ¡EXPULSADO ${w}! Ni el VAR nos salva de esta, directo al vestuario a preparar la cena 😂🟥`,
+  ];
 
   const lines = [];
   if (tone === "manolo") {
@@ -267,15 +354,17 @@ export function buildMatchChronicle(m, ctxApp, tone = "manolo", seed = 0) {
       ? pick([
           `—Fútbol champagne, caños y +3 puntos para casa, Paco. El Game Over en modo historia.`,
           `—Exhibición, Paco. Hoy hasta los de la grada pedían autógrafos en ${venue}.`,
+          `—Una masterclass de las que se estudian en Alcoy, Paco. Puro caviar.`,
         ])
       : res === "draw"
       ? pick([
           `—Un punto sudado con sangre, sudor y alguna que otra ruleta en ${venue}, Paco.`,
-          `—Empate con sabor a montaña rusa, Paco. Nadie se aburre viendo al Game Over.`,
+          `—Montaña rusa con final abierto, Paco. Nadie se aburre viendo al Game Over.`,
         ])
       : pick([
           `—Goles, tarjetas y tragedia griega, Paco. Un fin de semana normal en el Game Over.`,
-          `—De todo menos tranquilidad, Paco. Aún había gente atándose las botas y ya estábamos remando.`,
+          `—De todo menos tranquilidad, Paco. Si nos dan un partido aburrido no sabemos qué hacer.`,
+          `—Drama puro y duro, Paco. Pero oye, ¡qué bien nos lo pasamos sufriendo!`,
         ]));
   } else if (tone === "champagne") {
     lines.push(`🥂 ${left} 🥂`);
@@ -296,7 +385,7 @@ export function buildMatchChronicle(m, ctxApp, tone = "manolo", seed = 0) {
     lines.push(res === "win"
       ? `¡PERO QUÉ LOCURA ES ESTA! ¡BECARIO, PONME LA CLASIFICACIÓN EN PANTALLA QUE EL GAME OVER HA GANADO A ${String(m.rival || "").toUpperCase()}! 🔥`
       : res === "draw"
-      ? `¡TERTULIA ENCENDIDA! Empate ante ${m.rival} y debate hasta las 3 de la madrugada. ¿Faltó un minuto más? ⚖️`
+      ? `¡TERTULIA ENCENDIDA! Empate ante ${m.rival} y debate hasta las 3 de la madrugada. ¡Vaya partidazo! ⚖️`
       : `¡ESTO ES INADMISIBLE, BECARIO! Derrota ante ${m.rival} en un partido con más giros de guion que una telenovela. ¡Que hable el vestuario! 🎙️`);
   } else if (tone === "cine") {
     lines.push(`🎬 ${left} 🎬`);
@@ -351,54 +440,86 @@ export function buildMatchChronicle(m, ctxApp, tone = "manolo", seed = 0) {
       : `Nivel difícil en ${venue} (${jTxt}) contra ${m.rival}. Toca recargar barra de vida y volver a por la revancha.`);
   }
 
+  // Narración minuto a minuto si el acta tiene los minutos exactos!
   lines.push(``);
-  if (scorers.length) {
+  if (timeline.length) {
+    let gUs = 0, gRv = 0, lastGoMin = -99;
+    const goCounts = {};
+    timeline.forEach((ev, idx) => {
+      if (ev.team === "go") {
+        gUs++;
+        goCounts[ev.who] = (goCounts[ev.who] || 0) + 1;
+        const sc = isHome ? `${gUs}-${gRv}` : `${gRv}-${gUs}`;
+        const cnt = goCounts[ev.who];
+        if (cnt >= 3) lines.push(pick(goalJokes3, idx)(ev.who, ev.min, sc));
+        else if (cnt === 2) lines.push(pick(goalJokes2, idx)(ev.who, ev.min, sc));
+        else if (ev.min - lastGoMin <= 2 && lastGoMin > 0) lines.push(`⚽ ${ev.min}' ¡¡OTRO MÁS, ${ev.who}!! (${sc}) ¡Dos goles seguidos! Eso no lo hacemos ni entrenando 🔥`);
+        else lines.push(pick(goalJokes1, idx)(ev.who, ev.min, sc));
+        lastGoMin = ev.min;
+      } else {
+        gRv++;
+        const sc = isHome ? `${gUs}-${gRv}` : `${gRv}-${gUs}`;
+        if (ev.min <= 6) lines.push(pick(rvEarlyJokes, idx)(ev.min, sc));
+        else if (ev.min >= 44) lines.push(pick(rvLateJokes, idx)(ev.min, sc));
+        else lines.push(pick(rvMidJokes, idx)(ev.min, sc));
+      }
+    });
+  } else if (scorers.length) {
     lines.push(`⚽ *Goles del Game Over FC:*`);
-    for (const [pid, n] of scorers) {
+    scorers.forEach(([pid, n], idx) => {
       const nm = pname(pid);
-      const extra = n >= 3 ? " 🔥 ¡HAT-TRICK! Se lleva el balón a casa" : n === 2 ? " ⚡ ¡Doblete en modo bestia!" : "";
-      lines.push(`• ⚽ ${nm}${n > 1 ? ` (×${n})` : ""}${extra}`);
-    }
+      if (n >= 3) lines.push(`• ⚽ ${nm} (×${n}) — ¡Hat-trick y balón firmado para casa! 🎩🔥`);
+      else if (n === 2) lines.push(`• ⚽ ${nm} (×${n}) — ¡Doblete en modo bestia! ⚡`);
+      else lines.push(`• ⚽ ${nm} — ${pick(["Misil a la red 🚀", "Definición con clase 🎯", "Golazo de fútbol champagne 🥂"], idx)}`);
+    });
   } else {
     lines.push(`⚽ Hoy la portería rival estaba embrujada. ¡La próxima entran todas!`);
   }
 
+  // Tarjetas con vacile personalizado por jugador
   if (cards.length) {
     lines.push(``);
-    lines.push(pick([
-      `📋 *Tarjetas (para que nadie se quede sin cromo):*`,
-      `📋 *Colección de cromos del árbitro:*`,
-      `📋 *Parte disciplinario (tradición Game Over):*`,
-    ]));
-    for (const [pid, c] of cards) {
-      const ic = `${c.y ? "🟨".repeat(c.y) : ""}${c.r ? "🟥".repeat(c.r) : ""}`;
-      const joke = c.r ? " (a la ducha antes de tiempo 🚿)" : "";
-      lines.push(`• ${ic} ${pname(pid)}${joke}`);
-    }
+    cards.forEach(([pid, c], idx) => {
+      const nm = pname(pid);
+      if (c.r) lines.push(pick(redJokes, idx)(nm));
+      if (c.y) lines.push(pick(yellowJokes, idx + 3)(nm));
+    });
+  }
+  if (rivalCards.r > 0) {
+    lines.push(`🟥 Al rival también le enseñaron ${rivalCards.r === 1 ? "una roja" : rivalCards.r + " rojas"}… ¡partido calentito!`);
   }
 
   if (mvpName) {
     lines.push(``);
-    lines.push(`⭐ *MVP del vestuario:* ${mvpName} (${mvpScore}/10)`);
+    lines.push(pick([
+      `⭐ *MVP del vestuario:* ${mvpName} (${mvpScore}/10) — hoy jugó con smoking y pase VIP.`,
+      `⭐ *Crack del partido:* ${mvpName} (${mvpScore}/10) — nivel balón de oro en Alcoy.`,
+    ]));
   }
   if (m.actaPlayers?.length) {
-    lines.push(`👥 *Convocados en acta:* ${m.actaPlayers.length} guerreros`);
+    lines.push(`👥 *Convocados:* ${m.actaPlayers.length} guerreros en acta.`);
   }
 
   lines.push(``);
-  lines.push(`📝 [Añade aquí tus anécdotas del partido: el del timbal, algún caño, penalti…]`);
+  lines.push(`📝 [Añade aquí alguna anécdota del partido si quieres…]`);
   lines.push(``);
+  if (tone === "manolo") {
+    lines.push(`—¿Y qué nos llevamos hoy, Manolo?`);
+    lines.push(res === "win"
+      ? `—Los 3 puntos, la sonrisa de oreja a oreja y unas risas en el tercer tiempo, Paco. 🏆🍻`
+      : res === "draw"
+      ? `—Un puntito de oro y la sensación de que este equipo compite contra cualquiera, Paco. 💪`
+      : `—Que perdimos una vida, pero no la partida. Nos quedan créditos, Paco. 🦍🪙`);
+    lines.push(``);
+  }
   if (res === "win") {
-    lines.push(pick([
-      `¡Seguimos sumando! HIGH SCORE 🦍🏆🔥`,
-      `Fútbol champagne y +3 puntos. LEEEETSGOOOO 🥂🔥`,
-    ]));
+    lines.push(pick([`¡Seguimos sumando! HIGH SCORE 🦍🏆🔥`, `Fútbol champagne y +3 puntos. LEEEETSGOOOO 🥂🔥`]));
   } else if (res === "draw") {
-    lines.push(`Punto a punto se hace el camino. ¡A por la próxima jornada! 🦍⚽`);
+    lines.push(`Punto a punto se hace el camino. ¡A por la siguiente jornada! 🦍⚽`);
   } else {
     lines.push(pick([
       `Perdimos una vida, no la partida. Nos quedan créditos 🦍🪙\nCONTINUE? ✅ LEEEETSGOOOO 🔥`,
-      `Gracias a ${m.rival} por el partido. ¡Nos vemos en la vuelta! 🦍🪙\nCONTINUE? ✅`,
+      `Gracias a ${m.rival} por el partidazo. ¡Nos vemos en la vuelta! 🦍🪙\nCONTINUE? ✅`,
     ]));
   }
   lines.push(`#GameOverFC #FutbolSala #Alcoy #LigaComarcal #${jTxt.replace(/\s+/g, "")}`);
