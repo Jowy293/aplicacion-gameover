@@ -1,8 +1,8 @@
 {
-  "version": "75",
+  "version": "77",
   "iconsVersion": "4",
-  "notes": "Arreglado el botón «🤖 Copiar prompt IA rival» en iPhone/Safari: copia con fallback iOS y abre ventana con el prompt listo + acceso directo a Gemini",
+  "notes": "Nueva escena 🕹️ Recreativa CRT (11 estilos HD): máquina arcade retro con escudos en la pantalla, puntos reales del equipo local en vivo, jugadores pixel-art y 2 jugadores de espaldas con su nombre y dorsal oficiales",
   "changes": [
-    "🤖 Botón «Copiar prompt IA rival» arreglado para iPhone/Safari: ahora copia automáticamente con compatibilidad iOS y abre una ventana con el prompt listo, botón «📋 Copiar texto» y enlace directo «✨ Abrir Gemini»."
+    "🕹️ Nueva escena «Recreativa CRT» en Admin -> 🎨 Carteles: marquesina luminosa «GAME OVER NIGHTS», pantalla CRT con scanlines, los 2 escudos, muñequitos pixel-art, los puntos reales del equipo local sacados de la clasificación, joystick rojo y 2 jugadores de espaldas con vuestra camiseta negra/magenta y su nombre y dorsal elegidos."
   ]
 }
