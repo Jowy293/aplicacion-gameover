@@ -11,15 +11,15 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=72";
+} from "./js/utils.js?v=73";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor, createOver365Engine,
-} from "./js/over365.js?v=72";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=72";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=72";
-import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=72";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=72";
-import { STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=72";
+} from "./js/over365.js?v=73";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=73";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=73";
+import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=73";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=73";
+import { STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=73";
 
 window.__gofcBooted = true;
 
@@ -225,7 +225,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "72";
+const APP_VERSION = "73";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -585,7 +585,7 @@ function paint() {
   if (ready && S.tab === "tacticas") bindTacticsBoard({ S, render });
   if (ready && S.tab === "admin" && S.adminTab === "carteles") {
     const cv = document.getElementById("posterCanvas");
-    if (cv) renderPosterCanvas(cv, { S, sortedPlayers, isStaff, teamCrest });
+    if (cv) renderPosterCanvas(cv, { S, sortedPlayers, isStaff, teamCrest, pname, matchRatings });
   }
   if (ready && viewKey !== lastViewKey) {
     lastViewKey = viewKey;
@@ -2511,7 +2511,7 @@ function viewAdmin() {
 }
 
 function adminPosters() {
-  return renderPosterAdminView({ S, sortedPlayers, isStaff });
+  return renderPosterAdminView({ S, sortedPlayers, isStaff, pname, matchRatings });
 }
 
 function adminLab() {
@@ -3341,6 +3341,21 @@ document.addEventListener("click", async (e) => {
         const tb = ensureTacticsState(S, sortedPlayers, isStaff);
         const ok = await exportTacticsPng(tb.playName);
         if (ok) toast("📸 Imagen de la pizarra guardada");
+        return;
+      }
+      case "poster-mode": {
+        if (!isAdmin()) return;
+        const st = defaultPosterState(S, sortedPlayers, isStaff);
+        st.mode = b.dataset.k;
+        return render();
+      }
+      case "chronicle-copy": {
+        if (!isAdmin()) return;
+        const ta = document.getElementById("chronicleBox");
+        if (ta?.value) {
+          await navigator.clipboard?.writeText(ta.value).catch(() => {});
+          toast("📋 Crónica copiada y lista para Instagram / WhatsApp");
+        }
         return;
       }
       case "poster-style": {

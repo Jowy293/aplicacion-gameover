@@ -1,8 +1,9 @@
 {
-  "version": "72",
+  "version": "73",
   "iconsVersion": "4",
-  "notes": "10 escenas HD en Admin -> 🎨 Carteles: añadidos Diario Deportivo, Fuego vs Hielo, Estreno de Cine y Cómic Pop-Art",
+  "notes": "Nuevo modo 🏁 Post-Partido en Admin -> 🎨 Carteles: cartel automático según resultado (LEVEL CLEARED / EMPATE / CONTINUE?) con goleadores y tarjetas + generador de crónica editable en 3 tonos",
   "changes": [
-    "🎨 10 escenas distintas para carteles Matchday HD: 🏆 Oro (5), 🌴 Vice City (6), 👥 Convocatoria (8), 🌌 Champions (5), 🕹️ Arcade (4), 📰 Diario Deportivo (5), 🔥 Fuego/Hielo (6), 🎬 Estreno de Cine (4), ⚡ Cómic Pop-Art (6) y 🦍 DK vs Mascota."
+    "🏁 Nuevo modo Post-Partido en Admin -> 🎨 Carteles: genera automáticamente el cartel HD de resultado adaptado a Victoria («LEVEL CLEARED!»), Empate o Derrota («CONTINUE? · SÓLO HEMOS PERDIDO UNA VIDA. NOS QUEDAN CRÉDITOS.») con marcador, goleadores, tarjetas y retratos de los protagonistas.",
+    "📝 Crónica automática editable leyendo goles, tarjetas y MVP reales del acta en 3 tonos (🎮 Gamer, 🎙️ Manolo y Paco, 🔥 Épica) lista para añadir vuestras anécdotas y copiar con 1 toque."
   ]
 }

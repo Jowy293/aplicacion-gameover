@@ -8,7 +8,7 @@
 //   - champions: 🌌 Noche de Champions (5 jugadores en abanico + broadcast)
 //   - squad:     👥 Convocatoria 8 (8 jugadores en 4x2)
 // =====================================================================
-import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=72";
+import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=73";
 
 export const STYLE_MAX_PLAYERS = {
   gold: 5, vice: 6, squad: 8, champions: 5, arcade: 4, arena: 0,
@@ -157,7 +157,10 @@ export function defaultPosterState(S, sortedPlayers, isStaff) {
     || S.matches[S.matches.length - 1];
   const pool = sortedPlayers().filter((p) => !isStaff(p) && /^\d+$/.test(String(p.number || "").trim())).map((p) => p.id);
   S.posterState = {
+    mode: "previa",    // previa | post
     matchId: nextM?.id || "",
+    postMatchId: [...S.matches].reverse().find((m) => m.golesGO != null && m.golesRival != null)?.id || "",
+    tone: "gamer",     // gamer | manolo | epica
     style: "gold",
     format: "post",
     players: pool.slice(0, 8),
@@ -197,9 +200,254 @@ export function buildAiPromptForMatch(m) {
   return `Epic sports matchday illustration (4:5 vertical) inside a dark stormy Roman Colosseum at night with glowing cracks of orange lava on the arena floor and lightning bolts in the dark clouds. On the left stands a muscular heroic cartoon-realistic gorilla (Donkey Kong style) wearing a black futsal jersey with magenta crackle sleeves and a red tie, engulfed in golden fire aura. On the right stands ${mascot}, ready for battle. A futsal ball sits between them. Leave clean dark space at the top 25% for club crests and bottom 18% for match date. NO text, NO logos.`;
 }
 
+export function buildMatchChronicle(m, ctxApp, tone = "gamer") {
+  if (!m || m.golesGO == null || m.golesRival == null) return "";
+  const { S, pname, matchRatings } = ctxApp;
+  const us = Number(m.golesGO), them = Number(m.golesRival);
+  const res = us > them ? "win" : us < them ? "loss" : "draw";
+  const left = m.isHome !== false ? `GAME OVER ALCOY ${us}-${them} ${String(m.rival || "").toUpperCase()}` : `${String(m.rival || "").toUpperCase()} ${them}-${us} GAME OVER ALCOY`;
+  const jTxt = m.jornada ? `Jornada ${m.jornada}` : "Liga Comarcal";
+  const d = toDate(m.date);
+  const venue = m.venue || "la pista";
+
+  // Goleadores y tarjetas reales
+  const scorers = Object.entries(m.goals || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+  const cards = Object.entries(m.cards || {}).filter(([, c]) => (c?.y || 0) > 0 || (c?.r || 0) > 0);
+  const rats = matchRatings ? matchRatings(m.id) : {};
+  const mvpEntry = Object.entries(rats).filter(([, v]) => v.avg != null).sort((a, b) => b[1].avg - a[1].avg)[0];
+  const mvpName = mvpEntry ? pname(mvpEntry[0]) : null;
+  const mvpScore = mvpEntry ? mvpEntry[1].avg.toFixed(1).replace(".", ",") : null;
+
+  // Buscar minutos del acta en S.leagueCal si están guardados
+  let actaMins = [];
+  if (m.matchUrl && S.leagueCal?.jornadas) {
+    for (const j of S.leagueCal.jornadas) {
+      const lm = (j.matches || []).find((x) => x.url === m.matchUrl);
+      if (lm?.acta) {
+        const goList = m.isHome !== false ? lm.acta.home : lm.acta.away;
+        if (Array.isArray(goList)) actaMins = goList;
+        break;
+      }
+    }
+  }
+
+  const lines = [];
+  if (tone === "manolo") {
+    lines.push(`🎮 ${left} 🎮`);
+    lines.push(res === "win" ? `LEVEL CLEARED! 🏆` : res === "draw" ? `EMPATE EN LA PISTA ⚖️` : `INSERT COIN 🪙`);
+    lines.push(``);
+    lines.push(`—Manolo, ¿qué tenemos hoy en ${venue}?`);
+    lines.push(res === "win"
+      ? `—Fútbol champagne, Paco. Victoria de las que saben a gloria en la ${jTxt}.`
+      : res === "draw"
+      ? `—Un punto trabajado con sudor y tensión hasta el último segundo, Paco.`
+      : `—Goles, tarjetas y drama, Paco. Un día normal en la oficina del Game Over.`);
+  } else if (tone === "epica") {
+    lines.push(`🔥🏁 ${left} 🏁🔥`);
+    lines.push(`${jTxt.toUpperCase()} · ${d ? cap(fmtDay(d)) : ""} · ${venue}`);
+    lines.push(``);
+    lines.push(res === "win"
+      ? `¡VICTORIA DE EQUIPO! Sumamos +3 puntos clave tras un partidazo ante ${m.rival}.`
+      : res === "draw"
+      ? `Reparto de puntos en un duelo muy intenso frente a ${m.rival}.`
+      : `Luchamos hasta el pitido final ante ${m.rival}, pero esta vez no cayó de nuestro lado.`);
+  } else {
+    lines.push(`🎮 ${left} 🎮`);
+    lines.push(res === "win" ? `🏆 LEVEL CLEARED! +3 PTS` : res === "draw" ? `⚖️ MATCH TIED · +1 PT` : `🪙 CONTINUE? INSERT COIN`);
+    lines.push(``);
+    lines.push(res === "win"
+      ? `Partida completada en ${venue} (${jTxt}). ¡El Game Over FC impone su ley en la pista! 🔥`
+      : res === "draw"
+      ? `Empate de infarto en ${venue} (${jTxt}). Ni un paso atrás ante ${m.rival}. 💪`
+      : `Batalla dura en ${venue} (${jTxt}) frente a ${m.rival}. Toca recargar energía y volver más fuertes.`);
+  }
+
+  lines.push(``);
+  if (scorers.length) {
+    lines.push(`⚽ *Goles del Game Over FC:*`);
+    for (const [pid, n] of scorers) {
+      const nm = pname(pid);
+      const extra = n >= 3 ? " 🔥 ¡HAT-TRICK!" : n === 2 ? " ⚡ ¡Doblete!" : "";
+      lines.push(`• ⚽ ${nm}${n > 1 ? ` (×${n})` : ""}${extra}`);
+    }
+  } else {
+    lines.push(`⚽ Nos faltó el gol esta vez, ¡la próxima entran todas!`);
+  }
+
+  if (cards.length) {
+    lines.push(``);
+    lines.push(`📋 *Tarjetas (para que nadie se quede sin cromo):*`);
+    for (const [pid, c] of cards) {
+      const ic = `${c.y ? "🟨".repeat(c.y) : ""}${c.r ? "🟥".repeat(c.r) : ""}`;
+      lines.push(`• ${ic} ${pname(pid)}`);
+    }
+  }
+
+  if (mvpName) {
+    lines.push(``);
+    lines.push(`⭐ *MVP del vestuario:* ${mvpName} (${mvpScore}/10)`);
+  }
+
+  if (m.actaPlayers?.length) {
+    lines.push(`👥 *Convocados en acta:* ${m.actaPlayers.length} jugadores`);
+  }
+
+  lines.push(``);
+  lines.push(`📝 [Añade aquí tus anécdotas del partido…]`);
+  lines.push(``);
+  if (res === "win") {
+    lines.push(`¡Seguimos sumando! HIGH SCORE 🦍🏆🔥`);
+  } else if (res === "draw") {
+    lines.push(`Punto a punto se hace el camino. ¡A por la siguiente jornada! 🦍⚽`);
+  } else {
+    lines.push(`Perdimos una vida, no la partida. Nos quedan créditos 🦍🪙`);
+    lines.push(`CONTINUE? ✅ LEEEETSGOOOO 🔥`);
+  }
+  lines.push(`#GameOverFC #FutbolSala #Alcoy #LigaComarcal #${jTxt.replace(/\s+/g, "")}`);
+  return lines.join("\n");
+}
+
+async function renderPostMatchCanvas(canvas, ctxApp) {
+  const { S, sortedPlayers, isStaff, teamCrest, pname, matchRatings } = ctxApp;
+  const st = defaultPosterState(S, sortedPlayers, isStaff);
+  const played = [...S.matches].filter((x) => x.golesGO != null && x.golesRival != null).reverse();
+  const m = played.find((x) => x.id === st.postMatchId) || played[0];
+  if (!m || !canvas) return;
+
+  const W = 1080;
+  const H = st.format === "story" ? 1920 : 1350;
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  try { await document.fonts.ready; } catch (_) {}
+
+  const us = Number(m.golesGO), them = Number(m.golesRival);
+  const res = us > them ? "win" : us < them ? "loss" : "draw";
+  const isHome = m.isHome !== false;
+  const leftScore = isHome ? us : them;
+  const rightScore = isHome ? them : us;
+  const leftName = isHome ? "GAME OVER ALCOY" : String(m.rival || "").toUpperCase();
+  const rightName = isHome ? String(m.rival || "").toUpperCase() : "GAME OVER ALCOY";
+
+  const goCrest = (await loadImg("icons/logo.png?v=5")) || (await loadImg("crests/game-over-fc.png"));
+  const rivCrest = await loadImg(m.crest || teamCrest(m.rival));
+  const leftCrest = isHome ? goCrest : rivCrest;
+  const rightCrest = isHome ? rivCrest : goCrest;
+
+  // Fondo según resultado
+  const bgImg = await loadImg(res === "loss" ? "posters/bg-arcade.jpg?v=69" : "posters/bg-stadium.jpg?v=69");
+  if (bgImg) drawCover(ctx, bgImg, 0, 0, W, H, false);
+  const ov = ctx.createLinearGradient(0, 0, 0, H);
+  if (res === "win") {
+    ov.addColorStop(0, "rgba(4, 24, 14, 0.72)"); ov.addColorStop(0.55, "rgba(6, 36, 20, 0.62)"); ov.addColorStop(1, "rgba(4, 14, 10, 0.94)");
+  } else if (res === "draw") {
+    ov.addColorStop(0, "rgba(6, 16, 36, 0.78)"); ov.addColorStop(0.55, "rgba(10, 28, 56, 0.66)"); ov.addColorStop(1, "rgba(4, 10, 22, 0.94)");
+  } else {
+    ov.addColorStop(0, "rgba(14, 6, 22, 0.78)"); ov.addColorStop(0.55, "rgba(48, 10, 24, 0.66)"); ov.addColorStop(1, "rgba(10, 4, 12, 0.96)");
+  }
+  ctx.fillStyle = ov; ctx.fillRect(0, 0, W, H);
+
+  const accent = res === "win" ? "#28e07f" : res === "draw" ? "#38bdf8" : "#ffb703";
+  const topY = st.format === "story" ? 130 : 42;
+
+  // Marcador superior estilo arcade/broadcast
+  ctx.save();
+  roundRectPath(ctx, 44, topY, W - 88, 134, 22);
+  ctx.fillStyle = "rgba(8, 12, 20, 0.9)"; ctx.fill();
+  ctx.lineWidth = 4; ctx.strokeStyle = accent; ctx.stroke();
+  ctx.restore();
+
+  drawCrestMedallion(ctx, leftCrest, 126, topY + 67, 68, accent, "#0b1118");
+  drawCrestMedallion(ctx, rightCrest, W - 126, topY + 67, 68, accent, "#0b1118");
+
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "900 78px 'Bebas Neue', Impact, sans-serif";
+  ctx.fillText(`${leftScore}  -  ${rightScore}`, W / 2, topY + 86);
+  ctx.font = "800 22px 'Inter', sans-serif";
+  ctx.fillStyle = "#cfd9e0";
+  ctx.textAlign = "left"; ctx.fillText(leftName.slice(0, 17), 210, topY + 75);
+  ctx.textAlign = "right"; ctx.fillText(rightName.slice(0, 17), W - 210, topY + 75);
+  ctx.restore();
+
+  // Gran titular según resultado (LEVEL CLEARED! / EMPATE / CONTINUE?)
+  const headY = topY + 258;
+  const headline = res === "win" ? "LEVEL CLEARED!" : res === "draw" ? "EMPATE EN PISTA" : "CONTINUE?";
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.font = "900 144px 'Bebas Neue', Impact, sans-serif";
+  ctx.lineWidth = 14; ctx.strokeStyle = "#080b10";
+  ctx.shadowColor = accent; ctx.shadowBlur = 18;
+  const hG = ctx.createLinearGradient(0, headY - 120, 0, headY + 10);
+  if (res === "win") { hG.addColorStop(0, "#d8ffea"); hG.addColorStop(0.5, "#28e07f"); hG.addColorStop(1, "#0b8a4b"); }
+  else if (res === "draw") { hG.addColorStop(0, "#e0f6ff"); hG.addColorStop(0.5, "#38bdf8"); hG.addColorStop(1, "#0369a1"); }
+  else { hG.addColorStop(0, "#fff5b8"); hG.addColorStop(0.5, "#ffb703"); hG.addColorStop(1, "#e85d04"); }
+  ctx.strokeText(headline, W / 2, headY);
+  ctx.fillStyle = hG; ctx.fillText(headline, W / 2, headY);
+  ctx.restore();
+
+  // Elegir protagonistas reales del partido: goleadores + MVP + convocados del acta
+  const scorers = Object.entries(m.goals || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+  const rats = matchRatings ? matchRatings(m.id) : {};
+  const mvpIds = Object.entries(rats).filter(([, v]) => v.avg != null).sort((a, b) => b[1].avg - a[1].avg).map(([pid]) => pid);
+  const acta = Array.isArray(m.actaPlayers) ? m.actaPlayers : [];
+  const heroIds = [...new Set([...scorers.map(([pid]) => pid), ...mvpIds, ...acta])].filter((pid) => S.players.has(pid)).slice(0, 4);
+  const heroObjs = heroIds.map((id) => S.players.get(id)).filter(Boolean);
+  const heroImgs = await Promise.all(heroIds.map(loadPlayerImg));
+
+  const gridTop = headY + 30;
+  const gridH = H - gridTop - (st.format === "story" ? 490 : 370);
+  const cols = Math.max(1, heroObjs.length);
+  drawPlayerGrid(ctx, heroImgs, heroObjs, {
+    x: 44, y: gridTop, w: W - 88, h: gridH, cols, rows: 1, gap: 14,
+    borders: [accent, "#e6196b"], fadeColor: "rgba(8, 10, 16, 0.9)",
+  });
+
+  // Caja de goleadores + tarjetas
+  const infoY = gridTop + gridH + 22;
+  const infoH = 175;
+  ctx.save();
+  roundRectPath(ctx, 44, infoY, W - 88, infoH, 20);
+  ctx.fillStyle = "rgba(8, 12, 20, 0.9)"; ctx.fill();
+  ctx.lineWidth = 3; ctx.strokeStyle = accent; ctx.stroke();
+  ctx.textAlign = "center";
+  const goalLine = scorers.length
+    ? "⚽ " + scorers.map(([pid, n]) => `${pname(pid)}${n > 1 ? " ×" + n : ""}`).join("  ·  ")
+    : "⚽ Sin goles a favor en este partido";
+  const cardEntries = Object.entries(m.cards || {}).filter(([, c]) => (c?.y || 0) > 0 || (c?.r || 0) > 0);
+  const cardLine = cardEntries.length
+    ? cardEntries.map(([pid, c]) => `${c.y ? "🟨".repeat(c.y) : ""}${c.r ? "🟥".repeat(c.r) : ""} ${pname(pid)}`).join("   ")
+    : "✅ Juego limpio · Sin tarjetas";
+
+  ctx.fillStyle = "#ffffff"; ctx.font = "800 30px 'Inter', sans-serif";
+  ctx.fillText(goalLine.slice(0, 52), W / 2, infoY + 62);
+  ctx.fillStyle = "#ffd166"; ctx.font = "700 24px 'Inter', sans-serif";
+  ctx.fillText(cardLine.slice(0, 58), W / 2, infoY + 112);
+  ctx.fillStyle = "#9fb3c8"; ctx.font = "700 21px 'Inter', sans-serif";
+  ctx.fillText(`${m.jornada ? "JORNADA " + m.jornada + " · " : ""}${m.venue || "LIGA COMARCAL ALCOY"}`.toUpperCase().slice(0, 62), W / 2, infoY + 150);
+  ctx.restore();
+
+  // Lema final estilo @gameoveralcoy
+  const footY = H - (st.format === "story" ? 120 : 54);
+  const footTxt = res === "win"
+    ? "¡VICTORIA! +3 PUNTOS AL MARCADOR · HIGH SCORE"
+    : res === "draw"
+    ? "UN PUNTO TRABAJADO · ¡A SEGUIR SUMANDO!"
+    : "SÓLO HEMOS PERDIDO UNA VIDA. NOS QUEDAN CRÉDITOS.";
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.font = "900 48px 'Bebas Neue', Impact, sans-serif";
+  ctx.fillStyle = accent;
+  ctx.shadowColor = "rgba(0,0,0,0.9)"; ctx.shadowBlur = 12;
+  ctx.fillText(footTxt, W / 2, footY);
+  ctx.restore();
+}
+
 export async function renderPosterCanvas(canvas, ctxApp) {
   const { S, sortedPlayers, isStaff, teamCrest } = ctxApp;
   const st = defaultPosterState(S, sortedPlayers, isStaff);
+  if (st.mode === "post") return renderPostMatchCanvas(canvas, ctxApp);
   const m = S.matches.find((x) => x.id === st.matchId) || S.matches[0];
   if (!m || !canvas) return;
 
@@ -812,7 +1060,64 @@ export async function renderPosterCanvas(canvas, ctxApp) {
 export function renderPosterAdminView(ctx) {
   const { S, sortedPlayers, isStaff } = ctx;
   const st = defaultPosterState(S, sortedPlayers, isStaff);
+  const mode = st.mode || "previa";
   const matches = [...S.matches].sort((a, b) => (a.jornada || 99) - (b.jornada || 99));
+  const playedMatches = matches.filter((m) => m.golesGO != null && m.golesRival != null).reverse();
+
+  const modeTabs = `<div class="subtabs" style="margin-bottom:10px">
+    <button type="button" class="btn sm ${mode === "previa" ? "on" : ""}" data-act="poster-mode" data-k="previa">📣 Previa Matchday (10 escenas)</button>
+    <button type="button" class="btn sm ${mode === "post" ? "on" : ""}" data-act="poster-mode" data-k="post">🏁 Post-Partido (Resultado + Crónica)</button>
+  </div>`;
+
+  if (mode === "post") {
+    const pm = playedMatches.find((m) => m.id === st.postMatchId) || playedMatches[0];
+    if (!pm) return `${modeTabs}<div class="card empty">Todavía no hay partidos terminados con resultado para generar crónica.</div>`;
+    const chronicle = buildMatchChronicle(pm, ctx, st.tone || "gamer");
+    const res = pm.golesGO > pm.golesRival ? "🏆 VICTORIA · LEVEL CLEARED" : pm.golesGO < pm.golesRival ? "🪙 DERROTA · CONTINUE?" : "⚖️ EMPATE";
+    return `${modeTabs}
+      <div class="card hero">
+        <div class="row-between"><h3>🏁 Cartel y Crónica Post-Partido</h3><span class="tag gold">${res}</span></div>
+        <p class="muted small" style="margin:4px 0 10px">Genera automáticamente el cartel con el marcador, goleadores y estética según el resultado (Victoria / Empate / Continue?) + crónica base editable lista para Instagram.</p>
+        <label>Partido terminado</label>
+        <select data-poster-field="postMatchId">
+          ${playedMatches.map((m) => `<option value="${esc(m.id)}" ${m.id === pm.id ? "selected" : ""}>${m.jornada ? "J" + m.jornada + " · " : ""}${m.isHome !== false ? "vs" : "@"} ${esc(m.rival)} (${m.golesGO}-${m.golesRival})</option>`).join("")}
+        </select>
+        <div class="row2" style="margin-top:8px">
+          <div>
+            <label>Formato imagen</label>
+            <select data-poster-field="format">
+              <option value="post" ${st.format === "post" ? "selected" : ""}>📸 Post IG 4:5 (1080×1350)</option>
+              <option value="story" ${st.format === "story" ? "selected" : ""}>📱 Historia / WhatsApp 9:16</option>
+            </select>
+          </div>
+          <div>
+            <label>Tono de la crónica</label>
+            <select data-poster-field="tone">
+              <option value="gamer" ${(st.tone || "gamer") === "gamer" ? "selected" : ""}>🎮 Gamer (Game Over)</option>
+              <option value="manolo" ${st.tone === "manolo" ? "selected" : ""}>🎙️ Manolo y Paco</option>
+              <option value="epica" ${st.tone === "epica" ? "selected" : ""}>🔥 Épica / Club</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="text-align:center">
+        <canvas id="posterCanvas" class="poster-canvas"></canvas>
+        <div class="acts" style="margin-top:12px">
+          <button type="button" class="btn primary block" data-act="poster-dl">⬇️ Descargar cartel de resultado HD (PNG)</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row-between" style="margin-bottom:6px">
+          <h3>📝 Crónica automática (editable)</h3>
+          <button type="button" class="btn sm gold" data-act="chronicle-copy">📋 Copiar crónica</button>
+        </div>
+        <p class="muted small" style="margin:0 0 8px">Revisa los goles y tarjetas ya rellenados y añade tus anécdotas del partido antes de copiarla.</p>
+        <textarea id="chronicleBox" rows="14" style="width:100%;font-size:13px;line-height:1.45">${esc(chronicle)}</textarea>
+      </div>`;
+  }
+
   const curM = matches.find((m) => m.id === st.matchId) || matches[0];
   const pool = sortedPlayers().filter((p) => !isStaff(p) && /^\d+$/.test(String(p.number || "").trim()));
   const rivalMascot = RIVAL_MASCOTS[slug(curM?.rival || "")]?.name;
@@ -829,7 +1134,7 @@ export function renderPosterAdminView(ctx) {
     ["arena", "🦍 DK vs Mascota"],
   ];
 
-  return `
+  return `${modeTabs}
     <div class="card hero">
       <div class="row-between">
         <h3>🎨 Generador de carteles Matchday</h3>
