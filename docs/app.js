@@ -222,7 +222,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "61";
+const APP_VERSION = "63";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -337,11 +337,11 @@ function renderWelcome() {
   const p = me();
   if (!p) return;
   const prof = getPlayerProfile(p);
-  const hasPhoto = !isStaff(p) && /^\d+$/.test(String(p.number || "").trim());
+  const hasPhoto = (!isStaff(p) && /^\d+$/.test(String(p.number || "").trim())) || p.id === "toni-dt";
   const sub = isStaff(p)
     ? `${esc(p.position)} · GAME OVER FC`
     : `Dorsal #${esc(p.number)} · ${esc(prof.posFull)} (${esc(prof.pos)}) · GAME OVER FC`;
-  const imgJpg = `players/${p.id}.jpg?v=59`;
+  const imgJpg = `players/${p.id}.jpg?v=62`;
   const imgWebp = `players/${p.id}.webp`;
   $app.innerHTML = `
     <div class="welcome-screen">
@@ -2280,8 +2280,10 @@ function playerModal(pid) {
   const r = seasonRatings()[pid];
   const att = S.matches.filter((m) => toDate(m.pollDeadline) && toDate(m.pollDeadline) < new Date());
   const went = att.filter((m) => m.votes?.[pid] === "si").length;
-  const fifa = !isStaff(p) ? fifaCardHtml({ S, resultOf, seasonRatings, playerGoals, cardsTable, playerWallet }, pid) : "";
+  const fifa = (!isStaff(p) || pid === "toni-dt") ? fifaCardHtml({ S, resultOf, seasonRatings, playerGoals, cardsTable, playerWallet }, pid) : "";
   openModal(`<div class="profile">${fifa || jersey(p)}
+  openModal(`<div class="modal-topbar"><button type="button" class="btn sm" data-act="close">‹ Atrás</button><button type="button" class="btn sm ghost" data-act="close" aria-label="Cerrar">✕</button></div>
+    <div class="profile">${fifa || jersey(p)}
     <h2 style="margin-top:6px">${esc(p.fullName || p.name)}</h2>
     <div class="muted">${isStaff(p) ? esc(p.position) : "Dorsal " + esc(p.number)} · GAME OVER FC</div>
     ${(() => { const c = cardsTable().find(([x]) => x === pid)?.[1]; return c ? `<div style="margin-top:6px">🟨 ${c.y} · 🟥 ${c.r}</div>` : ""; })()}
@@ -2312,7 +2314,7 @@ function viewProfile() {
     (S.ratings.get(m.id) || []).filter((r) => r.comments?.[S.me]).map((r) => ({ m, text: r.comments[S.me], score: r.scores?.[S.me] }))).slice(0, 15);
   return `${back}${notifBanner()}
     <div class="card profile hero">
-      ${!isStaff(p) ? fifaCardHtml({ S, resultOf, seasonRatings, playerGoals, cardsTable, playerWallet }, S.me) : jersey(p)}
+      ${(!isStaff(p) || S.me === "toni-dt") ? fifaCardHtml({ S, resultOf, seasonRatings, playerGoals, cardsTable, playerWallet }, S.me) : jersey(p)}
       <h2 style="margin-top:8px">${esc(p.fullName || p.name)}</h2>
       <div class="muted">${isStaff(p) ? esc(p.position) : "Dorsal " + esc(p.number)} · GAME OVER FC ${p.role === "admin" ? ` · <span class="tag gold">ADMIN</span>` : ""}</div>
       <div class="stats">
@@ -3600,6 +3602,7 @@ document.addEventListener("change", (e) => {
 });
 document.addEventListener("input", (e) => { if (e.target.name?.startsWith("g_") || e.target.name === "golesGO") updateGoalSum(); });
 
+$modal.addEventListener("click", (e) => { if (e.target === $modal) $modal.close(); });
 $modal.addEventListener("close", () => {
   S.openMatch = null;
   if (pendingUpdate) { const u = pendingUpdate; pendingUpdate = null; applyFullUpdate(u); }

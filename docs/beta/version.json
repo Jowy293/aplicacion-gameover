@@ -1,10 +1,9 @@
 {
-  "version": "61",
+  "version": "63",
   "iconsVersion": "4",
-  "notes": "Clasificación renovada estilo profesional: resumen de Game Over FC arriba y tabla completa con PTS, PJ, G, E, P, GF, GC, DG y racha con columna de equipo fija",
+  "notes": "Barra fija superior con botón «‹ Atrás» y «✕» al abrir el perfil de cualquier jugador + cierre al tocar fuera de la ventana",
   "changes": [
-    "🏆 Nueva tarjeta resumen de Game Over FC encima de la clasificación (posición, distancia al líder, G-E-P, GF, GC y DG).",
-    "📊 Tabla completa con todas las columnas: #, Equipo + racha, PTS, PJ, G, E, P, GF (verde), GC (rosa) y DG (verde/rojo).",
-    "📱 Columna de # y Equipo fija al deslizar horizontalmente en móvil para no perder nunca de vista cada equipo."
+    "⬅️ Nuevo botón fijo «‹ Atrás» y «✕» arriba al entrar en el perfil de cualquier jugador (siempre visible incluso al hacer scroll).",
+    "👆 Ahora también puedes cerrar cualquier ventana tocando fuera de ella."
   ]
 }

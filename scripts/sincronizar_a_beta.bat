@@ -7,7 +7,7 @@ echo   GAME OVER FC - Copiar app oficial a entorno BETA
 echo =========================================================
 echo.
 echo Copiando docs\ -> docs\beta\ (sin tocar produccion)...
-robocopy "docs" "docs\beta" /MIR /XD "docs\beta" /NFL /NDL /NJH /NJS >nul
+robocopy "docs" "docs\beta" /MIR /XD "beta" /NFL /NDL /NJH /NJS >nul
 
 powershell -NoProfile -Command "$sw = 'docs\beta\sw.js'; if (Test-Path $sw) { (Get-Content $sw -Raw) -replace 'const CACHE = \"gofc-v', 'const CACHE = \"gofc-beta-v' | Set-Content $sw -NoNewline }; $m = 'docs\beta\manifest.json'; if (Test-Path $m) { (Get-Content $m -Raw) -replace '\"Game Over FC\"', '\"Game Over FC (BETA)\"' | Set-Content $m -NoNewline }"
 

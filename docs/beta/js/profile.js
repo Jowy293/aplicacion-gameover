@@ -19,19 +19,22 @@ export const PLAYER_PROFILES = {
   "mauro-el-moo-28": { pos: "PIV", posFull: "Pívot", pose: "pose-hype", tag: "Potencia" },
   "marc-30": { pos: "ALA", posFull: "Ala", pose: "pose-ear", tag: "Eléctrico" },
   "mario-51": { pos: "CIE", posFull: "Cierre", pose: "pose-mind", tag: "Guerrero" },
+  "toni-dt": { pos: "DT", posFull: "Entrenador", pose: "pose-lead", tag: "Míster", coach: true },
 };
 
 export function getPlayerProfile(p) {
   if (!p) return { pos: "UNI", posFull: "Universal", pose: "pose-hero", tag: "Club", gk: false };
   const base = PLAYER_PROFILES[p.id];
-  const isGK = !!(base?.gk || p.position === "Portero" || p.role === "goalkeeper");
-  if (base) return { ...base, gk: isGK, pos: isGK ? "POR" : base.pos, posFull: isGK ? "Portero" : base.posFull };
+  const isCoachP = !!(base?.coach || p.position === "Entrenador" || p.role === "coach");
+  const isGK = !isCoachP && !!(base?.gk || p.position === "Portero" || p.role === "goalkeeper");
+  if (base) return { ...base, gk: isGK, coach: isCoachP, pos: isCoachP ? "DT" : isGK ? "POR" : base.pos, posFull: isCoachP ? "Entrenador" : isGK ? "Portero" : base.posFull };
   return {
-    pos: isGK ? "POR" : p.position === "Fotógrafo" ? "FOT" : p.position === "Entrenador" ? "DT" : "UNI",
-    posFull: isGK ? "Portero" : (p.position || "Universal"),
-    pose: isGK ? "pose-gk" : "pose-hero",
-    tag: isGK ? "Portero" : (p.position || "Club"),
+    pos: isCoachP ? "DT" : isGK ? "POR" : p.position === "Fotógrafo" ? "FOT" : "UNI",
+    posFull: isCoachP ? "Entrenador" : isGK ? "Portero" : (p.position || "Universal"),
+    pose: isCoachP ? "pose-lead" : isGK ? "pose-gk" : "pose-hero",
+    tag: isCoachP ? "Míster" : isGK ? "Portero" : (p.position || "Club"),
     gk: isGK,
+    coach: isCoachP,
   };
 }
 
@@ -44,6 +47,7 @@ export function computeFifaStats(ctx, pid) {
 
   const meta = getPlayerProfile(p);
   const isGK = !!meta.gk;
+  const isCoachP = !!meta.coach;
 
   const played = S.matches.filter(resultOf);
   const totalPlayed = Math.max(1, played.length);
@@ -72,7 +76,21 @@ export function computeFifaStats(ctx, pid) {
   const seed = (Number(String(p.number).replace(/\D/g, "")) || 7) % 5;
 
   let stats;
-  if (isGK) {
+  if (isCoachP) {
+    const wins = played.filter((m) => (m.golesGO ?? 0) > (m.golesRival ?? 0)).length;
+    const teamGF = played.reduce((a, m) => a + (m.golesGO ?? 0), 0);
+    const teamGC = played.reduce((a, m) => a + (m.golesRival ?? 0), 0);
+    const TAC = clamp(82 + wins * 2.5 + played.length * 0.6, 80, 96);
+    const MOT = clamp(84 + tPct * 10 + mPct * 4, 82, 97);
+    const ATA = clamp(76 + (teamGF / totalPlayed) * 4.5, 74, 95);
+    const DEF = clamp(84 - (teamGC / totalPlayed) * 2.5 + wins * 2, 72, 94);
+    const GES = clamp(83 + played.length * 1.1 + tYes * 0.8, 80, 96);
+    const EXP = clamp(85 + wins * 1.5, 82, 96);
+    stats = [
+      ["TÁC", TAC], ["MOT", MOT], ["ATA", ATA],
+      ["DEF", DEF], ["GES", GES], ["EXP", EXP],
+    ];
+  } else if (isGK) {
     const gcAvg = myMatches.length ? myMatches.reduce((a, m) => a + (m.golesRival ?? 3), 0) / myMatches.length : 3;
     const defBonus = clamp((4.5 - gcAvg) * 5, -6, 10);
     const EST = clamp(68 + (avgR - 5) * 4.2 + defBonus + seed, 66, 95);
@@ -99,9 +117,9 @@ export function computeFifaStats(ctx, pid) {
   }
 
   const ovr = clamp(stats.reduce((a, [, v]) => a + v, 0) / 6 + (avgR >= 7.8 ? 2 : 0), 66, 95);
-  const tier = ovr >= 86 ? "totw" : ovr >= 80 ? "gold" : ovr >= 74 ? "silver" : "bronze";
-  const tierLabel = tier === "totw" ? "TOTW ÉLITE" : tier === "gold" ? "ORO BRILLANTE" : tier === "silver" ? "PLATA PRO" : "CLUB";
-  const hasPhoto = /^\d+$/.test(String(p.number || "").trim());
+  const tier = (isCoachP || ovr >= 86) ? "totw" : ovr >= 80 ? "gold" : ovr >= 74 ? "silver" : "bronze";
+  const tierLabel = isCoachP ? "MÍSTER ICONO" : tier === "totw" ? "TOTW ÉLITE" : tier === "gold" ? "ORO BRILLANTE" : tier === "silver" ? "PLATA PRO" : "CLUB";
+  const hasPhoto = /^\d+$/.test(String(p.number || "").trim()) || pid === "toni-dt";
 
   return { p, meta, isGK, stats, ovr, tier, tierLabel, hasPhoto, pj, goals, avgR };
 }
@@ -110,7 +128,7 @@ export function fifaCardHtml(ctx, pid, { replayBtn = true } = {}) {
   const f = computeFifaStats(ctx, pid);
   if (!f) return "";
   const { p, meta, stats, ovr, tier, tierLabel, hasPhoto } = f;
-  const imgJpg = `players/${pid}.jpg?v=59`;
+  const imgJpg = `players/${pid}.jpg?v=62`;
   const imgWebp = `players/${pid}.webp`;
   const left = stats.slice(0, 3);
   const right = stats.slice(3, 6);

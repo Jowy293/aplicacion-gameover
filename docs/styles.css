@@ -1068,3 +1068,4 @@ dialog { position: fixed; }
 .clas-pro td.gc { color: #ffb3c4; font-weight: 600; }
 .dg-pos { color: #28e07f !important; font-weight: 700; }
 .dg-neg { color: #ff6b8b !important; font-weight: 700; }
+.modal-topbar { position: sticky; top: -18px; z-index: 20; display: flex; align-items: center; justify-content: space-between; margin: -18px -18px 10px; padding: 10px 14px; background: rgba(11, 28, 20, .92); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid rgba(255, 255, 255, .1); }
