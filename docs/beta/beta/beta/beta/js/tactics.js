@@ -57,7 +57,7 @@ const RIVAL_DEFAULT = [
 export function ensureTacticsState(S, sortedPlayers, isStaff) {
   if (S.tacticsBoard) return S.tacticsBoard;
   const fieldPlayers = sortedPlayers().filter((p) => !isStaff(p));
-  const gk = fieldPlayers.find((p) => p.position === "Portero" || p.id === "sinuhe-11") || fieldPlayers[0];
+  const gk = fieldPlayers.find((p) => p.position === "Portero" || p.role === "goalkeeper" || ["sinuhe-11", "llorens-19"].includes(p.id)) || fieldPlayers[0];
   const rest = fieldPlayers.filter((p) => p.id !== gk?.id);
   const starters = [gk, ...rest.slice(0, 4)].filter(Boolean);
   const f = FORMATIONS.rombo;
@@ -85,7 +85,7 @@ export function applyFormation(tb, key, sortedPlayers, isStaff) {
   if (!f) return;
   const onCourt = Object.keys(tb.tokens);
   const fieldPlayers = sortedPlayers().filter((p) => !isStaff(p));
-  const gk = fieldPlayers.find((p) => p.position === "Portero" || p.id === "sinuhe-11") || fieldPlayers[0];
+  const gk = fieldPlayers.find((p) => p.position === "Portero" || p.role === "goalkeeper" || ["sinuhe-11", "llorens-19"].includes(p.id)) || fieldPlayers[0];
   let five = onCourt.slice(0, 5);
   if (five.length < 5) {
     const add = [gk, ...fieldPlayers].filter((p) => p && !five.includes(p.id)).map((p) => p.id);
@@ -134,7 +134,7 @@ function courtSvg(ctx, tb) {
   const playersSvg = Object.entries(tb.tokens).map(([pid, pos]) => {
     const p = S.players.get(pid);
     if (!p) return "";
-    const isGK = p.position === "Portero" || pid === "sinuhe-11";
+    const isGK = p.position === "Portero" || p.role === "goalkeeper" || ["sinuhe-11", "llorens-19"].includes(pid);
     const fill = isGK ? "#0d8a55" : "#9d0f51";
     const stroke = isGK ? "#7ef7c0" : "#f0b323";
     const num = esc(p.number || "");

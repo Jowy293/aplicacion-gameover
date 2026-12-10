@@ -110,12 +110,12 @@ const sortedPlayers = () => [...S.players.values()].sort((a, b) =>
 
 // Cierre de votación: día/hora configurados de la semana del partido (por defecto miércoles 20:00).
 // Si el partido es antes de ese momento, la votación cierra al empezar el partido.
-function computeDeadline(d) {
+function computeDeadline(d, cfg = S.cfg) {
   if (!d) return null;
   const isoDow = (d.getDay() + 6) % 7; // lunes = 0
   const dl = new Date(d);
-  dl.setDate(d.getDate() - isoDow + (Number(S.cfg.pollWeekday) - 1));
-  dl.setHours(Number(S.cfg.pollHour), 0, 0, 0);
+  dl.setDate(d.getDate() - isoDow + (Number(cfg.pollWeekday || 3) - 1));
+  dl.setHours(Number(cfg.pollHour ?? 20), 0, 0, 0);
   return dl > d ? new Date(d) : dl;
 }
 function countdown(dl) {
@@ -222,7 +222,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "59";
+const APP_VERSION = "60";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -2654,25 +2654,49 @@ function adminPlayers() {
 }
 
 const DAYS = ["", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+const HOURS_OPTS = (sel) => Array.from({ length: 24 }, (_, h) =>
+  `<option value="${h}" ${Number(sel) === h ? "selected" : ""}>${String(h).padStart(2, "0")}:00</option>`).join("");
+
 function adminSettings() {
   const c = S.cfg;
-  return `<form class="card" data-form="settings">
-    <h3>Votación de partidos</h3>
-    <div class="row2">
-      <div><label>Cierra el día</label><select name="pollWeekday">${DAYS.slice(1).map((d, i) => `<option value="${i + 1}" ${+c.pollWeekday === i + 1 ? "selected" : ""}>${d}</option>`).join("")}</select></div>
-      <div><label>A las (hora)</label><input type="number" name="pollHour" min="0" max="23" value="${esc(c.pollHour)}"></div>
+  const nextM = S.matches.find((m) => !resultOf(m) && m.timeKnown && toDate(m.date) && toDate(m.date) > new Date());
+  const nextMDl = nextM ? toDate(nextM.pollDeadline) : null;
+  const nextT = [...S.trainings].reverse().find((t) => toDate(t.date) && toDate(t.date) > new Date());
+  const nextTDl = nextT ? toDate(nextT.pollDeadline) : null;
+  return `<form data-form="settings" class="settings-form">
+    <div class="card">
+      <h3>⚽ Votación de partidos</h3>
+      <p class="muted small" style="margin:4px 0 10px">Al guardar, se actualizará automáticamente el cierre de todos los <b>próximos partidos</b> ya publicados.</p>
+      <div class="row2">
+        <div><label>Día de cierre</label><select name="pollWeekday">${DAYS.slice(1).map((d, i) => `<option value="${i + 1}" ${+c.pollWeekday === i + 1 ? "selected" : ""}>${d}</option>`).join("")}</select></div>
+        <div><label>Hora de cierre</label><select name="pollHour">${HOURS_OPTS(c.pollHour ?? 20)}</select></div>
+      </div>
+      ${nextM ? `<div class="lab-meta" style="margin-top:10px"><div>📅 <b>Próximo partido:</b> ${esc(nextM.rival)} (${fmtShort(toDate(nextM.date))} ${fmtTime(toDate(nextM.date))})</div><div>⏳ <b>Cierre actual:</b> ${nextMDl ? `${cap(fmtDay(nextMDl))} a las ${fmtTime(nextMDl)}` : "Sin cierre"}</div></div>` : ""}
     </div>
-    <h3 style="margin-top:16px">Entrenos</h3>
-    <label class="check"><input type="checkbox" name="trainingAuto" ${c.trainingAuto !== false ? "checked" : ""}> Abrir encuesta automática cada lunes a las 21:00</label>
-    <div class="row2">
-      <div><label>Hora del entreno</label><input type="time" name="trainingTime" value="${esc(c.trainingTime || "")}"></div>
-      <div><label>Cierre votación entreno (hora)</label><input type="number" name="trainingDeadlineHour" min="0" max="23" value="${esc(c.trainingDeadlineHour ?? 14)}"></div>
+
+    <div class="card">
+      <h3>🏃 Encuesta de entrenos</h3>
+      <p class="muted small" style="margin:4px 0 10px">Al guardar, se actualizará también la hora y el cierre de los <b>próximos entrenos</b> creados.</p>
+      <label class="check" style="margin-bottom:10px"><input type="checkbox" name="trainingAuto" ${c.trainingAuto !== false ? "checked" : ""}> Abrir encuesta automática cada lunes</label>
+      <div class="row2">
+        <div><label>Abre el lunes a las</label><select name="trainingOpenHour">${HOURS_OPTS(c.trainingOpenHour ?? 21)}</select></div>
+        <div><label>Cierra el miércoles a las</label><select name="trainingDeadlineHour">${HOURS_OPTS(c.trainingDeadlineHour ?? 14)}</select></div>
+      </div>
+      <div class="row2" style="margin-top:8px">
+        <div><label>Hora del entreno</label><input type="time" name="trainingTime" value="${esc(c.trainingTime || "20:00")}"></div>
+        <div><label>Lugar del entreno</label><input name="trainingPlace" value="${esc(c.trainingPlace || "")}" placeholder="Pabellón…"></div>
+      </div>
+      ${nextT ? `<div class="lab-meta" style="margin-top:10px"><div>🏃 <b>Próximo entreno:</b> ${cap(fmtDay(toDate(nextT.date)))} a las ${esc(nextT.time || "20:00")}</div><div>⏳ <b>Cierre actual:</b> ${nextTDl ? `${cap(fmtDay(nextTDl))} a las ${fmtTime(nextTDl)}` : "Sin cierre"}</div></div>` : ""}
     </div>
-    <label>Lugar del entreno</label><input name="trainingPlace" value="${esc(c.trainingPlace || "")}" placeholder="Pabellón…">
-    <h3 style="margin-top:16px">Liga</h3>
-    <label class="check"><input type="checkbox" name="leagueSync" ${c.leagueSync !== false ? "checked" : ""}> Sincronizar automáticamente desde ligacomarcal.com</label>
-    <label>URL de la clasificación en ligacomarcal.com</label><input name="leagueUrl" value="${esc(c.leagueUrl || "")}">
-    <div class="acts"><button class="btn primary" type="submit">Guardar ajustes</button></div>
+
+    <div class="card">
+      <h3>🌐 Sincronización Liga</h3>
+      <label class="check"><input type="checkbox" name="leagueSync" ${c.leagueSync !== false ? "checked" : ""}> Sincronizar automáticamente desde ligacomarcal.com</label>
+      <label style="margin-top:8px">URL de la clasificación en ligacomarcal.com</label>
+      <input name="leagueUrl" value="${esc(c.leagueUrl || "")}">
+    </div>
+
+    <button class="btn primary block" type="submit" style="margin-top:4px">💾 Guardar y actualizar votaciones</button>
   </form>`;
 }
 
@@ -3404,12 +3428,51 @@ document.addEventListener("submit", async (e) => {
     if (kind === "player") await savePlayer(form);
     if (kind === "settings") {
       const f = Object.fromEntries(new FormData(form));
-      await setDoc(doc(db, "config", "app"), {
-        pollWeekday: +f.pollWeekday, pollHour: +f.pollHour, trainingAuto: !!f.trainingAuto, trainingTime: f.trainingTime,
-        trainingDeadlineHour: +f.trainingDeadlineHour, trainingPlace: f.trainingPlace.trim(), leagueUrl: f.leagueUrl.trim(),
+      const newCfg = {
+        pollWeekday: +f.pollWeekday || 3,
+        pollHour: Number.isFinite(+f.pollHour) ? +f.pollHour : 20,
+        trainingAuto: !!f.trainingAuto,
+        trainingOpenHour: Number.isFinite(+f.trainingOpenHour) ? +f.trainingOpenHour : 21,
+        trainingTime: (f.trainingTime || "20:00").trim(),
+        trainingDeadlineHour: Number.isFinite(+f.trainingDeadlineHour) ? +f.trainingDeadlineHour : 14,
+        trainingPlace: (f.trainingPlace || "").trim(),
+        leagueUrl: (f.leagueUrl || "").trim(),
         leagueSync: !!f.leagueSync,
-      }, { merge: true });
-      toast("Ajustes guardados");
+      };
+      await setDoc(doc(db, "config", "app"), newCfg, { merge: true });
+      Object.assign(S.cfg, newCfg);
+
+      // Recalcular automáticamente el cierre de votación de todos los próximos partidos y entrenos
+      const nowMs = Date.now();
+      const batch = writeBatch(db);
+      let mUpd = 0, tUpd = 0;
+      for (const m of S.matches) {
+        const md = toDate(m.date);
+        if (!md || md.getTime() < nowMs || resultOf(m) || !m.timeKnown) continue;
+        const newDl = computeDeadline(md, newCfg);
+        if (newDl) {
+          batch.update(doc(db, "matches", m.id), { pollDeadline: Timestamp.fromDate(newDl) });
+          mUpd++;
+        }
+      }
+      for (const t of S.trainings) {
+        const td = toDate(t.date);
+        if (!td || td.getTime() < nowMs) continue;
+        const [hh, mm] = (newCfg.trainingTime || "20:00").split(":").map((x) => Number(x) || 0);
+        const start = new Date(td); start.setHours(hh, mm, 0, 0);
+        const dl = new Date(td); dl.setHours(newCfg.trainingDeadlineHour, 0, 0, 0);
+        const finalDl = dl > start ? start : dl;
+        batch.update(doc(db, "trainings", t.id), {
+          date: Timestamp.fromDate(start),
+          time: newCfg.trainingTime,
+          place: newCfg.trainingPlace,
+          pollDeadline: Timestamp.fromDate(finalDl),
+        });
+        tUpd++;
+      }
+      if (mUpd || tUpd) await batch.commit();
+      const extra = [mUpd ? `${mUpd} ${mUpd === 1 ? "partido" : "partidos"}` : "", tUpd ? `${tUpd} ${tUpd === 1 ? "entreno" : "entrenos"}` : ""].filter(Boolean).join(" y ");
+      toast(extra ? `✅ Ajustes guardados · ${extra} actualizados` : "✅ Ajustes guardados");
     }
     if ($modal.open) $modal.close();
   } catch (err) { toast("Error: " + err.message); }

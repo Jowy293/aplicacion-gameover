@@ -1,0 +1,10 @@
+{
+  "version": "60",
+  "iconsVersion": "4",
+  "notes": "Arreglado Admin -> Ajustes: nueva interfaz con selectores de hora cómodos y actualización automática del cierre de votación en próximos partidos y entrenos al guardar",
+  "changes": [
+    "⚙️ Interfaz de Admin -> Ajustes renovada en 3 tarjetas claras (Partidos, Entrenos y Liga) con selectores de hora (00:00–23:00) y vista previa del próximo cierre.",
+    "🔄 Al guardar cambios en día/hora de votación, se recalcula y actualiza automáticamente el cierre de todos los próximos partidos y entrenos ya publicados.",
+    "🔕 Corregido el bucle de notificaciones repetidas de hora de partido entre el sincronizador local y GitHub Actions."
+  ]
+}

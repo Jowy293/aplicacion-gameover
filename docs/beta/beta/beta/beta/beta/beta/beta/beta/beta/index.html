@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Game Over FC</title>
+  <meta name="theme-color" content="#0b2a1c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Game Over FC">
+  <link rel="manifest" href="manifest.json?v=7">
+  <link rel="icon" href="icons/icon-96.png?v=4">
+  <link rel="apple-touch-icon" href="icons/icon-180.png?v=4">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;800&display=block"
+    rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=60">
+  <script src="firebase-config.js"></script>
+</head>
+
+<body>
+  <div class="court" aria-hidden="true"><span class="mid"></span><span class="circle"></span><span
+      class="area a1"></span><span class="area a2"></span></div>
+
+  <header class="topbar">
+    <img src="icons/logo.png?v=5" alt="Escudo Game Over FC" class="crest">
+    <div>
+      <h1>GAME OVER FC</h1>
+      <small>Liga Comarcal Fútbol Sala · Alcoy</small>
+    </div>
+    <span class="top-pill">4ª DIV</span>
+  </header>
+
+  <main id="app">
+    <div class="splash-load">
+      <div class="welcome-ring splash-pulse"><img src="icons/logo.png?v=5" alt="Game Over FC" class="welcome-logo"></div>
+      <div class="bebas splash-title">GAME OVER FC</div>
+      <div class="splash-sub">Preparando el vestuario…</div>
+      <div class="splash-bar"><i></i></div>
+    </div>
+  </main>
+
+  <nav id="tabs" class="tabs hidden"></nav>
+  <dialog id="modal"></dialog>
+  <div id="toast" class="toast"></div>
+
+  <script type="module" src="app.js?v=60"></script>
+</body>
+
+</html>

@@ -1,10 +1,10 @@
 {
-  "version": "59",
+  "version": "60",
   "iconsVersion": "4",
-  "notes": "Retratos IA de toda la plantilla (17/17) con vuestras equipaciones oficiales: camiseta negra con mangas magenta para jugadores y camiseta blanca con mosaico magenta y guantes para los porteros",
+  "notes": "Arreglado Admin -> Ajustes: nueva interfaz con selectores de hora cómodos y actualización automática del cierre de votación en próximos partidos y entrenos al guardar",
   "changes": [
-    "🖤 Retratos IA actualizados con la camiseta NEGRA oficial de mangas magenta para los jugadores de campo (incluyendo Yoshi #9, David #17 y Mofe #20).",
-    "🤍 Retratos IA actualizados con la camiseta BLANCA oficial de mosaico magenta y guantes de portero para Sinuhe (#11) y Adrián Llorens (#19).",
-    "✨ Los 17 jugadores de la plantilla ya tienen retrato IA con postura única tanto al iniciar sesión como en su carta FIFA del Perfil."
+    "⚙️ Interfaz de Admin -> Ajustes renovada en 3 tarjetas claras (Partidos, Entrenos y Liga) con selectores de hora (00:00–23:00) y vista previa del próximo cierre.",
+    "🔄 Al guardar cambios en día/hora de votación, se recalcula y actualiza automáticamente el cierre de todos los próximos partidos y entrenos ya publicados.",
+    "🔕 Corregido el bucle de notificaciones repetidas de hora de partido entre el sincronizador local y GitHub Actions."
   ]
 }
