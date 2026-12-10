@@ -11,14 +11,14 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=64";
+} from "./js/utils.js?v=65";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor, createOver365Engine,
-} from "./js/over365.js?v=64";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=64";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=64";
-import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=64";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=64";
+} from "./js/over365.js?v=65";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=65";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=65";
+import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=65";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=65";
 
 window.__gofcBooted = true;
 
@@ -224,7 +224,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "64";
+const APP_VERSION = "65";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -2283,7 +2283,6 @@ function playerModal(pid) {
   const att = S.matches.filter((m) => toDate(m.pollDeadline) && toDate(m.pollDeadline) < new Date());
   const went = att.filter((m) => m.votes?.[pid] === "si").length;
   const fifa = (!isStaff(p) || pid === "toni-dt") ? fifaCardHtml({ S, resultOf, seasonRatings, playerGoals, cardsTable, playerWallet }, pid) : "";
-  openModal(`<div class="profile">${fifa || jersey(p)}
   openModal(`<div class="modal-topbar"><button type="button" class="btn sm" data-act="close">‹ Atrás</button><button type="button" class="btn sm ghost" data-act="close" aria-label="Cerrar">✕</button></div>
     <div class="profile">${fifa || jersey(p)}
     <h2 style="margin-top:6px">${esc(p.fullName || p.name)}</h2>

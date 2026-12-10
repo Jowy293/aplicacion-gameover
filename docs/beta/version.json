@@ -1,9 +1,8 @@
 {
-  "version": "64",
+  "version": "65",
   "iconsVersion": "4",
-  "notes": "Corregido el bloqueo en «Preparando el vestuario…» (caché versionada ?v=64 en todos los módulos JS) y pantalla de carga fija sin scroll",
+  "notes": "Corregido definitivamente el error de sintaxis en app.js (línea duplicada en playerModal) que impedía salir de «Preparando el vestuario…»",
   "changes": [
-    "⚡ Arreglado el bloqueo en «Preparando el vestuario…»: todos los módulos JS llevan versión (?v=64) para evitar que el navegador cargue archivos antiguos de caché.",
-    "🔒 Pantalla de carga fija a pantalla completa sin scroll y botón automático «🔄 Actualizar y entrar» si tarda más de 6 segundos."
+    "🐛 Corregida línea duplicada en playerModal (docs/app.js) que provocaba SyntaxError al arrancar la app."
   ]
 }
