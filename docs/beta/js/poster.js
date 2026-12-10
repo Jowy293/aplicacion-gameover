@@ -1,15 +1,32 @@
 // =====================================================================
-//  GENERADOR DE CARTELES MATCHDAY HD (SOLO ADMINS) · Game Over FC
-//  3 plantillas inspiradas en @gameoveralcoy:
-//   - vice:  GTA Vice City Neón con 4 retratos IA de la plantilla
-//   - gold:  Matchday Oro Estadio con número romano gigante + 2 jugadores
-//   - arena: Coliseo de Fuego & Rayos con VS llameante + 3 jugadores
-//  Formatos: Post Instagram 4:5 (1080x1350) y Story/WhatsApp 9:16 (1080x1920)
+//  GENERADOR DE CARTELES MATCHDAY PRO (SOLO ADMINS) · Game Over FC
+//  5 estilos de alta calidad (1080x1350 Post IG / 1080x1920 Story):
+//   - arena:     🦍 DK vs Mascota (Coliseo de Fuego IA · Cobra vs DK para Tex-Textiles!)
+//   - gold:      🏆 Matchday Oro Estadio (fondo estadio IA + 2 jugadores)
+//   - vice:      🌴 GTA Vice City Pro (sin tapar caras + 4 jugadores)
+//   - arcade:    🕹️ Arcade Game Over (LEVEL VIII · INSERT COIN + 2 jugadores)
+//   - champions: 🌌 Noche de Champions (broadcast europeo + 3 jugadores)
 // =====================================================================
-import { esc, toDate, fmtDay, fmtTime, cap } from "./utils.js?v=68";
+import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=69";
 
 const ROMANS = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX", "XXI", "XXII", "XXIII", "XXIV", "XXV", "XXVI"];
 const toRoman = (n) => ROMANS[Number(n)] || String(n || "");
+
+// Mascota temática inspirada en el escudo de cada rival de Cuarta División
+const RIVAL_MASCOTS = {
+  "tex-textiles-fs": { name: "Serpiente Cobra azul eléctrica", prompt: "a fierce electric-blue armored giant Cobra snake warrior with glowing cyan eyes" },
+  "dkv-brownsea-fs": { name: "Oso Guerrero verde esmeralda", prompt: "a powerful emerald-green armored bear warrior with glowing golden eyes" },
+  "buena-onda-fs-b": { name: "Titán de Ola eléctrica y surf", prompt: "a glowing cyan ocean wave elemental warrior riding lightning water" },
+  "pd-juan-xxiii-b": { name: "Caballero León dorado", prompt: "a golden armored lion knight with a glowing medieval shield" },
+  "colpet-fs": { name: "Guerrero Rayo carmesí", prompt: "a crimson armored cyber-warrior crackling with red lightning" },
+  "birrarreal-fs": { name: "Vikingo cervecero dorado", prompt: "a fierce golden viking warrior holding a glowing foaming beer mug" },
+  "sercomac-fc": { name: "Titán Robótico industrial", prompt: "a heavy metallic industrial mech titan with glowing orange vents" },
+  "bar-ferrocarril-fs": { name: "Locomotora acorazada de vapor", prompt: "an armored steampunk locomotive warrior blowing white steam and orange fire" },
+  "la-cuina-de-jairo": { name: "Chef Caballero en llamas", prompt: "a fiery red armored knight wearing a chef hat holding a glowing spatula" },
+  "cd-santa-rosa-copisan": { name: "Demonio Murciélago oscuro", prompt: "a winged dark gargoyle bat demon with glowing red eyes" },
+  "atletico-salesiano": { name: "Gladiador azul y blanco", prompt: "a heroic blue and white Roman gladiator warrior" },
+  "fc-racing-alcoy": { name: "Toro de carreras celeste", prompt: "a muscular sky-blue and white charging bull in racing armor" },
+};
 
 function splitVenue(venue = "") {
   const parts = String(venue || "").split(/\s*[·\-–]\s*/).map((s) => s.trim()).filter(Boolean);
@@ -46,13 +63,6 @@ function drawCover(ctx, img, x, y, w, h, alignTop = true) {
   ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
 }
 
-function drawContain(ctx, img, cx, cy, size) {
-  if (!img) return;
-  const sc = Math.min(size / img.width, size / img.height);
-  const w = img.width * sc, h = img.height * sc;
-  ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
-}
-
 function roundRectPath(ctx, x, y, w, h, r) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
@@ -63,53 +73,42 @@ function roundRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function drawCrestBadge(ctx, img, cx, cy, size, glow = "#f0b323") {
+// Medallón limpio y circular para escudos (elimina fondos blancos cuadrados y da acabado broadcast)
+function drawCrestMedallion(ctx, img, cx, cy, radius, ringColor = "#f0b323", bgFill = "#0c141d") {
   ctx.save();
-  ctx.shadowColor = glow;
-  ctx.shadowBlur = 32;
-  if (img) drawContain(ctx, img, cx, cy, size);
-  ctx.restore();
-}
-
-function drawPalm(ctx, x, y, scale = 1, flip = 1, color = "#130724") {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale * flip, scale);
-  ctx.fillStyle = color;
+  // Sombra exterior
+  ctx.shadowColor = "rgba(0,0,0,0.75)";
+  ctx.shadowBlur = 24;
   ctx.beginPath();
-  ctx.moveTo(-12, 0);
-  ctx.quadraticCurveTo(10, -110, 26, -210);
-  ctx.lineTo(12, -210);
-  ctx.quadraticCurveTo(-6, -110, -24, 0);
-  ctx.closePath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fillStyle = bgFill;
   ctx.fill();
-  const fronds = [[-95, -230, -40, -245], [-85, -185, -35, -215], [105, -235, 55, -250], [100, -185, 55, -220], [15, -268, 22, -240], [-35, -265, -5, -240]];
-  for (const [ex, ey, cx, cy] of fronds) {
-    ctx.beginPath();
-    ctx.moveTo(18, -208);
-    ctx.quadraticCurveTo(cx, cy, ex, ey);
-    ctx.quadraticCurveTo(cx, cy + 16, 18, -198);
-    ctx.closePath();
-    ctx.fill();
+  ctx.restore();
+
+  // Imagen recortada limpia dentro del medallón
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius - 6, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = bgFill;
+  ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+  if (img) {
+    const pad = radius * 0.14;
+    const avail = (radius - pad) * 2;
+    const sc = Math.min(avail / img.width, avail / img.height);
+    const w = img.width * sc, h = img.height * sc;
+    ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
   }
   ctx.restore();
-}
 
-function drawLightning(ctx, x0, y0, x1, y1, color = "#e6f7ff") {
+  // Aro metálico exterior
   ctx.save();
-  ctx.strokeStyle = color;
-  ctx.shadowColor = "#7ce8ff";
-  ctx.shadowBlur = 22;
-  ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(x0, y0);
-  const steps = 6;
-  for (let i = 1; i < steps; i++) {
-    const t = i / steps;
-    const jx = (Math.sin(i * 7.3 + x0) * 34);
-    ctx.lineTo(x0 + (x1 - x0) * t + jx, y0 + (y1 - y0) * t);
-  }
-  ctx.lineTo(x1, y1);
+  ctx.arc(cx, cy, radius - 2, 0, Math.PI * 2);
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = ringColor;
+  ctx.shadowColor = ringColor;
+  ctx.shadowBlur = 14;
   ctx.stroke();
   ctx.restore();
 }
@@ -123,10 +122,11 @@ export function defaultPosterState(S, sortedPlayers, isStaff) {
   const pool = sortedPlayers().filter((p) => !isStaff(p) && /^\d+$/.test(String(p.number || "").trim())).map((p) => p.id);
   S.posterState = {
     matchId: nextM?.id || "",
-    style: "vice",     // vice | gold | arena
+    style: "gold",     // arena | gold | vice | arcade | champions
     format: "post",    // post (1080x1350) | story (1080x1920)
     players: pool.slice(0, 4),
     tagline: "¡A POR LOS 3 PUNTOS!",
+    customBg: null,    // DataURL opcional si el admin sube una imagen IA propia
   };
   return S.posterState;
 }
@@ -154,6 +154,13 @@ export function buildInstagramCopy(m) {
   ].join("\n");
 }
 
+export function buildAiPromptForMatch(m) {
+  if (!m) return "";
+  const k = slug(m.rival || "");
+  const mascot = RIVAL_MASCOTS[k]?.prompt || `a fierce fantasy warrior mascot inspired by the team "${m.rival}"`;
+  return `Epic sports matchday illustration (4:5 vertical) inside a dark stormy Roman Colosseum at night with glowing cracks of orange lava on the arena floor and lightning bolts in the dark clouds. On the left stands a muscular heroic cartoon-realistic gorilla (Donkey Kong style) wearing a black futsal jersey with magenta crackle sleeves and a red tie, engulfed in golden fire aura. On the right stands ${mascot}, ready for battle. A futsal ball sits between them. Leave clean dark space at the top 25% for club crests and bottom 18% for match date. NO text, NO logos.`;
+}
+
 export async function renderPosterCanvas(canvas, ctxApp) {
   const { S, sortedPlayers, isStaff, teamCrest } = ctxApp;
   const st = defaultPosterState(S, sortedPlayers, isStaff);
@@ -166,12 +173,10 @@ export async function renderPosterCanvas(canvas, ctxApp) {
   canvas.height = H;
   const ctx = canvas.getContext("2d");
 
-  // Asegurar fuentes cargadas
   try { await document.fonts.ready; } catch (_) {}
 
-  const goCrest = await loadImg("crests/game-over-fc.png");
-  const rivCrestPath = m.crest || teamCrest(m.rival);
-  const rivCrest = await loadImg(rivCrestPath);
+  const goCrest = (await loadImg("icons/logo.png?v=5")) || (await loadImg("crests/game-over-fc.png"));
+  const rivCrest = await loadImg(m.crest || teamCrest(m.rival));
   const leftCrest = m.isHome !== false ? goCrest : rivCrest;
   const rightCrest = m.isHome !== false ? rivCrest : goCrest;
   const leftName = m.isHome !== false ? "GAME OVER FC" : String(m.rival || "").toUpperCase();
@@ -188,205 +193,144 @@ export async function renderPosterCanvas(canvas, ctxApp) {
   const roman = toRoman(m.jornada || 1);
   const jLabel = m.jornada ? `JORNADA ${m.jornada}` : "LIGA COMARCAL";
   const tagline = (st.tagline || "¡A POR LOS 3 PUNTOS!").trim().toUpperCase();
+  const rivalSlug = slug(m.rival || "");
 
-  if (st.style === "vice") {
-    // ======================== ESTILO 1: GTA VICE CITY ========================
-    const bg = ctx.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, "#1c0836");
-    bg.addColorStop(0.45, "#7e1869");
-    bg.addColorStop(0.75, "#f0586d");
-    bg.addColorStop(1, "#140724");
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, H);
+  if (st.style === "arena") {
+    // ======================== 1. DK VS MASCOTA (COLISEO DE FUEGO IA) ========================
+    const bgImg = st.customBg
+      ? await loadImg(st.customBg)
+      : (await loadImg(`posters/arena-${rivalSlug}.jpg?v=69`))
+        || (await loadImg("posters/arena-dk.jpg?v=69"))
+        || (await loadImg("posters/bg-stadium.jpg?v=69"));
 
-    // 4 paneles de jugadores (2x2)
-    const pad = 26, gap = 20;
-    const topY = st.format === "story" ? 130 : 32;
-    const gridH = st.format === "story" ? 1280 : 980;
-    const pw = (W - pad * 2 - gap) / 2;
-    const ph = (gridH - gap) / 2;
-    const panels = [
-      [pad, topY, "#ff6b9d", "#ffb347"],
-      [pad + pw + gap, topY, "#6d28d9", "#ec4899"],
-      [pad, topY + ph + gap, "#f43f5e", "#f59e0b"],
-      [pad + pw + gap, topY + ph + gap, "#0ea5e9", "#a855f7"],
-    ];
-    panels.forEach(([x, y, c1, c2], idx) => {
-      ctx.save();
-      roundRectPath(ctx, x, y, pw, ph, 20);
-      ctx.clip();
-      const g = ctx.createLinearGradient(x, y, x, y + ph);
-      g.addColorStop(0, c1);
-      g.addColorStop(1, c2);
-      ctx.fillStyle = g;
-      ctx.fillRect(x, y, pw, ph);
-      drawPalm(ctx, x + (idx % 2 === 0 ? 55 : pw - 55), y + ph + 10, 1.05, idx % 2 === 0 ? 1 : -1, "rgba(22,6,40,0.42)");
-      if (pImgs[idx]) {
-        drawCover(ctx, pImgs[idx], x, y, pw, ph, true);
-        // Sutil tinte neón inferior
-        const tint = ctx.createLinearGradient(x, y + ph * 0.55, x, y + ph);
-        tint.addColorStop(0, "rgba(236,72,153,0)");
-        tint.addColorStop(1, "rgba(24,6,42,0.72)");
-        ctx.fillStyle = tint;
-        ctx.fillRect(x, y, pw, ph);
-      }
-      ctx.restore();
-      ctx.save();
-      roundRectPath(ctx, x, y, pw, ph, 20);
-      ctx.lineWidth = 7;
-      ctx.strokeStyle = "#090412";
-      ctx.stroke();
-      ctx.restore();
-    });
+    if (bgImg) {
+      drawCover(ctx, bgImg, 0, 0, W, H, false);
+    } else {
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, "#0b111d"); g.addColorStop(0.6, "#3b1108"); g.addColorStop(1, "#120402");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    }
+    if (!st.customBg && !(await loadImg(`posters/arena-${rivalSlug}.jpg?v=69`)) && !(await loadImg("posters/arena-dk.jpg?v=69"))) {
+      // Tinte épico de fuego + 2 retratos IA en el centro hasta que se genere/suba arte de mascota
+      const fireOv = ctx.createLinearGradient(0, 0, 0, H);
+      fireOv.addColorStop(0, "rgba(10, 12, 22, 0.55)");
+      fireOv.addColorStop(0.55, "rgba(180, 45, 10, 0.35)");
+      fireOv.addColorStop(1, "rgba(255, 100, 10, 0.55)");
+      ctx.fillStyle = fireOv; ctx.fillRect(0, 0, W, H);
+      const midY = st.format === "story" ? 410 : 330;
+      const midH = H - midY - (st.format === "story" ? 360 : 280);
+      const cw = (W - 112) / 2;
+      [0, 1].forEach((i) => {
+        const x = 44 + i * (cw + 24);
+        ctx.save();
+        roundRectPath(ctx, x, midY, cw, midH, 24);
+        ctx.clip();
+        if (pImgs[i]) drawCover(ctx, pImgs[i], x, midY, cw, midH, true);
+        ctx.restore();
+        ctx.save();
+        roundRectPath(ctx, x, midY, cw, midH, 24);
+        ctx.lineWidth = 3.5; ctx.strokeStyle = i === 0 ? "#ff6a00" : "#38bdf8"; ctx.stroke();
+        ctx.restore();
+      });
+    }
 
-    // Centro: MATCHDAY rosa neón + número romano dorado + JORNADA + 2 escudos
-    const midY = topY + gridH * 0.5;
-    // Banda oscura sutil tras el título
-    const band = ctx.createRadialGradient(W / 2, midY, 40, W / 2, midY, 540);
-    band.addColorStop(0, "rgba(18,5,34,0.86)");
-    band.addColorStop(1, "rgba(18,5,34,0)");
-    ctx.fillStyle = band;
-    ctx.fillRect(0, midY - 260, W, 520);
+    // Viñetas superior e inferior para legibilidad perfecta
+    const topV = ctx.createLinearGradient(0, 0, 0, 390);
+    topV.addColorStop(0, "rgba(6, 8, 14, 0.85)");
+    topV.addColorStop(1, "rgba(6, 8, 14, 0)");
+    ctx.fillStyle = topV;
+    ctx.fillRect(0, 0, W, 390);
 
-    // Escudos laterales
-    drawCrestBadge(ctx, leftCrest, 185, midY + 45, 225, "#ff4da6");
-    drawCrestBadge(ctx, rightCrest, W - 185, midY + 45, 225, "#38bdf8");
+    const botV = ctx.createLinearGradient(0, H - 360, 0, H);
+    botV.addColorStop(0, "rgba(8, 3, 2, 0)");
+    botV.addColorStop(0.45, "rgba(8, 3, 2, 0.78)");
+    botV.addColorStop(1, "rgba(8, 3, 2, 0.96)");
+    ctx.fillStyle = botV;
+    ctx.fillRect(0, H - 360, W, 360);
 
-    // MATCHDAY texto estilo GTA
+    const topY = st.format === "story" ? 210 : 165;
+    drawCrestMedallion(ctx, leftCrest, 250, topY, 128, "#f5be35", "#0c121b");
+    drawCrestMedallion(ctx, rightCrest, W - 250, topY, 128, "#38bdf8", "#0c121b");
+
+    // VS llameante nítido entre los escudos
     ctx.save();
     ctx.textAlign = "center";
     ctx.font = "900 132px 'Bebas Neue', Impact, sans-serif";
-    ctx.lineWidth = 18;
-    ctx.strokeStyle = "#0b0316";
-    ctx.shadowColor = "#ff2e93";
-    ctx.shadowBlur = 28;
-    ctx.strokeText("MATCHDAY", W / 2, midY - 58);
-    const pinkG = ctx.createLinearGradient(0, midY - 165, 0, midY - 55);
-    pinkG.addColorStop(0, "#ff99df");
-    pinkG.addColorStop(0.55, "#ff3b9a");
-    pinkG.addColorStop(1, "#c8146b");
-    ctx.fillStyle = pinkG;
-    ctx.fillText("MATCHDAY", W / 2, midY - 58);
-    ctx.restore();
-
-    // Número romano gigante dorado
-    ctx.save();
-    ctx.textAlign = "center";
-    ctx.font = "900 220px 'Bebas Neue', Impact, sans-serif";
-    ctx.lineWidth = 16;
-    ctx.strokeStyle = "#160726";
-    ctx.shadowColor = "#f0b323";
-    ctx.shadowBlur = 26;
-    ctx.strokeText(roman, W / 2, midY + 128);
-    const goldG = ctx.createLinearGradient(0, midY - 40, 0, midY + 135);
-    goldG.addColorStop(0, "#fff2a8");
-    goldG.addColorStop(0.5, "#f5be35");
-    goldG.addColorStop(1, "#a86b08");
-    ctx.fillStyle = goldG;
-    ctx.fillText(roman, W / 2, midY + 128);
-
-    ctx.font = "900 76px 'Bebas Neue', Impact, sans-serif";
     ctx.lineWidth = 12;
-    ctx.strokeText("JORNADA", W / 2, midY + 195);
-    ctx.fillText("JORNADA", W / 2, midY + 195);
+    ctx.strokeStyle = "#1c0500";
+    ctx.shadowColor = "#ff6a00";
+    ctx.shadowBlur = 18;
+    const fireG = ctx.createLinearGradient(0, topY - 60, 0, topY + 60);
+    fireG.addColorStop(0, "#fff5b8");
+    fireG.addColorStop(0.5, "#ff9900");
+    fireG.addColorStop(1, "#e62e00");
+    ctx.strokeText("VS", W / 2, topY + 46);
+    ctx.fillStyle = fireG;
+    ctx.fillText("VS", W / 2, topY + 46);
     ctx.restore();
 
-    // Caja inferior estilo Vice City con fecha, hora, pabellón
-    const boxY = H - (st.format === "story" ? 370 : 285);
-    const boxW = W - 84, boxH = 175, boxX = 42;
+    // Pie de cartel nítido estilo @gameoveralcoy
+    const footY = H - (st.format === "story" ? 240 : 180);
     ctx.save();
-    roundRectPath(ctx, boxX, boxY, boxW, boxH, 24);
-    ctx.fillStyle = "rgba(13, 5, 28, 0.9)";
-    ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = "#ff4da6";
-    ctx.stroke();
-
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#ff85c0";
-    ctx.font = "800 24px 'Inter', sans-serif";
-    ctx.fillText("FECHA", boxX + 34, boxY + 42);
-    ctx.fillText("HORA", boxX + 34, boxY + 114);
-    ctx.fillText("INSTALACIÓN", boxX + 350, boxY + 42);
-    ctx.fillText("CAMPO", boxX + 350, boxY + 114);
-
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "900 36px 'Bebas Neue', sans-serif";
-    ctx.fillText(dateShort, boxX + 34, boxY + 78);
-    ctx.fillText(timeTxt, boxX + 34, boxY + 150);
-    ctx.font = "800 28px 'Inter', sans-serif";
-    ctx.fillText(facility.slice(0, 32), boxX + 350, boxY + 78);
-    ctx.fillStyle = "#ffd166";
-    ctx.fillText(court.slice(0, 32), boxX + 350, boxY + 150);
-
-    // Tagline abajo
     ctx.textAlign = "center";
-    ctx.font = "900 56px 'Bebas Neue', Impact, sans-serif";
+    ctx.shadowColor = "rgba(0,0,0,0.95)";
+    ctx.shadowBlur = 14;
     ctx.fillStyle = "#ffffff";
-    ctx.shadowColor = "#ff2e93";
-    ctx.shadowBlur = 18;
-    ctx.fillText(tagline, W / 2, boxY + boxH + 66);
+    ctx.font = "900 72px 'Bebas Neue', Impact, sans-serif";
+    ctx.fillText(dateLong, W / 2, footY);
+    ctx.fillStyle = "#ffd166";
+    ctx.font = "800 38px 'Bebas Neue', sans-serif";
+    ctx.fillText(`${facility.toUpperCase()} · ${court.toUpperCase()}`, W / 2, footY + 48);
+    ctx.fillStyle = "#ff7eb6";
+    ctx.font = "800 34px 'Bebas Neue', sans-serif";
+    ctx.fillText(`${jLabel} · ${tagline}`, W / 2, footY + 94);
     ctx.restore();
   } else if (st.style === "gold") {
-    // ======================== ESTILO 2: MATCHDAY ORO ESTADIO ========================
-    const bg = ctx.createRadialGradient(W / 2, H * 0.25, 60, W / 2, H * 0.5, H * 0.85);
-    bg.addColorStop(0, "#194a33");
-    bg.addColorStop(0.5, "#0b2419");
-    bg.addColorStop(1, "#050d0a");
-    ctx.fillStyle = bg;
+    // ======================== 2. MATCHDAY ORO ESTADIO PRO ========================
+    const bgImg = st.customBg ? await loadImg(st.customBg) : await loadImg("posters/bg-stadium.jpg?v=69");
+    if (bgImg) drawCover(ctx, bgImg, 0, 0, W, H, false);
+    else {
+      const g = ctx.createRadialGradient(W / 2, H * 0.25, 60, W / 2, H * 0.5, H * 0.85);
+      g.addColorStop(0, "#194a33"); g.addColorStop(1, "#050d0a");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    }
+    ctx.fillStyle = "rgba(5, 13, 10, 0.42)";
     ctx.fillRect(0, 0, W, H);
 
-    // Chispas doradas sutiles
-    ctx.save();
-    for (let i = 0; i < 65; i++) {
-      const sx = ((i * 197) % W), sy = ((i * 311) % H);
-      const sr = 1.5 + (i % 4);
-      ctx.fillStyle = `rgba(245, 206, 98, ${0.18 + (i % 5) * 0.12})`;
-      ctx.beginPath();
-      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
+    const topPad = st.format === "story" ? 130 : 42;
+    const gGold = ctx.createLinearGradient(0, topPad, 0, topPad + 240);
+    gGold.addColorStop(0, "#fff6c2");
+    gGold.addColorStop(0.5, "#f0b932");
+    gGold.addColorStop(1, "#9a660c");
 
-    const topPad = st.format === "story" ? 130 : 48;
-    // Número romano gigante en oro
     ctx.save();
     ctx.textAlign = "center";
-    ctx.font = "900 290px 'Bebas Neue', Impact, sans-serif";
-    const gGold = ctx.createLinearGradient(0, topPad, 0, topPad + 270);
-    gGold.addColorStop(0, "#fff3b8");
-    gGold.addColorStop(0.45, "#f0b932");
-    gGold.addColorStop(1, "#8c5c0c");
+    ctx.font = "900 250px 'Bebas Neue', Impact, sans-serif";
     ctx.fillStyle = gGold;
-    ctx.shadowColor = "rgba(240, 179, 35, 0.55)";
-    ctx.shadowBlur = 35;
-    ctx.fillText(roman, W / 2, topPad + 245);
-    ctx.restore();
-
-    // Escudos a ambos lados del número romano
-    drawCrestBadge(ctx, leftCrest, 205, topPad + 150, 250, "#f0b323");
-    drawCrestBadge(ctx, rightCrest, W - 205, topPad + 150, 250, "#28e07f");
-
-    // MATCHDAY
-    ctx.save();
-    ctx.textAlign = "center";
-    ctx.font = "900 148px 'Bebas Neue', Impact, sans-serif";
-    ctx.fillStyle = gGold;
-    ctx.shadowColor = "rgba(0,0,0,0.65)";
+    ctx.shadowColor = "rgba(0,0,0,0.7)";
     ctx.shadowBlur = 18;
-    ctx.fillText("MATCHDAY", W / 2, topPad + 388);
-
-    // Enfrentamiento
-    ctx.font = "800 44px 'Bebas Neue', sans-serif";
-    ctx.fillStyle = "#eef6f0";
-    ctx.fillText(`${leftName}  VS  ${rightName}`, W / 2, topPad + 448);
+    ctx.fillText(roman, W / 2, topPad + 225);
     ctx.restore();
 
-    // Caja dorada de datos
-    const boxY = topPad + 480, boxX = 64, boxW = W - 128, boxH = 190;
+    drawCrestMedallion(ctx, leftCrest, 195, topPad + 145, 118, "#f0b932", "#091811");
+    drawCrestMedallion(ctx, rightCrest, W - 195, topPad + 145, 118, "#28e07f", "#091811");
+
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.font = "900 132px 'Bebas Neue', Impact, sans-serif";
+    ctx.fillStyle = gGold;
+    ctx.shadowColor = "rgba(0,0,0,0.75)";
+    ctx.shadowBlur = 12;
+    ctx.fillText("MATCHDAY", W / 2, topPad + 355);
+    ctx.font = "800 42px 'Bebas Neue', sans-serif";
+    ctx.fillStyle = "#eef6f0";
+    ctx.fillText(`${leftName}   VS   ${rightName}`, W / 2, topPad + 412);
+    ctx.restore();
+
+    const boxY = topPad + 442, boxX = 56, boxW = W - 112, boxH = 184;
     ctx.save();
     roundRectPath(ctx, boxX, boxY, boxW, boxH, 20);
-    ctx.fillStyle = "rgba(7, 20, 14, 0.78)";
+    ctx.fillStyle = "rgba(6, 18, 12, 0.84)";
     ctx.fill();
     ctx.lineWidth = 3;
     ctx.strokeStyle = "#e6b843";
@@ -394,141 +338,333 @@ export async function renderPosterCanvas(canvas, ctxApp) {
 
     ctx.textAlign = "left";
     ctx.fillStyle = "#f0c85a";
-    ctx.font = "800 22px 'Inter', sans-serif";
-    ctx.fillText("📅 FECHA", boxX + 34, boxY + 46);
-    ctx.fillText("🕘 HORA", boxX + 34, boxY + 122);
-    ctx.fillText("🏟️ INSTALACIÓN", boxX + 380, boxY + 46);
-    ctx.fillText("📍 CAMPO", boxX + 380, boxY + 122);
+    ctx.font = "800 21px 'Inter', sans-serif";
+    ctx.fillText("📅 FECHA", boxX + 34, boxY + 44);
+    ctx.fillText("🕘 HORA", boxX + 34, boxY + 118);
+    ctx.fillText("🏟️ INSTALACIÓN", boxX + 365, boxY + 44);
+    ctx.fillText("📍 CAMPO", boxX + 365, boxY + 118);
 
     ctx.fillStyle = "#ffffff";
-    ctx.font = "700 30px 'Inter', sans-serif";
-    ctx.fillText(dateShort, boxX + 34, boxY + 84);
-    ctx.fillText(timeTxt, boxX + 34, boxY + 160);
-    ctx.font = "700 26px 'Inter', sans-serif";
-    ctx.fillText(facility.slice(0, 30), boxX + 380, boxY + 84);
-    ctx.fillText(court.slice(0, 30), boxX + 380, boxY + 160);
+    ctx.font = "700 28px 'Inter', sans-serif";
+    ctx.fillText(dateShort, boxX + 34, boxY + 80);
+    ctx.fillText(timeTxt, boxX + 34, boxY + 154);
+    ctx.font = "700 25px 'Inter', sans-serif";
+    ctx.fillText(facility.slice(0, 32), boxX + 365, boxY + 80);
+    ctx.fillText(court.slice(0, 32), boxX + 365, boxY + 154);
     ctx.restore();
 
-    // 2 retratos IA grandes abajo estilo broadcast
-    const botY = boxY + boxH + 34;
+    const botY = boxY + boxH + 28;
     const botH = H - botY - 82;
-    const cardW = (W - 128 - 24) / 2;
+    const cardW = (W - 112 - 24) / 2;
     [0, 1].forEach((i) => {
-      const x = 64 + i * (cardW + 24);
+      const x = 56 + i * (cardW + 24);
       ctx.save();
       roundRectPath(ctx, x, botY, cardW, botH, 24);
       ctx.clip();
       ctx.fillStyle = "#0a1218";
       ctx.fillRect(x, botY, cardW, botH);
       if (pImgs[i]) drawCover(ctx, pImgs[i], x, botY, cardW, botH, true);
-      const fade = ctx.createLinearGradient(x, botY + botH * 0.65, x, botY + botH);
+      const fade = ctx.createLinearGradient(x, botY + botH * 0.72, x, botY + botH);
       fade.addColorStop(0, "rgba(5,13,10,0)");
-      fade.addColorStop(1, "rgba(5,13,10,0.9)");
+      fade.addColorStop(1, "rgba(5,13,10,0.88)");
       ctx.fillStyle = fade;
       ctx.fillRect(x, botY, cardW, botH);
       ctx.restore();
       ctx.save();
       roundRectPath(ctx, x, botY, cardW, botH, 24);
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = "rgba(240,179,35,0.5)";
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(240,179,35,0.6)";
       ctx.stroke();
       ctx.restore();
     });
 
     ctx.save();
     ctx.textAlign = "center";
-    ctx.font = "900 44px 'Bebas Neue', sans-serif";
+    ctx.font = "900 42px 'Bebas Neue', sans-serif";
     ctx.fillStyle = "#f5ce62";
     ctx.fillText(`${tagline} · ${jLabel}`, W / 2, H - 28);
     ctx.restore();
-  } else {
-    // ======================== ESTILO 3: ARENA / COLISEO DE FUEGO ========================
-    const bg = ctx.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, "#0b111d");
-    bg.addColorStop(0.45, "#1d121e");
-    bg.addColorStop(0.75, "#4d140a");
-    bg.addColorStop(1, "#180603");
-    ctx.fillStyle = bg;
+  } else if (st.style === "vice") {
+    // ======================== 3. GTA VICE CITY PRO (SIN TAPAR CARAS) ========================
+    const bgImg = st.customBg ? await loadImg(st.customBg) : await loadImg("posters/bg-arcade.jpg?v=69");
+    if (bgImg) drawCover(ctx, bgImg, 0, 0, W, H, false);
+    else {
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, "#1c0836"); g.addColorStop(0.55, "#7e1869"); g.addColorStop(1, "#140724");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    }
+    ctx.fillStyle = "rgba(14, 5, 28, 0.45)";
     ctx.fillRect(0, 0, W, H);
 
-    // Resplandor de lava inferior
-    const lava = ctx.createRadialGradient(W / 2, H * 0.88, 60, W / 2, H * 0.88, 680);
-    lava.addColorStop(0, "rgba(255, 120, 20, 0.72)");
-    lava.addColorStop(0.55, "rgba(220, 45, 10, 0.35)");
-    lava.addColorStop(1, "rgba(20, 4, 2, 0)");
-    ctx.fillStyle = lava;
-    ctx.fillRect(0, 0, W, H);
+    // Cabecera limpia arriba: Escudos + MATCHDAY + JORNADA VIII (SIN TAPAR NINGUNA CARA!)
+    const headY = st.format === "story" ? 135 : 42;
+    drawCrestMedallion(ctx, leftCrest, 155, headY + 108, 102, "#ff4da6", "#120624");
+    drawCrestMedallion(ctx, rightCrest, W - 155, headY + 108, 102, "#38bdf8", "#120624");
 
-    // Rayos eléctricos arriba
-    drawLightning(ctx, 130, 0, 70, 390);
-    drawLightning(ctx, W - 140, 0, W - 65, 370);
-    drawLightning(ctx, W / 2 + 120, 0, W / 2 + 40, 290);
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.font = "900 118px 'Bebas Neue', Impact, sans-serif";
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = "#0b0316";
+    ctx.shadowColor = "rgba(255, 46, 147, 0.55)";
+    ctx.shadowBlur = 12;
+    const pinkG = ctx.createLinearGradient(0, headY, 0, headY + 110);
+    pinkG.addColorStop(0, "#ffc2ea");
+    pinkG.addColorStop(0.55, "#ff3b9a");
+    pinkG.addColorStop(1, "#c8146b");
+    ctx.strokeText("MATCHDAY", W / 2, headY + 104);
+    ctx.fillStyle = pinkG;
+    ctx.fillText("MATCHDAY", W / 2, headY + 104);
 
-    const topPad = st.format === "story" ? 130 : 46;
-    // Dos escudos enormes arriba
-    drawCrestBadge(ctx, leftCrest, 280, topPad + 165, 290, "#ff6a00");
-    drawCrestBadge(ctx, rightCrest, W - 280, topPad + 165, 290, "#ff2e93");
+    ctx.font = "900 74px 'Bebas Neue', Impact, sans-serif";
+    ctx.lineWidth = 8;
+    const goldG = ctx.createLinearGradient(0, headY + 115, 0, headY + 195);
+    goldG.addColorStop(0, "#fff4b0");
+    goldG.addColorStop(0.55, "#f5be35");
+    goldG.addColorStop(1, "#b5740a");
+    ctx.shadowColor = "rgba(245, 190, 53, 0.45)";
+    ctx.strokeText(`JORNADA ${roman}`, W / 2, headY + 184);
+    ctx.fillStyle = goldG;
+    ctx.fillText(`JORNADA ${roman}`, W / 2, headY + 184);
+    ctx.restore();
 
-    // 3 jugadores épicos en fila central
-    const midY = topPad + 340;
-    const midH = st.format === "story" ? 860 : 560;
-    const cw = (W - 96) / 3;
-    [0, 1, 2].forEach((i) => {
-      const x = 36 + i * (cw + 12);
-      const y = i === 1 ? midY - 24 : midY + 14;
-      const h = i === 1 ? midH + 24 : midH - 28;
+    // 4 paneles de jugadores limpios 2x2 debajo de la cabecera
+    const pad = 34, gap = 18;
+    const gridTop = headY + 224;
+    const boxH = 166;
+    const gridH = H - gridTop - boxH - (st.format === "story" ? 190 : 120);
+    const pw = (W - pad * 2 - gap) / 2;
+    const ph = (gridH - gap) / 2;
+    const borders = ["#ff4da6", "#38bdf8", "#f5be35", "#a855f7"];
+    [0, 1, 2, 3].forEach((idx) => {
+      const col = idx % 2, row = Math.floor(idx / 2);
+      const x = pad + col * (pw + gap), y = gridTop + row * (ph + gap);
       ctx.save();
-      roundRectPath(ctx, x, y, cw, h, 24);
+      roundRectPath(ctx, x, y, pw, ph, 20);
       ctx.clip();
-      ctx.fillStyle = "#0a1016";
-      ctx.fillRect(x, y, cw, h);
-      if (pImgs[i]) drawCover(ctx, pImgs[i], x, y, cw, h, true);
-      const fireF = ctx.createLinearGradient(x, y + h * 0.62, x, y + h);
-      fireF.addColorStop(0, "rgba(255,90,0,0)");
-      fireF.addColorStop(1, "rgba(255,75,0,0.58)");
-      ctx.fillStyle = fireF;
-      ctx.fillRect(x, y, cw, h);
+      ctx.fillStyle = "#110820";
+      ctx.fillRect(x, y, pw, ph);
+      if (pImgs[idx]) drawCover(ctx, pImgs[idx], x, y, pw, ph, true);
+      const tint = ctx.createLinearGradient(x, y + ph * 0.7, x, y + ph);
+      tint.addColorStop(0, "rgba(18, 6, 36, 0)");
+      tint.addColorStop(1, "rgba(18, 6, 36, 0.75)");
+      ctx.fillStyle = tint;
+      ctx.fillRect(x, y, pw, ph);
       ctx.restore();
       ctx.save();
-      roundRectPath(ctx, x, y, cw, h, 24);
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = i === 1 ? "#ffb703" : "rgba(255, 115, 29, 0.7)";
+      roundRectPath(ctx, x, y, pw, ph, 20);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = borders[idx];
       ctx.stroke();
       ctx.restore();
     });
 
-    // VS llameante superpuesto
+    // Caja inferior de datos Vice City
+    const boxY = gridTop + gridH + 22, boxX = 34, boxW = W - 68;
+    ctx.save();
+    roundRectPath(ctx, boxX, boxY, boxW, boxH, 22);
+    ctx.fillStyle = "rgba(13, 5, 28, 0.92)";
+    ctx.fill();
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = "#ff4da6";
+    ctx.stroke();
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#ff85c0";
+    ctx.font = "800 22px 'Inter', sans-serif";
+    ctx.fillText("FECHA", boxX + 30, boxY + 40);
+    ctx.fillText("HORA", boxX + 30, boxY + 108);
+    ctx.fillText("INSTALACIÓN", boxX + 320, boxY + 40);
+    ctx.fillText("CAMPO", boxX + 320, boxY + 108);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "900 34px 'Bebas Neue', sans-serif";
+    ctx.fillText(dateShort, boxX + 30, boxY + 74);
+    ctx.fillText(timeTxt, boxX + 30, boxY + 142);
+    ctx.font = "800 26px 'Inter', sans-serif";
+    ctx.fillText(facility.slice(0, 34), boxX + 320, boxY + 74);
+    ctx.fillStyle = "#ffd166";
+    ctx.fillText(court.slice(0, 34), boxX + 320, boxY + 142);
+
+    ctx.textAlign = "center";
+    ctx.font = "900 50px 'Bebas Neue', Impact, sans-serif";
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(tagline, W / 2, boxY + boxH + 60);
+    ctx.restore();
+  } else if (st.style === "arcade") {
+    // ======================== 4. ARCADE GAME OVER (PLAYER 1 VS PLAYER 2) ========================
+    const bgImg = st.customBg ? await loadImg(st.customBg) : await loadImg("posters/bg-arcade.jpg?v=69");
+    if (bgImg) drawCover(ctx, bgImg, 0, 0, W, H, false);
+    else { ctx.fillStyle = "#0e0620"; ctx.fillRect(0, 0, W, H); }
+    ctx.fillStyle = "rgba(8, 4, 20, 0.52)";
+    ctx.fillRect(0, 0, W, H);
+
+    const topY = st.format === "story" ? 130 : 48;
+    // Barra superior estilo máquina recreativa
     ctx.save();
     ctx.textAlign = "center";
-    ctx.font = "900 185px 'Bebas Neue', Impact, sans-serif";
-    ctx.lineWidth = 16;
-    ctx.strokeStyle = "#2b0600";
-    ctx.shadowColor = "#ff6a00";
-    ctx.shadowBlur = 35;
-    const fireG = ctx.createLinearGradient(0, midY - 20, 0, midY + 160);
-    fireG.addColorStop(0, "#fff5b8");
-    fireG.addColorStop(0.5, "#ff9100");
-    fireG.addColorStop(1, "#d92600");
-    ctx.strokeText("VS", W / 2, topPad + 230);
-    ctx.fillStyle = fireG;
-    ctx.fillText("VS", W / 2, topPad + 230);
+    ctx.font = "800 30px 'Inter', sans-serif";
+    ctx.fillStyle = "#38bdf8";
+    ctx.fillText(`🕹️  INSERT COIN  ·  LEVEL ${roman}  ·  ${jLabel}  🕹️`, W / 2, topY + 34);
+    ctx.font = "900 116px 'Bebas Neue', Impact, sans-serif";
+    ctx.fillStyle = "#ffffff";
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = "#e6196b";
+    ctx.strokeText("GAME OVER MATCHDAY", W / 2, topY + 142);
+    ctx.fillText("GAME OVER MATCHDAY", W / 2, topY + 142);
     ctx.restore();
 
-    // Fecha, pabellón y jornada abajo
-    const footY = H - (st.format === "story" ? 270 : 205);
+    // Barras de vida P1 vs P2
+    const barY = topY + 178;
+    ctx.save();
+    roundRectPath(ctx, 44, barY, 440, 34, 10);
+    ctx.fillStyle = "#e6196b"; ctx.fill();
+    roundRectPath(ctx, W - 484, barY, 440, 34, 10);
+    ctx.fillStyle = "#0ea5e9"; ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.font = "800 20px 'Inter', sans-serif";
+    ctx.textAlign = "left"; ctx.fillText(`P1 · ${leftName.slice(0, 18)}`, 58, barY + 24);
+    ctx.textAlign = "right"; ctx.fillText(`${rightName.slice(0, 18)} · P2`, W - 58, barY + 24);
+    ctx.restore();
+
+    // 2 jugadores enfrentados + escudos en el centro
+    const pTop = barY + 56;
+    const pH = H - pTop - (st.format === "story" ? 360 : 285);
+    const pW = (W - 112) / 2;
+    [0, 1].forEach((i) => {
+      const x = 44 + i * (pW + 24);
+      ctx.save();
+      roundRectPath(ctx, x, pTop, pW, pH, 22);
+      ctx.clip();
+      ctx.fillStyle = "#0b0918"; ctx.fillRect(x, pTop, pW, pH);
+      if (pImgs[i]) drawCover(ctx, pImgs[i], x, pTop, pW, pH, true);
+      ctx.restore();
+      ctx.save();
+      roundRectPath(ctx, x, pTop, pW, pH, 22);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = i === 0 ? "#e6196b" : "#38bdf8";
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // Escudos en las esquinas inferiores de cada panel + VS en el centro
+    drawCrestMedallion(ctx, leftCrest, 150, pTop + pH - 95, 82, "#e6196b", "#0e0620");
+    drawCrestMedallion(ctx, rightCrest, W - 150, pTop + pH - 95, 82, "#38bdf8", "#0e0620");
+
     ctx.save();
     ctx.textAlign = "center";
-    ctx.shadowColor = "#000";
-    ctx.shadowBlur = 18;
+    ctx.font = "900 130px 'Bebas Neue', Impact, sans-serif";
+    ctx.lineWidth = 12;
+    ctx.strokeStyle = "#0b0316";
+    ctx.fillStyle = "#f5be35";
+    ctx.strokeText("VS", W / 2, pTop + pH * 0.55);
+    ctx.fillText("VS", W / 2, pTop + pH * 0.55);
+    ctx.restore();
+
+    // Pie retro
+    const footY = H - (st.format === "story" ? 240 : 185);
+    ctx.save();
+    roundRectPath(ctx, 44, footY - 52, W - 88, 168, 20);
+    ctx.fillStyle = "rgba(10, 5, 24, 0.9)";
+    ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = "#f5be35"; ctx.stroke();
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffffff"; ctx.font = "900 58px 'Bebas Neue', sans-serif";
+    ctx.fillText(dateLong, W / 2, footY + 12);
+    ctx.fillStyle = "#38bdf8"; ctx.font = "800 32px 'Bebas Neue', sans-serif";
+    ctx.fillText(`${facility.toUpperCase()} · ${court.toUpperCase()}`, W / 2, footY + 56);
+    ctx.fillStyle = "#ff4da6"; ctx.font = "800 30px 'Bebas Neue', sans-serif";
+    ctx.fillText(tagline, W / 2, footY + 96);
+    ctx.restore();
+  } else {
+    // ======================== 5. NOCHE DE CHAMPIONS (BROADCAST EUROPEO) ========================
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, "#040d21");
+    bg.addColorStop(0.5, "#0a1f44");
+    bg.addColorStop(1, "#040a18");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Haces de luz diagonales Champions
+    ctx.save();
+    for (let i = 0; i < 4; i++) {
+      const g = ctx.createLinearGradient(i * 280, 0, i * 280 + 220, H * 0.7);
+      g.addColorStop(0, "rgba(56, 189, 248, 0.16)");
+      g.addColorStop(1, "rgba(56, 189, 248, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(i * 290 - 40, 0);
+      ctx.lineTo(i * 290 + 130, 0);
+      ctx.lineTo(i * 290 + 380, H);
+      ctx.lineTo(i * 290 + 160, H);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    const topY = st.format === "story" ? 130 : 48;
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.font = "800 28px 'Inter', sans-serif";
+    ctx.fillStyle = "#7dd3fc";
+    ctx.fillText(`CUARTA DIVISIÓN · ${jLabel}`, W / 2, topY + 30);
+    ctx.font = "900 132px 'Bebas Neue', Impact, sans-serif";
     ctx.fillStyle = "#ffffff";
-    ctx.font = "900 68px 'Bebas Neue', Impact, sans-serif";
-    ctx.fillText(dateLong, W / 2, footY);
-    ctx.fillStyle = "#ffd166";
-    ctx.font = "800 38px 'Bebas Neue', sans-serif";
-    ctx.fillText(`${facility.toUpperCase()} · ${court.toUpperCase()}`, W / 2, footY + 52);
-    ctx.fillStyle = "#ff8fa3";
-    ctx.font = "800 36px 'Bebas Neue', sans-serif";
-    ctx.fillText(`${jLabel} · ${tagline}`, W / 2, footY + 100);
+    ctx.fillText("MATCHDAY", W / 2, topY + 146);
+    ctx.restore();
+
+    // 3 jugadores hero en abanico limpio
+    const midY = topY + 185;
+    const midH = H - midY - (st.format === "story" ? 450 : 370);
+    const cw = (W - 104) / 3;
+    [0, 1, 2].forEach((i) => {
+      const x = 40 + i * (cw + 12);
+      const y = i === 1 ? midY - 18 : midY + 14;
+      const h = i === 1 ? midH + 18 : midH - 20;
+      ctx.save();
+      roundRectPath(ctx, x, y, cw, h, 22);
+      ctx.clip();
+      ctx.fillStyle = "#08142b"; ctx.fillRect(x, y, cw, h);
+      if (pImgs[i]) drawCover(ctx, pImgs[i], x, y, cw, h, true);
+      const fd = ctx.createLinearGradient(x, y + h * 0.72, x, y + h);
+      fd.addColorStop(0, "rgba(4,10,24,0)"); fd.addColorStop(1, "rgba(4,10,24,0.88)");
+      ctx.fillStyle = fd; ctx.fillRect(x, y, cw, h);
+      ctx.restore();
+      ctx.save();
+      roundRectPath(ctx, x, y, cw, h, 22);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = i === 1 ? "#f0b323" : "rgba(125, 211, 252, 0.5)";
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // Tarjeta broadcast inferior estilo Champions con los 2 escudos
+    const cardY = H - (st.format === "story" ? 390 : 325);
+    ctx.save();
+    roundRectPath(ctx, 44, cardY, W - 88, 245, 26);
+    ctx.fillStyle = "rgba(6, 16, 38, 0.92)";
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(125, 211, 252, 0.55)";
+    ctx.stroke();
+    ctx.restore();
+
+    drawCrestMedallion(ctx, leftCrest, 155, cardY + 100, 76, "#f0b323", "#071329");
+    drawCrestMedallion(ctx, rightCrest, W - 155, cardY + 100, 76, "#38bdf8", "#071329");
+
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "900 44px 'Bebas Neue', sans-serif";
+    ctx.fillText(`${leftName}  VS  ${rightName}`, W / 2, cardY + 78);
+    ctx.fillStyle = "#f5ce62";
+    ctx.font = "900 48px 'Bebas Neue', sans-serif";
+    ctx.fillText(dateLong, W / 2, cardY + 134);
+    ctx.fillStyle = "#bae6fd";
+    ctx.font = "700 26px 'Inter', sans-serif";
+    ctx.fillText(`${facility} · ${court}`, W / 2, cardY + 184);
+    ctx.fillStyle = "#7dd3fc";
+    ctx.font = "900 34px 'Bebas Neue', sans-serif";
+    ctx.fillText(tagline, W / 2, cardY + 230);
     ctx.restore();
   }
 }
@@ -539,19 +675,24 @@ export function renderPosterAdminView(ctx) {
   const matches = [...S.matches].sort((a, b) => (a.jornada || 99) - (b.jornada || 99));
   const curM = matches.find((m) => m.id === st.matchId) || matches[0];
   const pool = sortedPlayers().filter((p) => !isStaff(p) && /^\d+$/.test(String(p.number || "").trim()));
+  const rivalMascot = RIVAL_MASCOTS[slug(curM?.rival || "")]?.name;
   const styles = [
-    ["vice", "🌴 GTA Vice City"],
+    ["arena", "🦍 DK vs Mascota"],
     ["gold", "🏆 Matchday Oro"],
-    ["arena", "🔥 Arena de Fuego"],
+    ["vice", "🌴 GTA Vice City"],
+    ["arcade", "🕹️ Arcade Game Over"],
+    ["champions", "🌌 Champions"],
   ];
 
   return `
     <div class="card hero">
       <div class="row-between">
         <h3>🎨 Generador de carteles Matchday</h3>
-        <span class="tag gold">HD Instagram</span>
+        <span class="tag gold">5 estilos HD</span>
       </div>
-      <p class="muted small" style="margin:4px 0 10px">Detecta automáticamente el próximo partido, monta los escudos oficiales y vuestros retratos IA y descarga el cartel listo para subir a redes.</p>
+      <p class="muted small" style="margin:4px 0 10px">
+        Detecta automáticamente el próximo partido, monta los escudos limpios en medallón y genera el cartel en HD.${rivalMascot ? ` <br>✨ <b>Mascota rival detectada:</b> ${esc(rivalMascot)}` : ""}
+      </p>
 
       <label>Partido</label>
       <select data-poster-field="matchId">
@@ -580,15 +721,25 @@ export function renderPosterAdminView(ctx) {
         </div>
       </div>
 
-      <div class="row-between" style="margin-top:12px">
-        <label style="margin:0">👥 Protagonistas (${st.players.length}/4)</label>
-        <button type="button" class="btn sm" data-act="poster-rand">🎲 Aleatorios</button>
-      </div>
-      <div class="perm-chips" style="margin-top:6px">
-        ${pool.map((p) => {
-          const on = st.players.includes(p.id);
-          return `<button type="button" class="perm-chip ${on ? "on" : ""}" data-act="poster-player" data-id="${p.id}">${on ? "✓ " : ""}#${esc(p.number)} ${esc(p.name)}</button>`;
-        }).join("")}
+      ${st.style !== "arena" ? `
+        <div class="row-between" style="margin-top:12px">
+          <label style="margin:0">👥 Protagonistas (${st.players.length}/4)</label>
+          <button type="button" class="btn sm" data-act="poster-rand">🎲 Aleatorios</button>
+        </div>
+        <div class="perm-chips" style="margin-top:6px">
+          ${pool.map((p) => {
+            const on = st.players.includes(p.id);
+            return `<button type="button" class="perm-chip ${on ? "on" : ""}" data-act="poster-player" data-id="${p.id}">${on ? "✓ " : ""}#${esc(p.number)} ${esc(p.name)}</button>`;
+          }).join("")}
+        </div>` : `
+        <div class="lab-meta" style="margin-top:10px">
+          <div>🦍 <b>Modo DK vs Mascota:</b> usa el arte IA de Coliseo de Fuego${rivalMascot ? ` (DK vs ${esc(rivalMascot)})` : ""}. También puedes subir un fondo IA propio abajo.</div>
+        </div>`}
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+        <label class="btn sm" style="margin:0;cursor:pointer">🖼️ Subir fondo IA propio<input type="file" accept="image/*" data-poster-bg style="display:none"></label>
+        ${st.customBg ? `<button type="button" class="btn sm ghost" data-act="poster-bg-clear">✕ Quitar fondo propio</button>` : ""}
+        <button type="button" class="btn sm ghost" data-act="poster-prompt">🤖 Copiar prompt IA rival</button>
       </div>
     </div>
 

@@ -11,15 +11,15 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=68";
+} from "./js/utils.js?v=69";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor, createOver365Engine,
-} from "./js/over365.js?v=68";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=68";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=68";
-import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=68";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=68";
-import { defaultPosterState, buildInstagramCopy, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=68";
+} from "./js/over365.js?v=69";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=69";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=69";
+import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=69";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=69";
+import { defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=69";
 
 window.__gofcBooted = true;
 
@@ -225,7 +225,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "68";
+const APP_VERSION = "69";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -3390,6 +3390,23 @@ document.addEventListener("click", async (e) => {
         }
         return;
       }
+      case "poster-prompt": {
+        if (!isAdmin()) return;
+        const st = defaultPosterState(S, sortedPlayers, isStaff);
+        const m = S.matches.find((x) => x.id === st.matchId);
+        const pr = buildAiPromptForMatch(m);
+        if (pr) {
+          await navigator.clipboard?.writeText(pr).catch(() => {});
+          toast("🤖 Prompt IA con mascota del rival copiado");
+        }
+        return;
+      }
+      case "poster-bg-clear": {
+        if (!isAdmin()) return;
+        const st = defaultPosterState(S, sortedPlayers, isStaff);
+        st.customBg = null;
+        return render();
+      }
       case "go-bet": S.tab = "fantasy"; S.fxTab = "bet365"; window.scrollTo(0, 0); return render();
       case "bet-admin": return betAdminForm();
       case "bet-resolve": return betResolveForm(id);
@@ -3725,6 +3742,21 @@ document.addEventListener("change", (e) => {
         if (cb) cb.checked = preset.tabs.includes(k);
       }
     }
+    return;
+  }
+  if (e.target.matches?.("[data-poster-bg]")) {
+    if (!isAdmin()) return;
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const rd = new FileReader();
+    rd.onload = () => {
+      const st = defaultPosterState(S, sortedPlayers, isStaff);
+      st.customBg = rd.result;
+      render();
+      toast("🖼️ Fondo IA propio cargado en el cartel");
+    };
+    rd.readAsDataURL(file);
+    e.target.value = "";
     return;
   }
   if (e.target.matches?.("[data-poster-field]")) {

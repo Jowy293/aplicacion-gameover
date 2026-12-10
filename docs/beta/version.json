@@ -1,10 +1,10 @@
 {
-  "version": "68",
+  "version": "69",
   "iconsVersion": "4",
-  "notes": "Nuevo Generador de Carteles Matchday HD (solo admins) en Admin -> 🎨 Carteles: detecta el próximo partido y crea carteles listos para Instagram/WhatsApp en 3 estilos (@gameoveralcoy)",
+  "notes": "Carteles Matchday PRO (5 estilos HD con fondos IA, Donkey Kong vs Cobra de Tex-Textiles FS, medallones limpios sin fondo blanco, caras sin tapar y subida de fondo IA propio)",
   "changes": [
-    "🎨 Nueva pestaña Admin -> 🎨 Carteles: detecta automáticamente el próximo partido con sus escudos oficiales, jornada en números romanos, fecha, hora y pabellón.",
-    "✨ 3 estilos profesionales inspirados en @gameoveralcoy: 🌴 GTA Vice City (4 jugadores), 🏆 Matchday Oro Estadio (2 jugadores) y 🔥 Arena de Fuego (3 jugadores), usando vuestros 18 retratos IA.",
-    "📸 Descarga instantánea en HD para Post de Instagram (1080×1350) o Historia/WhatsApp (1080×1920) + botón para copiar el texto de Instagram con emojis y hashtags."
+    "🦍 Nuevo estilo «DK vs Mascota» con arte IA de Coliseo de Fuego: Donkey Kong con camiseta Game Over FC vs Serpiente Cobra eléctrica para Tex-Textiles FS (J8) + fondo DK épico para cualquier rival.",
+    "🎨 5 diseños profesionales: 🦍 DK vs Mascota, 🏆 Matchday Oro (fondo estadio IA), 🌴 GTA Vice City Pro (sin tapar caras), 🕹️ Arcade Game Over y 🌌 Noche de Champions.",
+    "✨ Escudos en medallón circular limpio (adiós al recuadro blanco), textos nítidos sin borrosidad, botón «🖼️ Subir fondo IA propio» y «🤖 Copiar prompt IA rival» con la mascota de los 12 rivales."
   ]
 }
