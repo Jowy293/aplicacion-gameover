@@ -1,9 +1,9 @@
 {
-  "version": "79",
+  "version": "80",
   "iconsVersion": "4",
-  "notes": "Crónicas con narración real minuto a minuto del acta oficial (goles nuestros y del rival en orden cronológico) y mucha más chicha/vacile personalizado por jugador en goles y tarjetas",
+  "notes": "Artes IA hiperrealistas ya integrados en Admin -> 🎨 Carteles: 🕹️ Recreativa CRT fotográfica estilo Bournemouth (con nombres/dorsales estampados sobre la tela real) + 🦍 Donkey Kong vs Cobra eléctrica de Tex-Textiles FS y DK Coliseo",
   "changes": [
-    "⏱️ Narración minuto a minuto real leyendo el acta del partido: cuenta cada gol nuestro y del rival en orden cronológico con el marcador al instante (ej. «14' ¡¡GOL DE MAURO!! (1-1)», «16' ¡¡OTRO MÁS, ENRIQUE!! ¡Dos goles seguidos!»).",
-    "😂 Comentarios con chicha personalizada para cada tarjeta amarilla/roja («No tiene remedio, Paco», «Tradición familiar. ¿Alguien tiene el correo de la federación?», «Speedrun a la ducha 🚿🟥», «El tesorero frotándose las manos 🐷💸») rotables con «🎲 Otra versión»."
+    "🕹️ Recreativa CRT renovada al 100% sobre base fotográfica hiperrealista (bg-cabinet.jpg): dos jugadores reales de espaldas con la camiseta negra/magenta oficial, pantalla CRT con reflejos, escudos, puntos reales del equipo local y nombres+dorsales estampados directamente en la espalda.",
+    "🦍 Arte IA de Coliseo de Fuego integrado para «DK vs Mascota»: Donkey Kong en llamas vs Serpiente Cobra eléctrica para Tex-Textiles FS (J8) + DK Coliseo para el resto de rivales."
   ]
 }

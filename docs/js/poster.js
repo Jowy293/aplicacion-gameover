@@ -8,7 +8,7 @@
 //   - champions: 🌌 Noche de Champions (5 jugadores en abanico + broadcast)
 //   - squad:     👥 Convocatoria 8 (8 jugadores en 4x2)
 // =====================================================================
-import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=79";
+import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=80";
 
 export const STYLE_MAX_PLAYERS = {
   gold: 5, vice: 6, squad: 8, champions: 5, arcade: 4, arena: 0,
@@ -708,8 +708,8 @@ export async function renderPosterCanvas(canvas, ctxApp) {
   if (st.style === "arena") {
     // ======================== 1. DK VS MASCOTA (COLISEO DE FUEGO) ========================
     const customImg = st.customBg ? await loadImg(st.customBg) : null;
-    const arenaSpecific = !customImg ? await loadImg(`posters/arena-${rivalSlug}.jpg?v=71`) : null;
-    const arenaGeneric = !customImg && !arenaSpecific ? await loadImg("posters/arena-dk.jpg?v=71") : null;
+    const arenaSpecific = !customImg ? await loadImg(`posters/arena-${rivalSlug}.jpg?v=80`) : null;
+    const arenaGeneric = !customImg && !arenaSpecific ? await loadImg("posters/arena-dk.jpg?v=80") : null;
     const bgImg = customImg || arenaSpecific || arenaGeneric;
 
     if (bgImg) {
@@ -1274,216 +1274,98 @@ export async function renderPosterCanvas(canvas, ctxApp) {
     ctx.fillText(tagline, W / 2, fY + 90);
     ctx.restore();
   } else if (st.style === "cabinet") {
-    // ======================== 11. MÁQUINA RECREATIVA CRT (2 JUGADORES DE ESPALDAS) ========================
-    const bg = ctx.createRadialGradient(W / 2, H * 0.35, 80, W / 2, H * 0.5, H * 0.78);
-    bg.addColorStop(0, "#1c1328"); bg.addColorStop(0.55, "#0c0a12"); bg.addColorStop(1, "#040407");
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    // ======================== 11. MÁQUINA RECREATIVA CRT HIPERREALISTA (2 JUGADORES DE ESPALDAS) ========================
+    const cabImg = st.customBg ? await loadImg(st.customBg) : await loadImg("posters/bg-cabinet.jpg?v=80");
+    if (cabImg) {
+      drawCover(ctx, cabImg, 0, 0, W, H, false);
+    } else {
+      ctx.fillStyle = "#08080e"; ctx.fillRect(0, 0, W, H);
+    }
 
     // Puntos reales del equipo local desde S.clas
     const homeTeamName = m.isHome !== false ? "Game Over FC" : (m.rival || "");
     const homeRow = (S.clas?.teams || []).find((t) => slug(t.name) === slug(homeTeamName) || (m.isHome !== false && /game\s*over/i.test(t.name)));
     const homePts = homeRow?.pts ?? 0;
 
-    const cabTop = st.format === "story" ? 185 : 58;
-    const cabX = 68, cabW = W - 136;
+    // Coordenadas calibradas sobre bg-cabinet.jpg (en Post 4:5 ocupa todo; en Story 9:16 drawCover centra verticalmente)
+    const isStory = st.format === "story";
+    const mqY = isStory ? H * 0.215 : H * 0.205;
+    const crtTopY = isStory ? H * 0.345 : H * 0.335;
+    const crestY = isStory ? H * 0.425 : H * 0.42;
+    const crtBotY = isStory ? H * 0.598 : H * 0.605;
 
-    // Carcasa de la máquina recreativa
+    // 1) Título luminoso en la marquesina superior (debajo de las 5 estrellas)
     ctx.save();
-    roundRectPath(ctx, cabX, cabTop, cabW, H - cabTop - 160, 28);
-    ctx.fillStyle = "#171821"; ctx.fill();
-    ctx.lineWidth = 5; ctx.strokeStyle = "#2b2d3c"; ctx.stroke();
-    // Laterales rojos/magenta estilo recreativa
-    ctx.fillStyle = "#c81458";
-    ctx.fillRect(cabX - 10, cabTop + 20, 14, 240);
-    ctx.fillRect(cabX + cabW - 4, cabTop + 20, 14, 240);
+    ctx.textAlign = "center";
+    ctx.font = "900 76px 'Bebas Neue', Impact, sans-serif";
+    ctx.lineWidth = 8; ctx.strokeStyle = "rgba(8, 3, 18, 0.9)";
+    ctx.shadowColor = "rgba(245, 190, 53, 0.7)"; ctx.shadowBlur = 16;
+    const titleG = ctx.createLinearGradient(0, mqY - 62, 0, mqY + 8);
+    titleG.addColorStop(0, "#fff6c2"); titleG.addColorStop(0.55, "#f5be35"); titleG.addColorStop(1, "#e6196b");
+    ctx.strokeText("GAME OVER NIGHTS", W / 2, mqY);
+    ctx.fillStyle = titleG;
+    ctx.fillText("GAME OVER NIGHTS", W / 2, mqY);
     ctx.restore();
 
-    // Marquesina superior iluminada ("GAME OVER NIGHTS")
-    const mqX = cabX + 26, mqY = cabTop + 22, mqW = cabW - 52, mqH = 148;
+    // 2) Barra superior retro dentro de la pantalla CRT: FECHA · PABELLÓN · HORA
     ctx.save();
-    roundRectPath(ctx, mqX, mqY, mqW, mqH, 14);
-    ctx.clip();
-    const mqG = ctx.createLinearGradient(mqX, mqY, mqX + mqW, mqY + mqH);
-    mqG.addColorStop(0, "#12082a"); mqG.addColorStop(0.5, "#3b0a45"); mqG.addColorStop(1, "#0e1b3d");
-    ctx.fillStyle = mqG; ctx.fillRect(mqX, mqY, mqW, mqH);
-    // Estrellas doradas en la marquesina
-    ctx.fillStyle = "#ffd166"; ctx.textAlign = "center"; ctx.font = "900 22px 'Inter', sans-serif";
-    ctx.fillText("★  ★  ★  ★  ★", W / 2, mqY + 34);
-    ctx.font = "900 84px 'Bebas Neue', Impact, sans-serif";
-    ctx.lineWidth = 8; ctx.strokeStyle = "#080312";
-    const titleG = ctx.createLinearGradient(0, mqY + 40, 0, mqY + 125);
-    titleG.addColorStop(0, "#fff5b8"); titleG.addColorStop(0.5, "#f5be35"); titleG.addColorStop(1, "#e6196b");
-    ctx.strokeText("GAME OVER NIGHTS", W / 2, mqY + 114);
-    ctx.fillStyle = titleG; ctx.fillText("GAME OVER NIGHTS", W / 2, mqY + 114);
-    ctx.restore();
-    ctx.save();
-    roundRectPath(ctx, mqX, mqY, mqW, mqH, 14);
-    ctx.lineWidth = 4; ctx.strokeStyle = "#f5be35"; ctx.stroke();
+    ctx.font = "800 18px 'Inter', sans-serif";
+    ctx.shadowColor = "rgba(0,0,0,0.9)"; ctx.shadowBlur = 6;
+    ctx.fillStyle = "#e0f2fe";
+    ctx.textAlign = "left"; ctx.fillText(`✦ ${dateShort}`, W * 0.23, crtTopY);
+    ctx.textAlign = "center"; ctx.fillStyle = "#ffd166"; ctx.fillText(facility.toUpperCase().slice(0, 22), W / 2, crtTopY);
+    ctx.textAlign = "right"; ctx.fillStyle = "#e0f2fe"; ctx.fillText(`${timeTxt} ✦`, W * 0.77, crtTopY);
     ctx.restore();
 
-    // Pantalla CRT retro
-    const scX = cabX + 38, scY = mqY + mqH + 26, scW = cabW - 76, scH = st.format === "story" ? 720 : 515;
-    ctx.save();
-    roundRectPath(ctx, scX, scY, scW, scH, 24);
-    ctx.clip();
-    // Cielo pixelado azul estadio
-    const skyG = ctx.createLinearGradient(scX, scY, scX, scY + scH * 0.65);
-    skyG.addColorStop(0, "#0a2463"); skyG.addColorStop(0.6, "#1e56a0"); skyG.addColorStop(1, "#38bdf8");
-    ctx.fillStyle = skyG; ctx.fillRect(scX, scY, scW, scH);
+    // 3) Escudos oficiales en el cielo de la pantalla CRT
+    drawCrestMedallion(ctx, leftCrest, W * 0.405, crestY, 64, "#f5be35", "#0c1528");
+    drawCrestMedallion(ctx, rightCrest, W * 0.595, crestY, 64, "#38bdf8", "#0c1528");
 
-    // Grada pixelada roja/negra
-    const standY = scY + scH * 0.54;
-    ctx.fillStyle = "#161a24"; ctx.fillRect(scX, standY, scW, scH * 0.2);
-    for (let r = 0; r < 5; r++) {
-      for (let c = 0; c < 28; c++) {
-        ctx.fillStyle = (c + r) % 3 === 0 ? "#e6196b" : (c % 2 === 0 ? "#242b3d" : "#f5be35");
-        ctx.fillRect(scX + 12 + c * 31, standY + 10 + r * 16, 22, 10);
-      }
-    }
-    // Césped / pista verde retro abajo de la pantalla
-    const pitchY = scY + scH * 0.72;
-    const pG = ctx.createLinearGradient(scX, pitchY, scX, scY + scH);
-    pG.addColorStop(0, "#12a148"); pG.addColorStop(1, "#08632a");
-    ctx.fillStyle = pG; ctx.fillRect(scX, pitchY, scW, scY + scH - pitchY);
-
-    // Barra superior de la pantalla CRT: FECHA · PABELLÓN · HORA
-    ctx.fillStyle = "rgba(6, 12, 28, 0.78)";
-    ctx.fillRect(scX, scY, scW, 54);
-    ctx.fillStyle = "#e0f2fe"; ctx.font = "800 20px 'Inter', sans-serif";
-    ctx.textAlign = "left"; ctx.fillText(`✦ ${dateShort}`, scX + 20, scY + 34);
-    ctx.textAlign = "center"; ctx.fillStyle = "#ffd166"; ctx.fillText(facility.toUpperCase().slice(0, 26), W / 2, scY + 34);
-    ctx.textAlign = "right"; ctx.fillStyle = "#e0f2fe"; ctx.fillText(`${timeTxt} ✦`, scX + scW - 20, scY + 34);
-
-    // Escudos oficiales dentro de la pantallita
-    const crY = scY + scH * 0.36;
-    drawCrestMedallion(ctx, leftCrest, W / 2 - 145, crY, 92, "#f5be35", "#0c1424");
-    drawCrestMedallion(ctx, rightCrest, W / 2 + 145, crY, 92, "#38bdf8", "#0c1424");
-
-    // Dos muñequitos pixel-art + balón en el centro de la pantalla
-    const drawPixelPlayer = (px, py, shirtC, stripeC) => {
-      const s = 10;
-      ctx.fillStyle = "#1a1410"; ctx.fillRect(px - 2 * s, py - 6 * s, 4 * s, 1.5 * s); // pelo
-      ctx.fillStyle = "#f2c19b"; ctx.fillRect(px - 2 * s, py - 4.5 * s, 4 * s, 2.5 * s); // cara
-      ctx.fillStyle = "#111"; ctx.fillRect(px - s, py - 3.5 * s, 6, 6); ctx.fillRect(px + s - 6, py - 3.5 * s, 6, 6); // ojos
-      ctx.fillStyle = shirtC; ctx.fillRect(px - 2.2 * s, py - 2 * s, 4.4 * s, 3.2 * s); // camiseta
-      ctx.fillStyle = stripeC; ctx.fillRect(px - 0.6 * s, py - 2 * s, 1.2 * s, 3.2 * s); // detalle
-      ctx.fillStyle = "#111"; ctx.fillRect(px - 2 * s, py + 1.2 * s, 1.6 * s, 2 * s); ctx.fillRect(px + 0.4 * s, py + 1.2 * s, 1.6 * s, 2 * s); // piernas
-    };
-    drawPixelPlayer(W / 2 - 64, pitchY + 42, "#151518", "#e6196b");
-    drawPixelPlayer(W / 2 + 64, pitchY + 42, "#1d4ed8", "#ffffff");
-    // Balón pixelado
-    ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(W / 2, pitchY + 62, 16, 0, Math.PI * 2); ctx.fill();
-    ctx.lineWidth = 3; ctx.strokeStyle = "#111"; ctx.stroke();
-
-    // Puntos reales del equipo local abajo izquierda (como "15 PTS" en el cartel del Bournemouth!)
+    // 4) Puntos reales del equipo local abajo izquierda de la pantalla CRT ("6 PTS")
     ctx.save();
     ctx.textAlign = "left";
-    ctx.font = "900 72px 'Bebas Neue', Impact, sans-serif";
-    ctx.fillStyle = "#ffffff"; ctx.lineWidth = 8; ctx.strokeStyle = "#082914";
-    ctx.strokeText(String(homePts), scX + 26, scY + scH - 22);
-    ctx.fillText(String(homePts), scX + 26, scY + scH - 22);
-    ctx.font = "900 24px 'Bebas Neue', sans-serif"; ctx.fillStyle = "#ffd166";
-    ctx.fillText("PTS", scX + 26 + (String(homePts).length > 1 ? 66 : 38), scY + scH - 24);
-
-    // Jornada abajo centro de la pantalla
-    ctx.textAlign = "center";
-    ctx.font = "900 32px 'Bebas Neue', sans-serif";
+    ctx.font = "900 58px 'Bebas Neue', Impact, sans-serif";
+    ctx.lineWidth = 6; ctx.strokeStyle = "rgba(4, 24, 12, 0.9)";
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(`${jLabel} · ${court.toUpperCase()}`, W / 2, scY + scH - 24);
+    ctx.strokeText(String(homePts), W * 0.235, crtBotY);
+    ctx.fillText(String(homePts), W * 0.235, crtBotY);
+    ctx.font = "900 22px 'Bebas Neue', sans-serif";
+    ctx.fillStyle = "#ffd166";
+    ctx.fillText("PTS", W * 0.235 + (String(homePts).length > 1 ? 56 : 32), crtBotY - 2);
+
+    // 5) Jornada abajo centro de la pantalla CRT
+    ctx.textAlign = "center";
+    ctx.font = "900 26px 'Bebas Neue', sans-serif";
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeText(`${jLabel} · ${court.toUpperCase()}`, W / 2, crtBotY - 2);
+    ctx.fillText(`${jLabel} · ${court.toUpperCase()}`, W / 2, crtBotY - 2);
     ctx.restore();
 
-    // Líneas scanlines CRT sutiles
-    ctx.fillStyle = "rgba(0, 0, 0, 0.14)";
-    for (let y = scY; y < scY + scH; y += 6) ctx.fillRect(scX, y, scW, 2);
-    ctx.restore();
-
-    // Marco brillante de la pantalla CRT
-    ctx.save();
-    roundRectPath(ctx, scX, scY, scW, scH, 24);
-    ctx.lineWidth = 6; ctx.strokeStyle = "#334155"; ctx.stroke();
-    ctx.restore();
-
-    // Consola de mando con Joystick rojo y botones arcade
-    const deckY = scY + scH + 16;
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(cabX + 24, deckY);
-    ctx.lineTo(cabX + cabW - 24, deckY);
-    ctx.lineTo(cabX + cabW + 18, deckY + 115);
-    ctx.lineTo(cabX - 18, deckY + 115);
-    ctx.closePath();
-    const deckG = ctx.createLinearGradient(0, deckY, 0, deckY + 115);
-    deckG.addColorStop(0, "#dbe2ea"); deckG.addColorStop(1, "#8c96a6");
-    ctx.fillStyle = deckG; ctx.fill();
-    // Palanca joystick roja
-    ctx.fillStyle = "#1e293b"; ctx.beginPath(); ctx.ellipse(W / 2 - 58, deckY + 62, 26, 12, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(W / 2 - 58, deckY + 60); ctx.lineTo(W / 2 - 58, deckY + 12); ctx.stroke();
-    ctx.fillStyle = "#e11d48"; ctx.beginPath(); ctx.arc(W / 2 - 58, deckY + 6, 22, 0, Math.PI * 2); ctx.fill();
-    // Botones arcade
-    [[W / 2 + 22, deckY + 46, "#e6196b"], [W / 2 + 72, deckY + 38, "#f5be35"], [W / 2 + 56, deckY + 72, "#28e07f"]].forEach(([bx, by, bc]) => {
-      ctx.fillStyle = "#1e293b"; ctx.beginPath(); ctx.ellipse(bx, by + 5, 20, 10, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = bc; ctx.beginPath(); ctx.ellipse(bx, by, 18, 9, 0, 0, Math.PI * 2); ctx.fill();
-    });
-    ctx.restore();
-
-    // 2 JUGADORES DE ESPALDAS CON SU NOMBRE Y DORSAL REALES EN LA CAMISETA NEGRA DE GAME OVER FC!
-    const drawPlayerBack = (cx, pObj, side) => {
+    // 6) Estampado realista del NOMBRE y DORSAL sobre las dos espaldas negras fotográficas
+    const stampJerseyBack = (cx, cy, pObj, tilt = 0) => {
       if (!pObj) return;
-      const shoulderY = H - (st.format === "story" ? 650 : 460);
-      const bodyW = 420, bodyH = H - shoulderY + 30;
       ctx.save();
-      // Cabeza / nuca estilizada en primer plano
-      ctx.fillStyle = "#2b1e17";
-      ctx.beginPath(); ctx.ellipse(cx, shoulderY - 108, 92, 110, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#c99674";
-      ctx.fillRect(cx - 46, shoulderY - 34, 92, 54);
-      // Hombros y camiseta negra oficial
-      ctx.beginPath();
-      ctx.moveTo(cx - bodyW * 0.54, H + 10);
-      ctx.quadraticCurveTo(cx - bodyW * 0.56, shoulderY + 18, cx - bodyW * 0.24, shoulderY - 6);
-      ctx.lineTo(cx + bodyW * 0.24, shoulderY - 6);
-      ctx.quadraticCurveTo(cx + bodyW * 0.56, shoulderY + 18, cx + bodyW * 0.54, H + 10);
-      ctx.closePath();
-      ctx.save();
-      ctx.clip();
-      const shG = ctx.createLinearGradient(cx - bodyW / 2, shoulderY, cx + bodyW / 2, H);
-      shG.addColorStop(0, "#1d1d22"); shG.addColorStop(0.5, "#111115"); shG.addColorStop(1, "#09090c");
-      ctx.fillStyle = shG; ctx.fillRect(cx - bodyW, shoulderY - 20, bodyW * 2, bodyH + 40);
-      // Grietas magenta en las mangas (equipación oficial!)
-      ctx.strokeStyle = "#e6196b"; ctx.lineWidth = 4; ctx.globalAlpha = 0.72;
-      for (let k = 0; k < 6; k++) {
-        const y0 = shoulderY + 25 + k * 42;
-        ctx.beginPath(); ctx.moveTo(cx - bodyW * 0.54, y0); ctx.lineTo(cx - bodyW * 0.34, y0 + 20); ctx.lineTo(cx - bodyW * 0.42, y0 + 44); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(cx + bodyW * 0.54, y0); ctx.lineTo(cx + bodyW * 0.34, y0 + 20); ctx.lineTo(cx + bodyW * 0.42, y0 + 44); ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-      // Cuello blanco oficial
-      ctx.strokeStyle = "#f7f5f2"; ctx.lineWidth = 10;
-      ctx.beginPath(); ctx.arc(cx, shoulderY - 12, 56, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
-      ctx.restore();
-
-      // Sombra de contorno
-      ctx.strokeStyle = "rgba(255,255,255,0.12)"; ctx.lineWidth = 3; ctx.stroke();
-
-      // NOMBRE Y DORSAL GIGANTES EN LA ESPALDA
+      ctx.translate(cx, cy);
+      ctx.rotate(tilt);
+      ctx.globalAlpha = 0.92;
       ctx.textAlign = "center";
-      ctx.fillStyle = "#f7f5f2";
-      ctx.strokeStyle = "#e6196b";
-      ctx.lineWidth = 4;
+      ctx.shadowColor = "rgba(0,0,0,0.75)"; ctx.shadowBlur = 10;
       const nm = String(pObj.name || "").toUpperCase();
-      ctx.font = `900 ${nm.length > 9 ? 54 : 68}px 'Bebas Neue', Impact, sans-serif`;
-      ctx.strokeText(nm, cx + (side === "L" ? 18 : -18), shoulderY + 112);
-      ctx.fillText(nm, cx + (side === "L" ? 18 : -18), shoulderY + 112);
+      ctx.font = `900 ${nm.length > 8 ? 50 : 62}px 'Bebas Neue', Impact, sans-serif`;
+      ctx.fillStyle = "#f2f4f7";
+      ctx.strokeStyle = "rgba(230, 25, 107, 0.7)";
+      ctx.lineWidth = 3;
+      ctx.strokeText(nm, 0, 0);
+      ctx.fillText(nm, 0, 0);
 
-      ctx.font = "900 220px 'Bebas Neue', Impact, sans-serif";
-      ctx.lineWidth = 8;
-      ctx.strokeText(String(pObj.number || ""), cx + (side === "L" ? 18 : -18), shoulderY + 318);
-      ctx.fillText(String(pObj.number || ""), cx + (side === "L" ? 18 : -18), shoulderY + 318);
+      ctx.font = "900 210px 'Bebas Neue', Impact, sans-serif";
+      ctx.lineWidth = 6;
+      ctx.strokeText(String(pObj.number || ""), 0, 198);
+      ctx.fillText(String(pObj.number || ""), 0, 198);
       ctx.restore();
     };
-
-    drawPlayerBack(195, pObjs[0], "L");
-    drawPlayerBack(W - 195, pObjs[1] || pObjs[0], "R");
+    stampJerseyBack(W * 0.135, H * 0.72, pObjs[0], -0.025);
+    stampJerseyBack(W * 0.865, H * 0.70, pObjs[1] || pObjs[0], 0.025);
   }
 }
 
