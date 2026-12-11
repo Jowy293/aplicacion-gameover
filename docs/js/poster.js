@@ -8,7 +8,34 @@
 //   - champions: 🌌 Noche de Champions (5 jugadores en abanico + broadcast)
 //   - squad:     👥 Convocatoria 8 (8 jugadores en 4x2)
 // =====================================================================
-import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=83";
+import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=85";
+
+export const POSTER_TAGLINES = [
+  "¡A POR LOS 3 PUNTOS!",
+  "INSERT COIN · ¡SE JUEGA!",
+  "PRESS START · A POR EL BOSS",
+  "MODO DIOS ACTIVADO 🎮",
+  "SIN PAUSA NI CONTINUE",
+  "OTRO SÁBADO DE LOCURA",
+  "FÚTBOL CHAMPAGNE EN 4ª 🥂",
+  "CAÑOS, GOLES Y TARJETAS",
+  "DONKEY KONG SUELTO EN PISTA 🦍",
+  "NIVEL DIFÍCIL · NO IMPORTA",
+  "HOY TOCA SPEEDRUN DE GOLES",
+  "¿ALGUIEN TRAE EL TIMBAL? 🥁",
+  "A FULL DE BARRILES 🔥",
+  "QUE NO FALTE LA AMARILLA DE RIGOR",
+  "SI NO SE SUFRE NO ES GAME OVER",
+  "A REVENTAR EL MARCADOR",
+  "EN PISTA MANDA EL MONO 🦍",
+  "SUBIENDO DE NIVEL EN 4ª",
+  "RESPAWN Y A POR ELLOS",
+  "NI EL ÁRBITRO NOS PARA",
+  "VICTORIA O A LA DUCHA",
+  "CALENTANDO LOS JOYSTICKS 🕹️",
+  "FINAL BOSS DESBLOQUEADO",
+  "A JUGAR COMO EN EL FIFA",
+];
 
 export const STYLE_MAX_PLAYERS = {
   gold: 5, vice: 6, squad: 8, champions: 5, arcade: 4, arena: 0,
@@ -1281,8 +1308,8 @@ export async function renderPosterCanvas(canvas, ctxApp) {
     const leftGk = isGkPlayer(leftP);
     const rightGk = isGkPlayer(rightP);
 
-    const cabImg = st.customBg ? await loadImg(st.customBg) : await loadImg("posters/bg-cabinet.jpg?v=83");
-    const cabGkImg = (!st.customBg && (leftGk || rightGk)) ? await loadImg("posters/bg-cabinet-gk.jpg?v=83") : null;
+    const cabImg = st.customBg ? await loadImg(st.customBg) : await loadImg("posters/bg-cabinet.jpg?v=85");
+    const cabGkImg = (!st.customBg && (leftGk || rightGk)) ? await loadImg("posters/bg-cabinet-gk.jpg?v=85") : null;
     if (cabImg) {
       drawCover(ctx, cabImg, 0, 0, W, H, false);
       // Si alguno (o ambos) de los 2 seleccionados es portero, pintamos su lado con la camiseta blanca de portero
@@ -1571,6 +1598,20 @@ export async function renderPosterCanvas(canvas, ctxApp) {
     };
     stampProJerseyBack(W * 0.085, H * 0.73, leftP, -0.02, leftGk);
     stampProJerseyBack(W * 0.915, H * 0.705, rightP, 0.02, rightGk);
+
+    // 8) Frase final estilo placa iluminada en el frontal de la máquina (entre ambos jugadores)
+    if (tagline) {
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.font = "900 26px 'Bebas Neue', Impact, sans-serif";
+      ctx.lineWidth = 5; ctx.strokeStyle = "rgba(0,0,0,0.9)";
+      ctx.fillStyle = "#ffd166";
+      ctx.shadowColor = "rgba(230, 25, 107, 0.75)"; ctx.shadowBlur = 10;
+      const tShort = tagline.slice(0, 28);
+      ctx.strokeText(tShort, W / 2, H * 0.945);
+      ctx.fillText(tShort, W / 2, H * 0.945);
+      ctx.restore();
+    }
   }
 }
 
@@ -1696,8 +1737,18 @@ export function renderPosterAdminView(ctx) {
         </div>
         <div>
           <label>Frase final</label>
-          <input data-poster-field="tagline" value="${esc(st.tagline || "")}" placeholder="¡A POR LOS 3 PUNTOS!">
+          <div style="display:flex;gap:6px">
+            <input data-poster-field="tagline" value="${esc(st.tagline || "")}" placeholder="¡A POR LOS 3 PUNTOS!" style="flex:1;min-width:0">
+            <button type="button" class="btn sm" data-act="poster-tagline-rand" title="Frase aleatoria Game Over">🎲</button>
+          </div>
         </div>
+      </div>
+      <div style="margin-top:8px">
+        <label>Frases rápidas rollo Game Over</label>
+        <select data-poster-field="tagline">
+          <option value="">— Elige una frase rápida —</option>
+          ${POSTER_TAGLINES.map((t) => `<option value="${esc(t)}" ${st.tagline === t ? "selected" : ""}>${esc(t)}</option>`).join("")}
+        </select>
       </div>
 
       ${(() => {

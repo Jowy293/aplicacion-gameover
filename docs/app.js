@@ -11,15 +11,15 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=83";
+} from "./js/utils.js?v=85";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor, createOver365Engine,
-} from "./js/over365.js?v=83";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=83";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=83";
-import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=83";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=83";
-import { STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=83";
+} from "./js/over365.js?v=85";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=85";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=85";
+import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=85";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=85";
+import { POSTER_TAGLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=85";
 
 window.__gofcBooted = true;
 
@@ -242,7 +242,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "83";
+const APP_VERSION = "85";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -3409,6 +3409,13 @@ document.addEventListener("click", async (e) => {
         st.players = pool.slice(0, Math.max(1, maxP));
         return render();
       }
+      case "poster-tagline-rand": {
+        if (!isAdmin()) return;
+        const st = defaultPosterState(S, sortedPlayers, isStaff);
+        const others = POSTER_TAGLINES.filter((t) => t !== st.tagline);
+        st.tagline = others[Math.floor(Math.random() * others.length)] || POSTER_TAGLINES[0];
+        return render();
+      }
       case "poster-dl": {
         if (!isAdmin()) return;
         const cv = document.getElementById("posterCanvas");
@@ -3817,6 +3824,7 @@ document.addEventListener("change", (e) => {
   }
   if (e.target.matches?.("[data-poster-field]")) {
     if (!isAdmin()) return;
+    if (e.target.tagName === "SELECT" && !e.target.value) return;
     const st = defaultPosterState(S, sortedPlayers, isStaff);
     st[e.target.dataset.posterField] = e.target.value;
     return render();
