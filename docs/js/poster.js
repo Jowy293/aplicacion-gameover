@@ -8,7 +8,47 @@
 //   - champions: 🌌 Noche de Champions (5 jugadores en abanico + broadcast)
 //   - squad:     👥 Convocatoria 8 (8 jugadores en 4x2)
 // =====================================================================
-import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=85";
+import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=86";
+
+export const POST_SCENES = {
+  win: [
+    { id: "win-trophy", label: "🏆 DK Trofeo", img: "posters/post-win-trophy.jpg?v=86", headline: "LEVEL CLEARED!" },
+    { id: "win-arcade", label: "🕶️ DK High Score", img: "posters/post-win-arcade.jpg?v=86", headline: "HIGH SCORE!" },
+    { id: "players", label: "📸 Fotos Goleadores" },
+  ],
+  draw: [
+    { id: "draw-sweat", label: "💦 DK Batalla", img: "posters/post-draw-sweat.jpg?v=86", headline: "DRAW GAME!" },
+    { id: "draw-coin", label: "🪙 DK Moneda", img: "posters/post-draw-coin.jpg?v=86", headline: "TABLAS EN PISTA" },
+    { id: "players", label: "📸 Fotos Goleadores" },
+  ],
+  loss: [
+    { id: "loss-continue", label: "🪙 DK Insert Coin", img: "posters/post-loss-continue.jpg?v=86", headline: "CONTINUE?" },
+    { id: "loss-revenge", label: "🔥 DK Revancha", img: "posters/post-loss-revenge.jpg?v=86", headline: "NEXT ROUND!" },
+    { id: "players", label: "📸 Fotos Goleadores" },
+  ],
+};
+
+export const POST_PUNCHLINES = {
+  win: [
+    "OTRO NIVEL SUPERADO.|+3 PUNTOS AL MARCADOR.",
+    "FÚTBOL CHAMPAGNE EN 4ª.|HIGH SCORE DESBLOQUEADO.",
+    "EL MONO MANDA EN PISTA.|¡A POR EL SIGUIENTE BOSS!",
+    "SPEEDRUN DE GOLES.|VICTORIA DE GAME OVER.",
+    "NO HUBO CONTINUE PARA EL RIVAL.|+3 PUNTOS Y A SEGUIR.",
+  ],
+  draw: [
+    "REPARTO DE CRÉDITOS.|+1 PUNTO DE BATALLA.",
+    "NI PARA TI NI PARA MÍ.|SEGUIMOS SUMANDO EN 4ª.",
+    "PARTIDAZO DE INFARTO.|LA VUELTA SERÁ NUESTRA.",
+    "PUNTO TRABAJADO EN PISTA.|¡NO SE RINDE NADIE!",
+  ],
+  loss: [
+    "SÓLO HEMOS PERDIDO UNA VIDA.|NOS QUEDAN CRÉDITOS.",
+    "TROPIEZO EN EL NIVEL.|RESPAWN Y A POR LA PRÓXIMA.",
+    "PRÓXIMA ESTACIÓN: LA VUELTA.|VOLVEREMOS MÁS FUERTES.",
+    "CAER ES PARTE DEL JUEGO.|EL MONO NUNCA SE RINDE.",
+  ],
+};
 
 export const POSTER_TAGLINES = [
   "¡A POR LOS 3 PUNTOS!",
@@ -580,7 +620,127 @@ async function renderPostMatchCanvas(canvas, ctxApp) {
   const leftCrest = isHome ? goCrest : rivCrest;
   const rightCrest = isHome ? rivCrest : goCrest;
 
-  // Fondo según resultado
+  const sceneList = POST_SCENES[res] || POST_SCENES.win;
+  const sceneObj = sceneList.find((x) => x.id === st.postStyle) || sceneList[0];
+  const accent = res === "win" ? "#28e07f" : res === "draw" ? "#38bdf8" : "#ffb703";
+  const topY = st.format === "story" ? 130 : 34;
+
+  const scorers = Object.entries(m.goals || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+  const defaultPunch = (POST_PUNCHLINES[res] || POST_PUNCHLINES.win)[0];
+  const rawPunch = (st.postPunch && st.postPunchRes === res) ? st.postPunch : defaultPunch;
+  const punchLines = String(rawPunch || defaultPunch).split("|").map((s) => s.trim()).filter(Boolean);
+
+  // ======================== MODO CÓMIC-ARCADE DONKEY KONG (6 ESCENAS SEGÚN RESULTADO) ========================
+  if (sceneObj.id !== "players") {
+    const artImg = await loadImg(sceneObj.img);
+    if (artImg) drawCover(ctx, artImg, 0, 0, W, H, false);
+    else { ctx.fillStyle = "#0b0e18"; ctx.fillRect(0, 0, W, H); }
+
+    // Viñetas superior e inferior suaves para que el marcador y la frase destaquen sin tapar al gorila
+    const topV = ctx.createLinearGradient(0, 0, 0, topY + 290);
+    topV.addColorStop(0, "rgba(6, 9, 18, 0.88)");
+    topV.addColorStop(0.65, "rgba(6, 9, 18, 0.45)");
+    topV.addColorStop(1, "rgba(6, 9, 18, 0)");
+    ctx.fillStyle = topV; ctx.fillRect(0, 0, W, topY + 290);
+
+    const botH = st.format === "story" ? 410 : 310;
+    const botV = ctx.createLinearGradient(0, H - botH, 0, H);
+    botV.addColorStop(0, "rgba(6, 8, 16, 0)");
+    botV.addColorStop(0.45, "rgba(6, 8, 16, 0.82)");
+    botV.addColorStop(1, "rgba(5, 6, 12, 0.98)");
+    ctx.fillStyle = botV; ctx.fillRect(0, H - botH, W, botH);
+
+    // 1) Barra marcador superior estilo @gameoveralcoy
+    ctx.save();
+    roundRectPath(ctx, 118, topY + 12, W - 236, 94, 16);
+    ctx.fillStyle = "rgba(8, 13, 24, 0.94)"; ctx.fill();
+    ctx.lineWidth = 4; ctx.strokeStyle = accent; ctx.stroke();
+    ctx.restore();
+
+    drawCrestMedallion(ctx, leftCrest, 108, topY + 59, 64, accent, "#090f1c");
+    drawCrestMedallion(ctx, rightCrest, W - 108, topY + 59, 64, accent, "#090f1c");
+
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "900 72px 'Bebas Neue', Impact, sans-serif";
+    ctx.fillText(`${leftScore} - ${rightScore}`, W / 2, topY + 83);
+    ctx.font = "900 26px 'Bebas Neue', sans-serif";
+    ctx.fillStyle = isHome ? "#ffd166" : "#e2e8f0";
+    ctx.textAlign = "right"; ctx.fillText(leftName.slice(0, 16), W / 2 - 74, topY + 70);
+    ctx.fillStyle = !isHome ? "#ffd166" : "#e2e8f0";
+    ctx.textAlign = "left"; ctx.fillText(rightName.slice(0, 16), W / 2 + 74, topY + 70);
+    ctx.restore();
+
+    // 2) Gran titular cómic-arcade (LEVEL CLEARED! / HIGH SCORE! / DRAW GAME! / CONTINUE? / NEXT ROUND!)
+    const headY = topY + 210;
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.font = "900 124px 'Bebas Neue', Impact, sans-serif";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 15; ctx.strokeStyle = "#06080f";
+    ctx.shadowColor = "rgba(0,0,0,0.85)"; ctx.shadowBlur = 14;
+    const hG = ctx.createLinearGradient(0, headY - 105, 0, headY + 6);
+    if (res === "win") { hG.addColorStop(0, "#fff8c4"); hG.addColorStop(0.5, "#34eb89"); hG.addColorStop(1, "#0d9b54"); }
+    else if (res === "draw") { hG.addColorStop(0, "#e0f6ff"); hG.addColorStop(0.5, "#38bdf8"); hG.addColorStop(1, "#0284c7"); }
+    else { hG.addColorStop(0, "#fff5b8"); hG.addColorStop(0.5, "#ffb703"); hG.addColorStop(1, "#e85d04"); }
+    ctx.strokeText(sceneObj.headline, W / 2, headY);
+    ctx.fillStyle = hG; ctx.fillText(sceneObj.headline, W / 2, headY);
+    ctx.restore();
+
+    // 3) Píldora compacta con goleadores + jornada justo encima de la frase final
+    const pillY = H - (st.format === "story" ? 275 : 210);
+    const goalTxt = scorers.length
+      ? "⚽ " + scorers.map(([pid, n]) => `${pname(pid)}${n > 1 ? " ×" + n : ""}`).join(" · ")
+      : (m.jornada ? `JORNADA ${m.jornada} · CUARTA DIVISIÓN` : "LIGA COMARCAL ALCOY");
+    ctx.save();
+    ctx.font = "800 24px 'Inter', sans-serif";
+    const tw = Math.min(W - 120, ctx.measureText(goalTxt).width + 52);
+    roundRectPath(ctx, (W - tw) / 2, pillY - 30, tw, 44, 22);
+    ctx.fillStyle = "rgba(8, 12, 22, 0.86)"; ctx.fill();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = accent; ctx.stroke();
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(goalTxt.slice(0, 56), W / 2, pillY);
+    ctx.restore();
+
+    // 4) Frase final estilo cómic-arcade en 2 líneas (con barras horizontales como en @gameoveralcoy)
+    const l1 = (punchLines[0] || "").toUpperCase();
+    const l2 = (punchLines[1] || "").toUpperCase();
+    const baseFootY = H - (st.format === "story" ? 165 : 108);
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 10; ctx.strokeStyle = "#06080f";
+    const fG = ctx.createLinearGradient(0, baseFootY - 56, 0, baseFootY + 62);
+    if (res === "win") { fG.addColorStop(0, "#fff8c4"); fG.addColorStop(0.55, "#ffd166"); fG.addColorStop(1, "#28e07f"); }
+    else if (res === "draw") { fG.addColorStop(0, "#ffffff"); fG.addColorStop(0.55, "#7dd3fc"); fG.addColorStop(1, "#38bdf8"); }
+    else { fG.addColorStop(0, "#fff5b8"); fG.addColorStop(0.5, "#ffb703"); fG.addColorStop(1, "#ea580c"); }
+    ctx.fillStyle = fG;
+    ctx.font = `900 ${l1.length > 28 ? 50 : 62}px 'Bebas Neue', Impact, sans-serif`;
+    ctx.strokeText(l1, W / 2, l2 ? baseFootY : baseFootY + 26);
+    ctx.fillText(l1, W / 2, l2 ? baseFootY : baseFootY + 26);
+    if (l2) {
+      const y2 = baseFootY + 62;
+      ctx.font = `900 ${l2.length > 26 ? 50 : 62}px 'Bebas Neue', Impact, sans-serif`;
+      const l2w = ctx.measureText(l2).width;
+      // Líneas decorativas arcade a izquierda y derecha de la segunda línea
+      const barGap = 18;
+      const barW = Math.max(0, Math.min(115, (W - 96 - l2w) / 2 - barGap));
+      if (barW > 18) {
+        for (const dy of [-26, -15, -4]) {
+          ctx.fillRect(W / 2 - l2w / 2 - barGap - barW, y2 + dy, barW, 4);
+          ctx.fillRect(W / 2 + l2w / 2 + barGap, y2 + dy, barW, 4);
+        }
+      }
+      ctx.strokeText(l2, W / 2, y2);
+      ctx.fillText(l2, W / 2, y2);
+    }
+    ctx.restore();
+    return;
+  }
+
+  // ======================== MODO FOTOS GOLEADORES + MARCADOR ========================
   const bgImg = await loadImg(res === "loss" ? "posters/bg-arcade.jpg?v=69" : "posters/bg-stadium.jpg?v=69");
   if (bgImg) drawCover(ctx, bgImg, 0, 0, W, H, false);
   const ov = ctx.createLinearGradient(0, 0, 0, H);
@@ -592,9 +752,6 @@ async function renderPostMatchCanvas(canvas, ctxApp) {
     ov.addColorStop(0, "rgba(14, 6, 22, 0.78)"); ov.addColorStop(0.55, "rgba(48, 10, 24, 0.66)"); ov.addColorStop(1, "rgba(10, 4, 12, 0.96)");
   }
   ctx.fillStyle = ov; ctx.fillRect(0, 0, W, H);
-
-  const accent = res === "win" ? "#28e07f" : res === "draw" ? "#38bdf8" : "#ffb703";
-  const topY = st.format === "story" ? 130 : 42;
 
   // Marcador superior estilo arcade/broadcast
   ctx.save();
@@ -634,7 +791,6 @@ async function renderPostMatchCanvas(canvas, ctxApp) {
   ctx.restore();
 
   // Elegir protagonistas reales del partido: goleadores + MVP + convocados del acta
-  const scorers = Object.entries(m.goals || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
   const rats = matchRatings ? matchRatings(m.id) : {};
   const mvpIds = Object.entries(rats).filter(([, v]) => v.avg != null).sort((a, b) => b[1].avg - a[1].avg).map(([pid]) => pid);
   const acta = Array.isArray(m.actaPlayers) ? m.actaPlayers : [];
@@ -676,17 +832,13 @@ async function renderPostMatchCanvas(canvas, ctxApp) {
 
   // Lema final estilo @gameoveralcoy
   const footY = H - (st.format === "story" ? 120 : 54);
-  const footTxt = res === "win"
-    ? "¡VICTORIA! +3 PUNTOS AL MARCADOR · HIGH SCORE"
-    : res === "draw"
-    ? "UN PUNTO TRABAJADO · ¡A SEGUIR SUMANDO!"
-    : "SÓLO HEMOS PERDIDO UNA VIDA. NOS QUEDAN CRÉDITOS.";
+  const footTxt = punchLines.join(" ");
   ctx.save();
   ctx.textAlign = "center";
-  ctx.font = "900 48px 'Bebas Neue', Impact, sans-serif";
+  ctx.font = "900 46px 'Bebas Neue', Impact, sans-serif";
   ctx.fillStyle = accent;
   ctx.shadowColor = "rgba(0,0,0,0.9)"; ctx.shadowBlur = 12;
-  ctx.fillText(footTxt, W / 2, footY);
+  ctx.fillText(footTxt.slice(0, 52), W / 2, footY);
   ctx.restore();
 }
 
@@ -1631,7 +1783,12 @@ export function renderPosterAdminView(ctx) {
     const pm = playedMatches.find((m) => m.id === st.postMatchId) || playedMatches[0];
     if (!pm) return `${modeTabs}<div class="card empty">Todavía no hay partidos terminados con resultado para generar crónica.</div>`;
     const chronicle = buildMatchChronicle(pm, ctx, st.tone || "manolo", st.chronSeed || 0);
-    const res = pm.golesGO > pm.golesRival ? "🏆 VICTORIA · LEVEL CLEARED" : pm.golesGO < pm.golesRival ? "🪙 DERROTA · CONTINUE?" : "⚖️ EMPATE";
+    const resKey = pm.golesGO > pm.golesRival ? "win" : pm.golesGO < pm.golesRival ? "loss" : "draw";
+    const res = resKey === "win" ? "🏆 VICTORIA · LEVEL CLEARED" : resKey === "loss" ? "🪙 DERROTA · CONTINUE?" : "⚖️ EMPATE · DRAW GAME";
+    const postScenes = POST_SCENES[resKey] || POST_SCENES.win;
+    const activePostStyle = (postScenes.find((x) => x.id === st.postStyle) || postScenes[0]).id;
+    const punchList = POST_PUNCHLINES[resKey] || POST_PUNCHLINES.win;
+    const curPunch = (st.postPunch && st.postPunchRes === resKey) ? st.postPunch : punchList[0];
     const tones = [
       ["manolo", "🎙️ Manolo y Paco"],
       ["gamer", "🎮 Arcade / Gamer"],
@@ -1645,12 +1802,28 @@ export function renderPosterAdminView(ctx) {
     return `${modeTabs}
       <div class="card hero">
         <div class="row-between"><h3>🏁 Cartel y Crónica Post-Partido</h3><span class="tag gold">${res}</span></div>
-        <p class="muted small" style="margin:4px 0 10px">Genera automáticamente el cartel con el marcador y la crónica al más puro estilo <b>@gameoveralcoy</b> (8 tonos distintos) leyendo goles, tarjetas y MVP reales.</p>
+        <p class="muted small" style="margin:4px 0 10px">Adapta automáticamente las escenas del gorila al resultado (victoria, empate o derrota) y redacta la crónica en 8 tonos estilo <b>@gameoveralcoy</b>.</p>
         <label>Partido terminado</label>
         <select data-poster-field="postMatchId">
           ${playedMatches.map((m) => `<option value="${esc(m.id)}" ${m.id === pm.id ? "selected" : ""}>${m.jornada ? "J" + m.jornada + " · " : ""}${m.isHome !== false ? "vs" : "@"} ${esc(m.rival)} (${m.golesGO}-${m.golesRival})</option>`).join("")}
         </select>
-        <div class="row2" style="margin-top:8px">
+
+        <label style="margin-top:10px">Diseño del cartel (adaptado a ${resKey === "win" ? "Victoria" : resKey === "draw" ? "Empate" : "Derrota"})</label>
+        <div class="subtabs" style="margin:4px 0 10px">
+          ${postScenes.map((sc) => `<button type="button" class="btn sm ${activePostStyle === sc.id ? "primary" : ""}" data-act="poster-post-style" data-k="${sc.id}">${sc.label}</button>`).join("")}
+        </div>
+
+        <label>Frase final del cartel (usa «|» para salto de línea)</label>
+        <div style="display:flex;gap:6px">
+          <input data-poster-field="postPunch" data-punch-res="${resKey}" value="${esc(curPunch)}" style="flex:1;min-width:0">
+          <button type="button" class="btn sm" data-act="post-punch-rand" data-res="${resKey}" title="Frase aleatoria">🎲</button>
+        </div>
+        <select data-poster-field="postPunch" data-punch-res="${resKey}" style="margin-top:6px">
+          <option value="">— Elegir frase rápida de ${resKey === "win" ? "Victoria" : resKey === "draw" ? "Empate" : "Derrota"} —</option>
+          ${punchList.map((t) => `<option value="${esc(t)}" ${curPunch === t ? "selected" : ""}>${esc(t.replace(/\|/g, " · "))}</option>`).join("")}
+        </select>
+
+        <div class="row2" style="margin-top:10px">
           <div>
             <label>Formato imagen</label>
             <select data-poster-field="format">

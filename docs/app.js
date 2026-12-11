@@ -11,15 +11,15 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=85";
+} from "./js/utils.js?v=86";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor, createOver365Engine,
-} from "./js/over365.js?v=85";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=85";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=85";
-import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=85";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=85";
-import { POSTER_TAGLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=85";
+} from "./js/over365.js?v=86";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=86";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=86";
+import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=86";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=86";
+import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=86";
 
 window.__gofcBooted = true;
 
@@ -242,7 +242,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "85";
+const APP_VERSION = "86";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -3416,6 +3416,22 @@ document.addEventListener("click", async (e) => {
         st.tagline = others[Math.floor(Math.random() * others.length)] || POSTER_TAGLINES[0];
         return render();
       }
+      case "poster-post-style": {
+        if (!isAdmin()) return;
+        const st = defaultPosterState(S, sortedPlayers, isStaff);
+        st.postStyle = b.dataset.k;
+        return render();
+      }
+      case "post-punch-rand": {
+        if (!isAdmin()) return;
+        const st = defaultPosterState(S, sortedPlayers, isStaff);
+        const rk = b.dataset.res || "win";
+        const list = POST_PUNCHLINES[rk] || POST_PUNCHLINES.win;
+        const others = list.filter((t) => t !== st.postPunch);
+        st.postPunch = others[Math.floor(Math.random() * others.length)] || list[0];
+        st.postPunchRes = rk;
+        return render();
+      }
       case "poster-dl": {
         if (!isAdmin()) return;
         const cv = document.getElementById("posterCanvas");
@@ -3827,6 +3843,7 @@ document.addEventListener("change", (e) => {
     if (e.target.tagName === "SELECT" && !e.target.value) return;
     const st = defaultPosterState(S, sortedPlayers, isStaff);
     st[e.target.dataset.posterField] = e.target.value;
+    if (e.target.dataset.punchRes) st.postPunchRes = e.target.dataset.punchRes;
     return render();
   }
   if (e.target.matches?.("[data-fine-player]")) { S.finePlayer = e.target.value; return render(); }
