@@ -11,15 +11,15 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=80";
+} from "./js/utils.js?v=83";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor, createOver365Engine,
-} from "./js/over365.js?v=80";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=80";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=80";
-import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=80";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=80";
-import { STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=80";
+} from "./js/over365.js?v=83";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=83";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=83";
+import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=83";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=83";
+import { STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=83";
 
 window.__gofcBooted = true;
 
@@ -242,7 +242,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "80";
+const APP_VERSION = "83";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;

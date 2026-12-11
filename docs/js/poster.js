@@ -8,11 +8,11 @@
 //   - champions: 🌌 Noche de Champions (5 jugadores en abanico + broadcast)
 //   - squad:     👥 Convocatoria 8 (8 jugadores en 4x2)
 // =====================================================================
-import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=80";
+import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=83";
 
 export const STYLE_MAX_PLAYERS = {
   gold: 5, vice: 6, squad: 8, champions: 5, arcade: 4, arena: 0,
-  press: 5, fireice: 6, cinema: 4, comic: 6, cabinet: 2,
+  press: 5, fireice: 6, cinema: 4, comic: 6, cabinet: 6,
 };
 const ROMANS = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX", "XXI", "XXII", "XXIII", "XXIV", "XXV", "XXVI"];
 const toRoman = (n) => ROMANS[Number(n)] || String(n || "");
@@ -1275,9 +1275,32 @@ export async function renderPosterCanvas(canvas, ctxApp) {
     ctx.restore();
   } else if (st.style === "cabinet") {
     // ======================== 11. MÁQUINA RECREATIVA CRT HIPERREALISTA (2 JUGADORES DE ESPALDAS) ========================
-    const cabImg = st.customBg ? await loadImg(st.customBg) : await loadImg("posters/bg-cabinet.jpg?v=80");
+    const isGkPlayer = (p) => /portero/i.test(String(p?.position || "")) || /^(sinuhe|llorens)$/i.test(String(p?.id || "")) || /sinuhe|llorens/i.test(String(p?.name || ""));
+    const leftP = pObjs[0];
+    const rightP = pObjs[1] || pObjs[0];
+    const leftGk = isGkPlayer(leftP);
+    const rightGk = isGkPlayer(rightP);
+
+    const cabImg = st.customBg ? await loadImg(st.customBg) : await loadImg("posters/bg-cabinet.jpg?v=83");
+    const cabGkImg = (!st.customBg && (leftGk || rightGk)) ? await loadImg("posters/bg-cabinet-gk.jpg?v=83") : null;
     if (cabImg) {
       drawCover(ctx, cabImg, 0, 0, W, H, false);
+      // Si alguno (o ambos) de los 2 seleccionados es portero, pintamos su lado con la camiseta blanca de portero
+      if (cabGkImg) {
+        if (leftGk && rightGk) {
+          drawCover(ctx, cabGkImg, 0, 0, W, H, false);
+        } else if (leftGk) {
+          ctx.save();
+          ctx.beginPath(); ctx.rect(0, H * 0.50, W * 0.48, H * 0.50); ctx.clip();
+          drawCover(ctx, cabGkImg, 0, 0, W, H, false);
+          ctx.restore();
+        } else if (rightGk) {
+          ctx.save();
+          ctx.beginPath(); ctx.rect(W * 0.52, H * 0.50, W * 0.48, H * 0.50); ctx.clip();
+          drawCover(ctx, cabGkImg, 0, 0, W, H, false);
+          ctx.restore();
+        }
+      }
     } else {
       ctx.fillStyle = "#08080e"; ctx.fillRect(0, 0, W, H);
     }
@@ -1287,27 +1310,171 @@ export async function renderPosterCanvas(canvas, ctxApp) {
     const homeRow = (S.clas?.teams || []).find((t) => slug(t.name) === slug(homeTeamName) || (m.isHome !== false && /game\s*over/i.test(t.name)));
     const homePts = homeRow?.pts ?? 0;
 
-    // Coordenadas calibradas sobre bg-cabinet.jpg (en Post 4:5 ocupa todo; en Story 9:16 drawCover centra verticalmente)
+    // Coordenadas calibradas sobre bg-cabinet.jpg
     const isStory = st.format === "story";
-    const mqY = isStory ? H * 0.215 : H * 0.205;
-    const crtTopY = isStory ? H * 0.345 : H * 0.335;
-    const crestY = isStory ? H * 0.425 : H * 0.42;
-    const crtBotY = isStory ? H * 0.598 : H * 0.605;
+    const mqY = isStory ? H * 0.212 : H * 0.205;
+    const crtX = W * 0.185, crtY = isStory ? H * 0.30 : H * 0.295;
+    const crtW = W * 0.63, crtH = isStory ? H * 0.315 : H * 0.325;
+    const crtTopY = crtY + crtH * 0.125;
+    const crestY = crtY + crtH * 0.38;
+    const crtBotY = crtY + crtH * 0.94;
 
-    // 1) Título luminoso en la marquesina superior (debajo de las 5 estrellas)
+    // 1) Reflejo realista de las CARAS REALES de los 2 jugadores seleccionados sobre el cristal de la CRT
+    const drawCrtFaceReflection = (img, rx, ry, rw, rh, flipX = false) => {
+      if (!img) return;
+      const off = document.createElement("canvas");
+      off.width = Math.round(rw);
+      off.height = Math.round(rh);
+      const octx = off.getContext("2d");
+      const sw = img.naturalWidth || img.width;
+      const sh = img.naturalHeight || img.height;
+      const cropS = Math.min(sw, sh) * 0.56;
+      const sx = (sw - cropS) * 0.5;
+      const sy = sh * 0.04;
+      octx.save();
+      if (flipX) {
+        octx.translate(off.width, 0);
+        octx.scale(-1, 1);
+      }
+      octx.filter = "contrast(1.15) brightness(1.08) saturate(0.55)";
+      octx.drawImage(img, sx, sy, cropS, cropS * (rh / rw), 0, 0, off.width, off.height);
+      // Tinte cristal CRT azulado suave
+      octx.globalCompositeOperation = "source-atop";
+      octx.fillStyle = "rgba(120, 185, 255, 0.26)";
+      octx.fillRect(0, 0, off.width, off.height);
+      // Máscara radial suave para que el reflejo se funda de forma natural en el cristal
+      octx.globalCompositeOperation = "destination-in";
+      const mask = octx.createRadialGradient(
+        off.width * 0.5, off.height * 0.46, off.width * 0.12,
+        off.width * 0.5, off.height * 0.48, off.width * 0.58
+      );
+      mask.addColorStop(0, "rgba(255,255,255,0.95)");
+      mask.addColorStop(0.55, "rgba(255,255,255,0.55)");
+      mask.addColorStop(1, "rgba(255,255,255,0)");
+      octx.fillStyle = mask;
+      octx.fillRect(0, 0, off.width, off.height);
+      octx.restore();
+
+      ctx.save();
+      roundRectPath(ctx, crtX, crtY, crtW, crtH, 36);
+      ctx.clip();
+      ctx.globalCompositeOperation = "screen";
+      ctx.globalAlpha = 0.34;
+      ctx.drawImage(off, rx, ry, rw, rh);
+      // Scanlines muy sutiles sobre el reflejo para efecto vidrio CRT
+      ctx.globalCompositeOperation = "source-over";
+      ctx.fillStyle = "rgba(0, 8, 22, 0.12)";
+      for (let y = Math.floor(ry); y < ry + rh; y += 5) {
+        ctx.fillRect(rx, y, rw, 1.5);
+      }
+      ctx.restore();
+    };
+    drawCrtFaceReflection(pImgs[0], crtX - W * 0.01, crtY + crtH * 0.12, W * 0.22, crtH * 0.68, false);
+    drawCrtFaceReflection(pImgs[1] || pImgs[0], crtX + crtW - W * 0.21, crtY + crtH * 0.12, W * 0.22, crtH * 0.68, true);
+
+    // 2) Marquesina superior retro: 4 jugadores en pequeño formato arcade (2 izq + 2 der) + logo compacto centrado
+    const mqX = W * 0.092, mqTop = isStory ? H * 0.112 : H * 0.104;
+    const mqW = W * 0.816, mqH = isStory ? H * 0.128 : H * 0.128;
+
+    const drawMarqueeRetroPlayer = (img, pObj, px, py, pw, ph, accent) => {
+      if (!img) return;
+      const off = document.createElement("canvas");
+      off.width = Math.round(pw);
+      off.height = Math.round(ph);
+      const octx = off.getContext("2d");
+      const sw = img.naturalWidth || img.width;
+      const sh = img.naturalHeight || img.height;
+      // Encuadre busto/cara nítido
+      const cropW = sw * 0.78;
+      const cropH = cropW * (ph / pw);
+      const sx = (sw - cropW) * 0.5;
+      const sy = sh * 0.02;
+      // Efecto retro arcade (colores vivos + ligera textura pixelada de recreativa)
+      octx.save();
+      octx.filter = "contrast(1.18) saturate(1.25) brightness(1.04)";
+      // Downscale + upscale sin suavizado sutil para dar toque 16-bit retro manteniendo la cara reconocible
+      const pix = document.createElement("canvas");
+      pix.width = Math.max(48, Math.round(pw * 0.58));
+      pix.height = Math.max(48, Math.round(ph * 0.58));
+      const pctx = pix.getContext("2d");
+      pctx.drawImage(img, sx, sy, cropW, Math.min(sh - sy, cropH), 0, 0, pix.width, pix.height);
+      octx.imageSmoothingEnabled = false;
+      octx.drawImage(pix, 0, 0, off.width, off.height);
+      octx.restore();
+
+      ctx.save();
+      roundRectPath(ctx, px, py, pw, ph, 10);
+      ctx.clip();
+      ctx.drawImage(off, px, py, pw, ph);
+      // Scanlines retro sutiles
+      ctx.fillStyle = "rgba(4, 10, 24, 0.16)";
+      for (let y = Math.floor(py); y < py + ph; y += 4) ctx.fillRect(px, y, pw, 1.5);
+      // Degradado inferior para dorsal/nombre mini
+      const fade = ctx.createLinearGradient(0, py + ph * 0.58, 0, py + ph);
+      fade.addColorStop(0, "rgba(6, 10, 22, 0)");
+      fade.addColorStop(1, "rgba(6, 10, 22, 0.92)");
+      ctx.fillStyle = fade;
+      ctx.fillRect(px, py + ph * 0.55, pw, ph * 0.45);
+      if (pObj) {
+        ctx.textAlign = "center";
+        ctx.font = "900 18px 'Bebas Neue', Impact, sans-serif";
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(`#${pObj.number} ${String(pObj.name || "").toUpperCase().slice(0, 9)}`, px + pw / 2, py + ph - 7);
+      }
+      ctx.restore();
+
+      // Marco neón retro fino estilo cartel de recreativa
+      ctx.save();
+      roundRectPath(ctx, px, py, pw, ph, 10);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = accent;
+      ctx.shadowColor = accent; ctx.shadowBlur = 8;
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    const cardW = mqW * 0.148;
+    const cardH = mqH * 0.86;
+    const cardY = mqTop + (mqH - cardH) * 0.52;
+    const mqSlots = [
+      { x: mqX + mqW * 0.018, accent: "#e6196b" },
+      { x: mqX + mqW * 0.178, accent: "#f5be35" },
+      { x: mqX + mqW * 0.674, accent: "#38bdf8" },
+      { x: mqX + mqW * 0.834, accent: "#e6196b" },
+    ];
+    for (let i = 0; i < 4; i++) {
+      const idx = 2 + i;
+      if (pImgs[idx]) {
+        drawMarqueeRetroPlayer(pImgs[idx], pObjs[idx], mqSlots[i].x, cardY, cardW, cardH, mqSlots[i].accent);
+      }
+    }
+
+    // Emblema compacto arcade en el centro de la marquesina (entre los 2 de la izq y los 2 de la der)
     ctx.save();
+    ctx.translate(W / 2, mqTop + mqH * 0.63);
+    ctx.rotate(-0.035);
     ctx.textAlign = "center";
-    ctx.font = "900 76px 'Bebas Neue', Impact, sans-serif";
-    ctx.lineWidth = 8; ctx.strokeStyle = "rgba(8, 3, 18, 0.9)";
-    ctx.shadowColor = "rgba(245, 190, 53, 0.7)"; ctx.shadowBlur = 16;
-    const titleG = ctx.createLinearGradient(0, mqY - 62, 0, mqY + 8);
-    titleG.addColorStop(0, "#fff6c2"); titleG.addColorStop(0.55, "#f5be35"); titleG.addColorStop(1, "#e6196b");
-    ctx.strokeText("GAME OVER NIGHTS", W / 2, mqY);
-    ctx.fillStyle = titleG;
-    ctx.fillText("GAME OVER NIGHTS", W / 2, mqY);
+    ctx.lineJoin = "round";
+    // Línea 1: GAME OVER (blanco cromado con borde azul noche)
+    ctx.font = "900 54px 'Bebas Neue', Impact, sans-serif";
+    ctx.lineWidth = 9; ctx.strokeStyle = "#060b1c";
+    ctx.shadowColor = "rgba(0,0,0,0.85)"; ctx.shadowBlur = 8;
+    const topG = ctx.createLinearGradient(0, -48, 0, -4);
+    topG.addColorStop(0, "#ffffff"); topG.addColorStop(0.65, "#dbeafe"); topG.addColorStop(1, "#93c5fd");
+    ctx.strokeText("GAME OVER", 0, -6);
+    ctx.fillStyle = topG;
+    ctx.fillText("GAME OVER", 0, -6);
+    // Línea 2: MATCHDAY (oro arcade nítido)
+    ctx.font = "900 44px 'Bebas Neue', Impact, sans-serif";
+    ctx.lineWidth = 8; ctx.strokeStyle = "#060b1c";
+    const subG = ctx.createLinearGradient(0, 4, 0, 40);
+    subG.addColorStop(0, "#fff3b0"); subG.addColorStop(0.55, "#f5be35"); subG.addColorStop(1, "#ea580c");
+    ctx.strokeText("MATCHDAY", 0, 34);
+    ctx.fillStyle = subG;
+    ctx.fillText("MATCHDAY", 0, 34);
     ctx.restore();
 
-    // 2) Barra superior retro dentro de la pantalla CRT: FECHA · PABELLÓN · HORA
+    // 3) Barra superior retro dentro de la pantalla CRT: FECHA · PABELLÓN · HORA
     ctx.save();
     ctx.font = "800 18px 'Inter', sans-serif";
     ctx.shadowColor = "rgba(0,0,0,0.9)"; ctx.shadowBlur = 6;
@@ -1317,11 +1484,11 @@ export async function renderPosterCanvas(canvas, ctxApp) {
     ctx.textAlign = "right"; ctx.fillStyle = "#e0f2fe"; ctx.fillText(`${timeTxt} ✦`, W * 0.77, crtTopY);
     ctx.restore();
 
-    // 3) Escudos oficiales en el cielo de la pantalla CRT
+    // 4) Escudos oficiales en el cielo de la pantalla CRT
     drawCrestMedallion(ctx, leftCrest, W * 0.405, crestY, 64, "#f5be35", "#0c1528");
     drawCrestMedallion(ctx, rightCrest, W * 0.595, crestY, 64, "#38bdf8", "#0c1528");
 
-    // 4) Puntos reales del equipo local abajo izquierda de la pantalla CRT ("6 PTS")
+    // 5) Puntos reales del equipo local abajo izquierda de la pantalla CRT ("6 PTS")
     ctx.save();
     ctx.textAlign = "left";
     ctx.font = "900 58px 'Bebas Neue', Impact, sans-serif";
@@ -1333,7 +1500,7 @@ export async function renderPosterCanvas(canvas, ctxApp) {
     ctx.fillStyle = "#ffd166";
     ctx.fillText("PTS", W * 0.235 + (String(homePts).length > 1 ? 56 : 32), crtBotY - 2);
 
-    // 5) Jornada abajo centro de la pantalla CRT
+    // 6) Jornada abajo centro de la pantalla CRT
     ctx.textAlign = "center";
     ctx.font = "900 26px 'Bebas Neue', sans-serif";
     ctx.fillStyle = "#ffffff";
@@ -1341,31 +1508,69 @@ export async function renderPosterCanvas(canvas, ctxApp) {
     ctx.fillText(`${jLabel} · ${court.toUpperCase()}`, W / 2, crtBotY - 2);
     ctx.restore();
 
-    // 6) Estampado realista del NOMBRE y DORSAL sobre las dos espaldas negras fotográficas
-    const stampJerseyBack = (cx, cy, pObj, tilt = 0) => {
+    // 7) Estampado realista estilo equipación profesional (Bournemouth: grande, cortado al borde, contorno metálico hueco)
+    const stampProJerseyBack = (cx, cy, pObj, tilt = 0, isWhiteKit = false) => {
       if (!pObj) return;
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(tilt);
-      ctx.globalAlpha = 0.92;
       ctx.textAlign = "center";
-      ctx.shadowColor = "rgba(0,0,0,0.75)"; ctx.shadowBlur = 10;
-      const nm = String(pObj.name || "").toUpperCase();
-      ctx.font = `900 ${nm.length > 8 ? 50 : 62}px 'Bebas Neue', Impact, sans-serif`;
-      ctx.fillStyle = "#f2f4f7";
-      ctx.strokeStyle = "rgba(230, 25, 107, 0.7)";
-      ctx.lineWidth = 3;
-      ctx.strokeText(nm, 0, 0);
+      ctx.lineJoin = "miter";
+
+      // Nombre grande y espaciado (plateado mate sobre negra; negro grafito sobre blanca de portero)
+      const nm = String(pObj.name || "").toUpperCase().split("").join(" ");
+      const nmSize = nm.length > 14 ? 64 : 78;
+      ctx.font = `900 ${nmSize}px 'Bebas Neue', Impact, sans-serif`;
+      const nameG = ctx.createLinearGradient(0, -nmSize, 0, 10);
+      if (isWhiteKit) {
+        nameG.addColorStop(0, "rgba(22, 24, 30, 0.92)");
+        nameG.addColorStop(1, "rgba(48, 52, 62, 0.85)");
+        ctx.shadowColor = "rgba(0,0,0,0.18)"; ctx.shadowBlur = 4; ctx.shadowOffsetY = 2;
+      } else {
+        nameG.addColorStop(0, "rgba(232, 238, 246, 0.92)");
+        nameG.addColorStop(1, "rgba(170, 182, 198, 0.84)");
+        ctx.shadowColor = "rgba(0,0,0,0.65)"; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
+      }
+      ctx.fillStyle = nameG;
       ctx.fillText(nm, 0, 0);
 
-      ctx.font = "900 210px 'Bebas Neue', Impact, sans-serif";
-      ctx.lineWidth = 6;
-      ctx.strokeText(String(pObj.number || ""), 0, 198);
-      ctx.fillText(String(pObj.number || ""), 0, 198);
+      // Dorsal gigante estilo pro: relleno semitransparente + contorno grueso
+      const numStr = String(pObj.number || "");
+      ctx.font = "900 325px 'Bebas Neue', Impact, sans-serif";
+      const numG = ctx.createLinearGradient(0, 40, 0, 315);
+      if (isWhiteKit) {
+        ctx.shadowColor = "rgba(0,0,0,0.22)"; ctx.shadowBlur = 6; ctx.shadowOffsetY = 3;
+        numG.addColorStop(0, "rgba(24, 26, 34, 0.90)");
+        numG.addColorStop(0.55, "rgba(42, 46, 56, 0.84)");
+        numG.addColorStop(1, "rgba(18, 20, 26, 0.80)");
+        ctx.lineWidth = 14;
+        ctx.strokeStyle = numG;
+        ctx.strokeText(numStr, 0, 295);
+        ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+        ctx.fillStyle = "rgba(235, 238, 244, 0.72)";
+        ctx.fillText(numStr, 0, 295);
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = "rgba(230, 25, 107, 0.35)";
+        ctx.strokeText(numStr, 0, 295);
+      } else {
+        ctx.shadowColor = "rgba(0,0,0,0.75)"; ctx.shadowBlur = 12; ctx.shadowOffsetY = 5;
+        numG.addColorStop(0, "rgba(220, 228, 240, 0.88)");
+        numG.addColorStop(0.5, "rgba(175, 186, 202, 0.80)");
+        numG.addColorStop(1, "rgba(128, 138, 155, 0.72)");
+        ctx.lineWidth = 14;
+        ctx.strokeStyle = numG;
+        ctx.strokeText(numStr, 0, 295);
+        ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+        ctx.fillStyle = "rgba(18, 22, 30, 0.74)";
+        ctx.fillText(numStr, 0, 295);
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+        ctx.strokeText(numStr, 0, 295);
+      }
       ctx.restore();
     };
-    stampJerseyBack(W * 0.135, H * 0.72, pObjs[0], -0.025);
-    stampJerseyBack(W * 0.865, H * 0.70, pObjs[1] || pObjs[0], 0.025);
+    stampProJerseyBack(W * 0.085, H * 0.73, leftP, -0.02, leftGk);
+    stampProJerseyBack(W * 0.915, H * 0.705, rightP, 0.02, rightGk);
   }
 }
 
@@ -1445,7 +1650,7 @@ export function renderPosterAdminView(ctx) {
   const pool = sortedPlayers().filter((p) => !isStaff(p) && /^\d+$/.test(String(p.number || "").trim()));
   const rivalMascot = RIVAL_MASCOTS[slug(curM?.rival || "")]?.name;
   const styles = [
-    ["cabinet", "🕹️ Recreativa CRT (2)"],
+    ["cabinet", "🕹️ Recreativa CRT (6)"],
     ["gold", "🏆 Oro (5)"],
     ["vice", "🌴 Vice City (6)"],
     ["squad", "👥 Convocatoria (8)"],
@@ -1503,10 +1708,13 @@ export function renderPosterAdminView(ctx) {
           <label style="margin:0">👥 Protagonistas en este diseño (${shown.length}/${maxP})</label>
           <button type="button" class="btn sm" data-act="poster-rand">🎲 Aleatorios</button>
         </div>
+        ${st.style === "cabinet" ? `<p class="muted small" style="margin:4px 0 2px">Los <b>2 primeros</b> van de espaldas (camiseta negra/blanca + dorsal + reflejo) y los <b>4 siguientes</b> van en la marquesina de arriba en formato retro.</p>` : ""}
         <div class="perm-chips" style="margin-top:6px">
           ${pool.map((p) => {
-            const on = shown.includes(p.id);
-            return `<button type="button" class="perm-chip ${on ? "on" : ""}" data-act="poster-player" data-id="${p.id}">${on ? "✓ " : ""}#${esc(p.number)} ${esc(p.name)}</button>`;
+            const idx = shown.indexOf(p.id);
+            const on = idx !== -1;
+            const roleTag = st.style === "cabinet" && on ? (idx < 2 ? " 👕" : " 🕹️") : "";
+            return `<button type="button" class="perm-chip ${on ? "on" : ""}" data-act="poster-player" data-id="${p.id}">${on ? "✓ " : ""}#${esc(p.number)} ${esc(p.name)}${roleTag}</button>`;
           }).join("")}
         </div>`;
       })()}
