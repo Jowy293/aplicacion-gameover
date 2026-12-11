@@ -8,22 +8,22 @@
 //   - champions: 🌌 Noche de Champions (5 jugadores en abanico + broadcast)
 //   - squad:     👥 Convocatoria 8 (8 jugadores en 4x2)
 // =====================================================================
-import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=86";
+import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=88";
 
 export const POST_SCENES = {
   win: [
-    { id: "win-trophy", label: "🏆 DK Trofeo", img: "posters/post-win-trophy.jpg?v=86", headline: "LEVEL CLEARED!" },
-    { id: "win-arcade", label: "🕶️ DK High Score", img: "posters/post-win-arcade.jpg?v=86", headline: "HIGH SCORE!" },
+    { id: "win-trophy", label: "🏆 DK Trofeo", img: "posters/post-win-trophy.jpg?v=87", headline: "LEVEL CLEARED!" },
+    { id: "win-arcade", label: "🕶️ DK High Score", img: "posters/post-win-arcade.jpg?v=87", headline: "HIGH SCORE!" },
     { id: "players", label: "📸 Fotos Goleadores" },
   ],
   draw: [
-    { id: "draw-sweat", label: "💦 DK Batalla", img: "posters/post-draw-sweat.jpg?v=86", headline: "DRAW GAME!" },
-    { id: "draw-coin", label: "🪙 DK Moneda", img: "posters/post-draw-coin.jpg?v=86", headline: "TABLAS EN PISTA" },
+    { id: "draw-sweat", label: "💦 DK Batalla", img: "posters/post-draw-sweat.jpg?v=87", headline: "DRAW GAME!" },
+    { id: "draw-coin", label: "🪙 DK Moneda", img: "posters/post-draw-coin.jpg?v=87", headline: "TABLAS EN PISTA" },
     { id: "players", label: "📸 Fotos Goleadores" },
   ],
   loss: [
-    { id: "loss-continue", label: "🪙 DK Insert Coin", img: "posters/post-loss-continue.jpg?v=86", headline: "CONTINUE?" },
-    { id: "loss-revenge", label: "🔥 DK Revancha", img: "posters/post-loss-revenge.jpg?v=86", headline: "NEXT ROUND!" },
+    { id: "loss-continue", label: "🪙 DK Insert Coin", img: "posters/post-loss-continue.jpg?v=87", headline: "CONTINUE?" },
+    { id: "loss-revenge", label: "🔥 DK Revancha", img: "posters/post-loss-revenge.jpg?v=87", headline: "NEXT ROUND!" },
     { id: "players", label: "📸 Fotos Goleadores" },
   ],
 };
@@ -85,19 +85,36 @@ const ROMANS = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X",
 const toRoman = (n) => ROMANS[Number(n)] || String(n || "");
 
 const RIVAL_MASCOTS = {
-  "tex-textiles-fs": { name: "Serpiente Cobra azul eléctrica", prompt: "a fierce electric-blue armored giant Cobra snake warrior with glowing cyan eyes" },
-  "dkv-brownsea-fs": { name: "Oso Guerrero verde esmeralda", prompt: "a powerful emerald-green armored bear warrior with glowing golden eyes" },
-  "buena-onda-fs-b": { name: "Titán de Ola eléctrica y surf", prompt: "a glowing cyan ocean wave elemental warrior riding lightning water" },
-  "pd-juan-xxiii-b": { name: "Caballero León dorado", prompt: "a golden armored lion knight with a glowing medieval shield" },
-  "colpet-fs": { name: "Guerrero Rayo carmesí", prompt: "a crimson armored cyber-warrior crackling with red lightning" },
-  "birrarreal-fs": { name: "Vikingo cervecero dorado", prompt: "a fierce golden viking warrior holding a glowing foaming beer mug" },
-  "sercomac-fc": { name: "Titán Robótico industrial", prompt: "a heavy metallic industrial mech titan with glowing orange vents" },
-  "bar-ferrocarril-fs": { name: "Locomotora acorazada de vapor", prompt: "an armored steampunk locomotive warrior blowing white steam and orange fire" },
-  "la-cuina-de-jairo": { name: "Chef Caballero en llamas", prompt: "a fiery red armored knight wearing a chef hat holding a glowing spatula" },
-  "cd-santa-rosa-copisan": { name: "Demonio Murciélago oscuro", prompt: "a winged dark gargoyle bat demon with glowing red eyes" },
-  "atletico-salesiano": { name: "Gladiador azul y blanco", prompt: "a heroic blue and white Roman gladiator warrior" },
-  "fc-racing-alcoy": { name: "Toro de carreras celeste", prompt: "a muscular sky-blue and white charging bull in racing armor" },
+  "tex-textiles-fs": { icon: "🐍", name: "Serpiente Cobra azul eléctrica", prompt: "a fierce electric-blue armored giant Cobra snake warrior with glowing cyan eyes" },
+  "dkv-brownsea-fs": { icon: "🐻", name: "Oso Guerrero verde esmeralda", prompt: "a powerful emerald-green armored bear warrior with glowing golden eyes" },
+  "buena-onda-fs-b": { icon: "🌊", name: "Titán de Ola eléctrica y surf", prompt: "a glowing cyan ocean wave elemental warrior riding lightning water" },
+  "pd-juan-xxiii-b": { icon: "🦁", name: "Caballero León dorado", prompt: "a golden armored lion knight with a glowing medieval shield" },
+  "colpet-fs": { icon: "⚡", name: "Guerrero Rayo carmesí", prompt: "a crimson armored cyber-warrior crackling with red lightning" },
+  "birrarreal-fs": { icon: "🪓", name: "Vikingo cervecero dorado", prompt: "a fierce golden viking warrior holding a glowing foaming beer mug" },
+  "sercomac-fc": { icon: "🤖", name: "Titán Robótico industrial", prompt: "a heavy metallic industrial mech titan with glowing orange vents" },
+  "bar-ferrocarril-fs": { icon: "🚂", name: "Locomotora acorazada de vapor", prompt: "an armored steampunk locomotive warrior blowing white steam and orange fire" },
+  "la-cuina-de-jairo": { icon: "👨‍🍳", name: "Chef Caballero en llamas", prompt: "a fiery red armored knight wearing a chef hat holding a glowing spatula" },
+  "cd-santa-rosa-copisan": { icon: "🦇", name: "Demonio Murciélago oscuro", prompt: "a winged dark gargoyle bat demon with glowing red eyes" },
+  "atletico-salesiano": { icon: "⚔️", name: "Gladiador azul y blanco", prompt: "a heroic blue and white Roman gladiator warrior" },
+  "fc-racing-alcoy": { icon: "🐂", name: "Toro de carreras celeste", prompt: "a muscular sky-blue and white charging bull in racing armor" },
 };
+
+export function buildPostMatchAiPrompt(m) {
+  const us = Number(m?.golesGO ?? 0), them = Number(m?.golesRival ?? 0);
+  const res = us > them ? "win" : us < them ? "loss" : "draw";
+  const riv = RIVAL_MASCOTS[slug(m?.rival || "")] || { name: `mascota de ${m?.rival || "rival"}`, prompt: `a fierce mascot warrior representing ${m?.rival || "the rival futsal team"}` };
+  const rivalAction = res === "win"
+    ? `In the background on a jagged rocky cliff on the right, ${riv.prompt} is comically tumbling and falling off the cliff with cartoon dizzy stars and dust clouds while defeated.`
+    : res === "loss"
+    ? `In the background on a rocky cliff ridge behind the gorilla, ${riv.prompt} is speeding past triumphantly leaving a trail of smoke/sparks, next to a weathered wooden comic signpost.`
+    : `In the background on two facing rocky cliff edges separated by electric sparks, ${riv.prompt} stares intensely across at our gorilla in a tense balanced standoff.`;
+  const gorillaMood = res === "win"
+    ? "celebrating wildly with a huge triumphant grin, raising a golden trophy and fist amid sparks and confetti"
+    : res === "loss"
+    ? "with a fierce, angry, ultra-determined scowl forcefully inserting a glowing golden coin into a weathered retro arcade cabinet under lightning"
+    : "wiping sweat with a towel with a gritty determined half-smile, one hand resting on a futsal ball";
+  return `Vibrant thick-ink comic-book arcade illustration (3:4 vertical portrait, zero readable text or logos anywhere, leave clean dark space at the top 22% and bottom 20%). Foreground: the muscular Game Over FC Gorilla mascot wearing a black futsal jersey with hot-pink crackle sleeves, white/black collar trim, headband and pink captain armband, ${gorillaMood}. ${rivalAction} Match: Game Over Alcoy ${us}-${them} ${m?.rival || "Rival"}.`;
+}
 
 function splitVenue(venue = "") {
   const parts = String(venue || "").split(/\s*[·\-–]\s*/).map((s) => s.trim()).filter(Boolean);
@@ -632,7 +649,7 @@ async function renderPostMatchCanvas(canvas, ctxApp) {
 
   // ======================== MODO CÓMIC-ARCADE DONKEY KONG (6 ESCENAS SEGÚN RESULTADO) ========================
   if (sceneObj.id !== "players") {
-    const artImg = await loadImg(sceneObj.img);
+    const artImg = st.customPostBg ? await loadImg(st.customPostBg) : await loadImg(sceneObj.img);
     if (artImg) drawCover(ctx, artImg, 0, 0, W, H, false);
     else { ctx.fillStyle = "#0b0e18"; ctx.fillRect(0, 0, W, H); }
 
@@ -649,6 +666,128 @@ async function renderPostMatchCanvas(canvas, ctxApp) {
     botV.addColorStop(0.45, "rgba(6, 8, 16, 0.82)");
     botV.addColorStop(1, "rgba(5, 6, 12, 0.98)");
     ctx.fillStyle = botV; ctx.fillRect(0, H - botH, W, botH);
+
+    // Escena cómic dinámica de la mascota rival (cayendo del acantilado si ganamos, pasando por detrás si perdemos, cara a cara en el borde si empatamos)
+    if (!st.customPostBg && st.showRivalGag !== false) {
+      const rivMeta = RIVAL_MASCOTS[slug(m.rival || "")] || { icon: "🛡️", name: m.rival || "Rival" };
+      const gx = W * 0.84, gy = st.format === "story" ? H * 0.365 : H * 0.39;
+      ctx.save();
+      if (res === "win") {
+        // 1) Acantilado rocoso en el borde derecho + mascota rival cayendo boca abajo con líneas de velocidad y bocadillo K.O.!
+        ctx.fillStyle = "#161d2e";
+        ctx.strokeStyle = "#05070d";
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(W + 6, gy - 42);
+        ctx.lineTo(gx + 18, gy - 32);
+        ctx.lineTo(gx - 8, gy + 12);
+        ctx.lineTo(gx + 26, gy + 96);
+        ctx.lineTo(W + 6, gy + 112);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+
+        // Líneas de caída cómic
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
+        ctx.lineWidth = 4;
+        for (const [lx, ly, lh] of [[-58, -58, 52], [-18, -72, 64], [18, -52, 46]]) {
+          ctx.beginPath(); ctx.moveTo(gx - 38 + lx, gy + ly); ctx.lineTo(gx - 38 + lx, gy + ly + lh); ctx.stroke();
+        }
+        // Medallón rival cayendo girado + icono mascota
+        ctx.save();
+        ctx.translate(gx - 38, gy + 36);
+        ctx.rotate(0.52);
+        drawCrestMedallion(ctx, rivCrest, 0, 0, 52, "#ff4d6d", "#180a12");
+        ctx.font = "44px 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(rivMeta.icon, 0, -54);
+        ctx.restore();
+
+        // Bocadillo cómic "¡K.O.!!"
+        ctx.save();
+        ctx.translate(gx - 38, gy + 122);
+        ctx.rotate(-0.08);
+        roundRectPath(ctx, -64, -24, 128, 42, 12);
+        ctx.fillStyle = "#ffd166"; ctx.fill();
+        ctx.lineWidth = 4; ctx.strokeStyle = "#080b12"; ctx.stroke();
+        ctx.textAlign = "center";
+        ctx.font = "900 30px 'Bebas Neue', Impact, sans-serif";
+        ctx.fillStyle = "#b91c1c";
+        ctx.fillText("¡AL ABISMO!", 0, 8);
+        ctx.restore();
+      } else if (res === "loss") {
+        // 2) Risco de acantilado pasando por detrás + rival cruzando con estela + cartel madera "PRÓXIMA ESTACIÓN: LA VUELTA"
+        ctx.fillStyle = "#182133";
+        ctx.strokeStyle = "#05070d";
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(gx - 85, gy + 12);
+        ctx.lineTo(W + 6, gy + 4);
+        ctx.lineTo(W + 6, gy + 84);
+        ctx.lineTo(gx - 56, gy + 74);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+
+        // Estela de humo / velocidad pasando por detrás
+        ctx.strokeStyle = "rgba(255, 183, 3, 0.55)";
+        ctx.lineWidth = 4;
+        for (const dy of [-32, -16, 0]) {
+          ctx.beginPath(); ctx.moveTo(gx - 95, gy - 18 + dy); ctx.lineTo(gx - 24, gy - 18 + dy); ctx.stroke();
+        }
+        drawCrestMedallion(ctx, rivCrest, gx + 12, gy - 32, 52, "#ffb703", "#121018");
+        ctx.font = "42px 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(rivMeta.icon, gx + 12, gy - 88);
+
+        // Cartel de madera estilo @gameoveralcoy: "PRÓXIMA ESTACIÓN: LA VUELTA"
+        ctx.save();
+        ctx.translate(gx + 2, gy + 122);
+        ctx.rotate(0.04);
+        ctx.fillStyle = "#5c3317"; ctx.strokeStyle = "#080b12"; ctx.lineWidth = 4;
+        ctx.fillRect(-8, 16, 16, 48); ctx.strokeRect(-8, 16, 16, 48);
+        roundRectPath(ctx, -96, -34, 192, 64, 8);
+        ctx.fillStyle = "#9c6234"; ctx.fill(); ctx.stroke();
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#fff3d6";
+        ctx.font = "900 22px 'Bebas Neue', Impact, sans-serif";
+        ctx.fillText("PRÓXIMA ESTACIÓN:", 0, -6);
+        ctx.fillStyle = "#ffd166";
+        ctx.font = "900 26px 'Bebas Neue', Impact, sans-serif";
+        ctx.fillText("LA VUELTA", 0, 20);
+        ctx.restore();
+      } else {
+        // 3) Empate: borde del acantilado con el rival mirando frente a frente con chispas + placa "TO BE CONTINUED..."
+        ctx.fillStyle = "#162033";
+        ctx.strokeStyle = "#05070d";
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(gx - 72, gy + 16);
+        ctx.lineTo(W + 6, gy + 12);
+        ctx.lineTo(W + 6, gy + 82);
+        ctx.lineTo(gx - 54, gy + 74);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+
+        drawCrestMedallion(ctx, rivCrest, gx + 8, gy - 34, 52, "#38bdf8", "#091526");
+        ctx.font = "42px 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(rivMeta.icon, gx + 8, gy - 90);
+        ctx.font = "36px 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif";
+        ctx.fillText("⚡", gx - 64, gy - 26);
+
+        ctx.save();
+        ctx.translate(gx - 4, gy + 106);
+        ctx.rotate(-0.05);
+        roundRectPath(ctx, -92, -26, 184, 50, 10);
+        ctx.fillStyle = "#0c182c"; ctx.fill();
+        ctx.lineWidth = 4; ctx.strokeStyle = "#38bdf8"; ctx.stroke();
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#e0f6ff";
+        ctx.font = "900 24px 'Bebas Neue', Impact, sans-serif";
+        ctx.fillText("CONTINUARÁ...", 0, 8);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
 
     // 1) Barra marcador superior estilo @gameoveralcoy
     ctx.save();
@@ -790,21 +929,54 @@ async function renderPostMatchCanvas(canvas, ctxApp) {
   ctx.fillStyle = hG; ctx.fillText(headline, W / 2, headY);
   ctx.restore();
 
-  // Elegir protagonistas reales del partido: goleadores + MVP + convocados del acta
-  const rats = matchRatings ? matchRatings(m.id) : {};
-  const mvpIds = Object.entries(rats).filter(([, v]) => v.avg != null).sort((a, b) => b[1].avg - a[1].avg).map(([pid]) => pid);
-  const acta = Array.isArray(m.actaPlayers) ? m.actaPlayers : [];
-  const heroIds = [...new Set([...scorers.map(([pid]) => pid), ...mvpIds, ...acta])].filter((pid) => S.players.has(pid)).slice(0, 4);
+  // SOLO los goleadores reales del partido (sin rellenar con gente que no marcó).
+  // Solo si el equipo no marcó ningún gol (0 goles), se muestra al MVP o convocados del acta.
+  const scorerIds = scorers.map(([pid]) => pid).filter((pid) => S.players.has(pid)).slice(0, 6);
+  let heroIds = scorerIds;
+  if (!heroIds.length) {
+    const rats = matchRatings ? matchRatings(m.id) : {};
+    const mvpIds = Object.entries(rats).filter(([, v]) => v.avg != null).sort((a, b) => b[1].avg - a[1].avg).map(([pid]) => pid);
+    const acta = Array.isArray(m.actaPlayers) ? m.actaPlayers : [];
+    heroIds = [...new Set([...mvpIds, ...acta])].filter((pid) => S.players.has(pid)).slice(0, 3);
+  }
   const heroObjs = heroIds.map((id) => S.players.get(id)).filter(Boolean);
   const heroImgs = await Promise.all(heroIds.map(loadPlayerImg));
 
   const gridTop = headY + 30;
   const gridH = H - gridTop - (st.format === "story" ? 490 : 370);
-  const cols = Math.max(1, heroObjs.length);
+  const count = Math.max(1, heroObjs.length);
+  const rows = count > 3 ? 2 : 1;
+  const cols = rows === 2 ? Math.ceil(count / 2) : count;
+  const gridW = count === 1 ? 520 : count === 2 ? 840 : W - 88;
+  const gridX = (W - gridW) / 2;
   drawPlayerGrid(ctx, heroImgs, heroObjs, {
-    x: 44, y: gridTop, w: W - 88, h: gridH, cols, rows: 1, gap: 14,
+    x: gridX, y: gridTop, w: gridW, h: gridH, cols, rows, gap: 14,
     borders: [accent, "#e6196b"], fadeColor: "rgba(8, 10, 16, 0.9)",
   });
+
+  // Medallón de goles (⚽ / ⚽ ×2) en la esquina de cada goleador
+  if (scorerIds.length) {
+    const cw = (gridW - 14 * (cols - 1)) / cols;
+    const ch = (gridH - 14 * (rows - 1)) / rows;
+    heroObjs.forEach((p, idx) => {
+      const g = Number(m.goals?.[p.id] || 0);
+      if (g <= 0) return;
+      const r = Math.floor(idx / cols), c = idx % cols;
+      const bx = gridX + c * (cw + 14) + cw - 14;
+      const by = gridTop + r * (ch + 14) + 14;
+      const txt = g > 1 ? `⚽ ×${g}` : "⚽ GOL";
+      ctx.save();
+      ctx.font = "900 24px 'Bebas Neue', Impact, sans-serif";
+      const bw = ctx.measureText(txt).width + 26;
+      roundRectPath(ctx, bx - bw, by, bw, 36, 12);
+      ctx.fillStyle = "rgba(8, 14, 22, 0.92)"; ctx.fill();
+      ctx.lineWidth = 2.5; ctx.strokeStyle = accent; ctx.stroke();
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#ffd166";
+      ctx.fillText(txt, bx - bw / 2, by + 26);
+      ctx.restore();
+    });
+  }
 
   // Caja de goleadores + tarjetas
   const infoY = gridTop + gridH + 22;
@@ -1837,6 +2009,12 @@ export function renderPosterAdminView(ctx) {
               ${tones.map(([k, l]) => `<option value="${k}" ${(st.tone || "manolo") === k ? "selected" : ""}>${l}</option>`).join("")}
             </select>
           </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+          <button type="button" class="btn sm ${st.showRivalGag !== false ? "primary" : ""}" data-act="post-rival-gag">${st.showRivalGag !== false ? "✓ " : ""}🏔️ Mascota rival (${resKey === "win" ? "cayendo" : resKey === "loss" ? "pasando" : "cara a cara"})</button>
+          <label class="btn sm" style="margin:0;cursor:pointer">🖼️ Subir fondo IA propio<input type="file" accept="image/*" data-poster-post-bg style="display:none"></label>
+          ${st.customPostBg ? `<button type="button" class="btn sm ghost" data-act="post-bg-clear">✕ Quitar fondo propio</button>` : ""}
+          <button type="button" class="btn sm ghost" data-act="post-prompt">🤖 Prompt IA con mascota rival</button>
         </div>
       </div>
 

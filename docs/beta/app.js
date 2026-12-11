@@ -11,15 +11,15 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=86";
+} from "./js/utils.js?v=88";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor, createOver365Engine,
-} from "./js/over365.js?v=86";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=86";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=86";
-import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=86";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=86";
-import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=86";
+} from "./js/over365.js?v=88";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=88";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=88";
+import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=88";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=88";
+import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=88";
 
 window.__gofcBooted = true;
 
@@ -242,7 +242,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "86";
+const APP_VERSION = "88";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -3486,6 +3486,36 @@ document.addEventListener("click", async (e) => {
         st.customBg = null;
         return render();
       }
+      case "post-rival-gag": {
+        if (!isAdmin()) return;
+        const st = defaultPosterState(S, sortedPlayers, isStaff);
+        st.showRivalGag = st.showRivalGag === false;
+        return render();
+      }
+      case "post-bg-clear": {
+        if (!isAdmin()) return;
+        const st = defaultPosterState(S, sortedPlayers, isStaff);
+        st.customPostBg = null;
+        return render();
+      }
+      case "post-prompt": {
+        if (!isAdmin()) return;
+        const st = defaultPosterState(S, sortedPlayers, isStaff);
+        const played = [...S.matches].filter((x) => x.golesGO != null && x.golesRival != null).reverse();
+        const pm = played.find((x) => x.id === st.postMatchId) || played[0];
+        if (!pm) return toast("Selecciona un partido terminado");
+        const pr = buildPostMatchAiPrompt(pm);
+        const copied = await copyTextSmart(pr);
+        openModal(`<div class="modal-topbar"><button type="button" class="btn sm" data-act="close">‹ Atrás</button><button type="button" class="btn sm ghost" data-act="close">✕</button></div>
+          <h3>🤖 Prompt IA Post-Partido · ${esc(pm.rival)}</h3>
+          <p class="muted small" style="margin:0 0 8px">${copied ? "✅ Copiado al portapapeles. Pégalo en Gemini, genera la imagen con la mascota rival y súbela con «Subir fondo IA propio»." : "Pulsa el botón para copiarlo y pegarlo en Gemini:"}</p>
+          <textarea id="aiPromptBox" rows="7" style="width:100%;font-size:12px;line-height:1.4" readonly>${esc(pr)}</textarea>
+          <div class="row2" style="margin-top:10px">
+            <button type="button" class="btn primary" data-act="copy-prompt-box">📋 Copiar prompt</button>
+            <a class="btn gold" href="https://gemini.google.com/app" target="_blank" rel="noopener">✨ Abrir Gemini</a>
+          </div>`);
+        return;
+      }
       case "go-bet": S.tab = "fantasy"; S.fxTab = "bet365"; window.scrollTo(0, 0); return render();
       case "bet-admin": return betAdminForm();
       case "bet-resolve": return betResolveForm(id);
@@ -3833,6 +3863,21 @@ document.addEventListener("change", (e) => {
       st.customBg = rd.result;
       render();
       toast("🖼️ Fondo IA propio cargado en el cartel");
+    };
+    rd.readAsDataURL(file);
+    e.target.value = "";
+    return;
+  }
+  if (e.target.matches?.("[data-poster-post-bg]")) {
+    if (!isAdmin()) return;
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const rd = new FileReader();
+    rd.onload = () => {
+      const st = defaultPosterState(S, sortedPlayers, isStaff);
+      st.customPostBg = rd.result;
+      render();
+      toast("🖼️ Fondo IA Post-Partido cargado");
     };
     rd.readAsDataURL(file);
     e.target.value = "";
