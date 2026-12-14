@@ -23,7 +23,7 @@ service cloud.firestore {
       return hasUser()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votes'])
         && after.diff(before).affectedKeys().hasOnly([myPlayer()])
-        && after[myPlayer()] in ['si', 'no']
+        && after[myPlayer()] in ['si', 'tarde', 'no']
         && resource.data.get('pollDeadline', null) != null
         && request.time < resource.data.pollDeadline;
     }
@@ -95,7 +95,7 @@ service cloud.firestore {
       // solo pueden valorar los que están en el acta oficial del árbitro (o si no hay acta aún, los que votaron "Voy")
       let m = get(/databases/$(database)/documents/matches/$(mid)).data;
       let acta = m.get('actaPlayers', []);
-      let attended = (acta.size() > 0 && myPlayer() in acta) || (acta.size() == 0 && m.get('votes', {}).get(myPlayer(), '') == 'si');
+      let attended = (acta.size() > 0 && myPlayer() in acta) || (acta.size() == 0 && m.get('votes', {}).get(myPlayer(), '') in ['si', 'tarde']);
       return attended
         && request.resource.data.keys().hasOnly(['scores', 'comments', 'updatedAt'])
         && request.resource.data.scores is map && request.resource.data.comments is map

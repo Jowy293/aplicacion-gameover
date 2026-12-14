@@ -11,15 +11,15 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=88";
+} from "./js/utils.js?v=89";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor, createOver365Engine,
-} from "./js/over365.js?v=88";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=88";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=88";
-import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=88";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=88";
-import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=88";
+} from "./js/over365.js?v=89";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=89";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=89";
+import { fifaCardHtml, getPlayerProfile, playerEvolutionCard } from "./js/profile.js?v=89";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=89";
+import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=89";
 
 window.__gofcBooted = true;
 
@@ -242,7 +242,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "88";
+const APP_VERSION = "89";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -639,24 +639,28 @@ function pollBlock(kind, item) {
   const mySuspN = me()?.suspendedMatches || 1;
   const players = sortedPlayers().filter((p) => p.position !== "Fotógrafo" && p.role !== "photographer" && p.role !== "guest" && p.perms?.canVote !== false && !suspSet.has(p.id));
   const yes = players.filter((p) => votes[p.id] === "si");
+  const late = players.filter((p) => votes[p.id] === "tarde");
   const no = players.filter((p) => votes[p.id] === "no");
   const none = players.filter((p) => !votes[p.id]);
   const suspNames = [...suspSet].filter((pid) => S.players.has(pid)).map((pid) => pname(pid));
-  const total = yes.length + no.length || 1;
+  const total = yes.length + late.length + no.length || 1;
   const names = (arr) => arr.map((p) => `<span>${p.id === S.me ? "<b>" : ""}${esc(p.name)}${p.id === S.me ? "</b>" : ""}</span>`).join("") || `<span class="muted">—</span>`;
   return `<div class="poll">
     <div class="bebas" style="font-size:20px">${kind === "match" ? "¿Vas al partido?" : "¿Vienes al entreno?"}</div>
     ${amSuspended ? `<div class="banner" style="margin:8px 0;border-color:rgba(255,77,109,.55);background:rgba(255,77,109,.18)">🚫 <span><b>Sancionado para este partido.</b> Te ${mySuspN === 1 ? "queda 1 partido" : `quedan ${mySuspN} partidos`} de suspensión y no puedes votar asistencia.</span></div>`
       : canDo("canVote", true) ? `<div class="btns">
       <button class="btn yes ${mine === "si" ? "sel" : ""}" data-act="vote" data-kind="${kind}" data-id="${item.id}" data-v="si" ${open ? "" : "disabled"}>✅ Voy</button>
+      <button class="btn late ${mine === "tarde" ? "sel" : ""}" data-act="vote" data-kind="${kind}" data-id="${item.id}" data-v="tarde" ${open ? "" : "disabled"}>⏰ Llego tarde</button>
       <button class="btn no ${mine === "no" ? "sel" : ""}" data-act="vote" data-kind="${kind}" data-id="${item.id}" data-v="no" ${open ? "" : "disabled"}>❌ No voy</button>
     </div>` : `<p class="countdown" style="margin:6px 0">👀 Tu rol no tiene permiso para votar asistencia.</p>`}
-    <div class="bar"><div class="y" style="width:${(yes.length / total) * 100}%"></div><div class="n" style="width:${(no.length / total) * 100}%"></div></div>
+    <div class="bar"><div class="y" style="width:${(yes.length / total) * 100}%"></div><div class="l" style="width:${(late.length / total) * 100}%"></div><div class="n" style="width:${(no.length / total) * 100}%"></div></div>
     <div class="who">
       <div class="col"><b style="color:var(--ok)">Van (${yes.length})</b>${names(yes)}</div>
+      <div class="col"><b style="color:var(--draw)">⏰ Tarde (${late.length})</b>${names(late)}</div>
       <div class="col"><b style="color:var(--ko)">No van (${no.length})</b>${names(no)}</div>
       <div class="col"><b class="muted">Sin votar (${none.length})</b>${names(none)}</div>
     </div>
+    ${kind === "match" && late.length ? `<p class="muted small" style="text-align:center;margin:6px 0 0;color:var(--draw)">⏰ Los que llegan tarde no se convocan de inicio (los mete el árbitro al llegar).</p>` : ""}
     ${suspNames.length ? `<p class="muted small" style="text-align:center;margin:8px 0 0;color:var(--ko)">🚫 Sancionados: <b>${esc(suspNames.join(", "))}</b></p>` : ""}
     <p class="countdown">${countdown(dl)}</p>
     ${isAdmin() ? `<button type="button" class="btn sm block wa-poll-btn" style="margin-top:8px" data-act="share-poll-wa" data-kind="${kind}" data-id="${item.id}">📲 Compartir resultado encuesta en WhatsApp</button>` : ""}
@@ -671,6 +675,7 @@ function sharePollWhatsApp(kind, id) {
   const suspSet = new Set(kind === "match" ? (item.suspended || []) : []);
   const players = sortedPlayers().filter((p) => p.position !== "Fotógrafo" && p.role !== "photographer" && p.role !== "guest" && p.perms?.canVote !== false && !suspSet.has(p.id));
   const yes = players.filter((p) => votes[p.id] === "si");
+  const late = players.filter((p) => votes[p.id] === "tarde");
   const no = players.filter((p) => votes[p.id] === "no");
   const none = players.filter((p) => !votes[p.id]);
   const susp = [...suspSet].map((pid) => S.players.get(pid)).filter(Boolean);
@@ -695,6 +700,11 @@ function sharePollWhatsApp(kind, id) {
   if (yesGK.length) lines.push(yesGK.map((p) => `🧤 #${p.number} ${p.name}`).join("\n"));
   if (yesField.length) lines.push(yesField.map(fmtLine).join("\n"));
   if (!yes.length) lines.push("• Nadie todavía");
+  if (late.length) {
+    lines.push("");
+    lines.push(`⏰ *LLEGAN TARDE (${late.length})*${kind === "match" ? " — _(no convocar, los mete el árbitro)_" : ""}:`);
+    lines.push(late.map(fmtLine).join("\n"));
+  }
   lines.push("");
   lines.push(`❌ *NO VAN (${no.length}):*`);
   lines.push(no.length ? no.map(fmtLine).join("\n") : "• Ninguno");
@@ -724,7 +734,7 @@ async function vote(kind, id, v) {
   }
   try {
     await updateDoc(doc(db, col, id), { [`votes.${S.me}`]: v });
-    toast(v === "si" ? "¡Apuntado! 💪" : "Anotado, ¡otra vez será!");
+    toast(v === "si" ? "¡Apuntado! 💪" : v === "tarde" ? "⏰ Apuntado como llegas tarde (no entras en convocatoria inicial)" : "Anotado, ¡otra vez será!");
   } catch (e) { toast("No se pudo votar: " + e.message); }
 }
 
