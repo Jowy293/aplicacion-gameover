@@ -1,5 +1,5 @@
-// Carta estilo FIFA / EA FC animada + Historial personal de evolución para el Perfil
-import { esc, toDate } from "./utils.js";
+// Carta estilo FIFA / EA FC animada + Evolución de temporada + Equipo de la Semana (TOTW) + Cartas Especiales de Evento
+import { esc, toDate } from "./utils.js?v=91";
 
 export const PLAYER_PROFILES = {
   "samuel-4": { pos: "CIE", posFull: "Cierre", pose: "pose-power", tag: "Muro Firme" },
@@ -25,8 +25,9 @@ export const PLAYER_PROFILES = {
 export function getPlayerProfile(p) {
   if (!p) return { pos: "UNI", posFull: "Universal", pose: "pose-hero", tag: "Club", gk: false };
   const base = PLAYER_PROFILES[p.id];
-  const isCoachP = !!(base?.coach || p.position === "Entrenador" || p.role === "coach");
-  const isGK = !isCoachP && !!(base?.gk || p.position === "Portero" || p.role === "goalkeeper");
+  const rArr = Array.isArray(p.roles) ? p.roles : [p.role];
+  const isCoachP = !!(base?.coach || p.position === "Entrenador" || (rArr.includes("coach") && !rArr.includes("player") && !rArr.includes("goalkeeper")));
+  const isGK = !isCoachP && !!(base?.gk || p.position === "Portero" || rArr.includes("goalkeeper"));
   if (base) return { ...base, gk: isGK, coach: isCoachP, pos: isCoachP ? "DT" : isGK ? "POR" : base.pos, posFull: isCoachP ? "Entrenador" : isGK ? "Portero" : base.posFull };
   return {
     pos: isCoachP ? "DT" : isGK ? "POR" : p.position === "Fotógrafo" ? "FOT" : "UNI",
@@ -39,6 +40,36 @@ export function getPlayerProfile(p) {
 }
 
 const clamp = (v, min, max) => Math.max(min, Math.min(max, Math.round(v)));
+
+// Detecta la temática especial según la fecha del partido (Navidad, Halloween, Pascua, TOTS o TOTW clásico)
+export function getMatchEventTheme(dateInput) {
+  const d = toDate(dateInput);
+  if (!d) return { theme: "totw", icon: "⭐", name: "Equipo de la Semana", badge: "TOTW IN-FORM", short: "TOTW", boost: 2 };
+  const m = d.getMonth() + 1;
+  const day = d.getDate();
+  if ((m === 12 && day >= 8) || (m === 1 && day <= 8)) {
+    return { theme: "xmas", icon: "🎄", name: "Especial Navidad", badge: "❄️ NAVIDAD · WINTER", short: "Navidad", boost: 3 };
+  }
+  if ((m === 10 && day >= 20) || (m === 11 && day <= 5)) {
+    return { theme: "halloween", icon: "🎃", name: "Especial Halloween", badge: "🎃 SCREAM HALLOWEEN", short: "Halloween", boost: 3 };
+  }
+  if ((m === 3 && day >= 20) || (m === 4 && day <= 25)) {
+    return { theme: "easter", icon: "🐣", name: "Especial Pascua", badge: "🐣 ESPECIAL PASCUA", short: "Pascua", boost: 3 };
+  }
+  if ((m === 5 && day >= 15) || m === 6) {
+    return { theme: "tots", icon: "🏆", name: "TOTS Temporada", badge: "🏆 TOTS ÉLITE", short: "TOTS", boost: 4 };
+  }
+  return { theme: "totw", icon: "⭐", name: "Equipo de la Semana", badge: "⭐ TOTW IN-FORM", short: "TOTW", boost: 2 };
+}
+
+// Publica el Equipo de la Semana al día siguiente de haberse jugado el partido
+export function isTotwPublished(m, resultOf) {
+  if (!m || !resultOf(m)) return false;
+  const d = toDate(m.date);
+  if (!d) return true;
+  const nextDay = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 0, 0);
+  return Date.now() >= nextDay.getTime();
+}
 
 export function computeFifaStats(ctx, pid) {
   const { S, resultOf, seasonRatings, playerGoals, cardsTable, playerWallet } = ctx;
@@ -54,6 +85,7 @@ export function computeFifaStats(ctx, pid) {
   const myMatches = played.filter((m) => (m.actaPlayers?.length ? m.actaPlayers.includes(pid) : m.votes?.[pid] === "si"));
   const pj = myMatches.length;
   const mPct = pj / totalPlayed;
+  const myWins = myMatches.filter((m) => (+m.golesGO || 0) > (+m.golesRival || 0)).length;
 
   const closedT = S.trainings.filter((t) => toDate(t.pollDeadline) && toDate(t.pollDeadline) < new Date());
   const tYes = closedT.filter((t) => t.votes?.[pid] === "si").length;
@@ -72,8 +104,9 @@ export function computeFifaStats(ctx, pid) {
   const starts = played.filter((m) => m.lineup && (m.lineup.gk === pid || (m.lineup.starters || []).includes(pid))).length;
   const w = playerWallet ? playerWallet(pid) : { fantasyPts: 0 };
 
-  // Pequeña variación determinista por dorsal para que dos jugadores con mismos datos no salgan idénticos
   const seed = (Number(String(p.number).replace(/\D/g, "")) || 7) % 5;
+  // Bonus progresivo por temporada: sube la media con victorias, partidos jugados, goles y valoraciones
+  const seasonBoost = isCoachP ? 0 : clamp(myWins * 0.8 + pj * 0.45 + goals * 0.65 + (avgR > 7.2 ? (avgR - 7.2) * 2.2 : 0), 0, 10);
 
   let stats;
   if (isCoachP) {
@@ -93,50 +126,181 @@ export function computeFifaStats(ctx, pid) {
   } else if (isGK) {
     const gcAvg = myMatches.length ? myMatches.reduce((a, m) => a + (m.golesRival ?? 3), 0) / myMatches.length : 3;
     const defBonus = clamp((4.5 - gcAvg) * 5, -6, 10);
-    const EST = clamp(68 + (avgR - 5) * 4.2 + defBonus + seed, 66, 95);
-    const PAR = clamp(70 + (avgR - 5) * 4.5 + defBonus + pj * 1.4, 68, 96);
-    const SAQ = clamp(66 + mPct * 12 + tPct * 8 + seed, 64, 92);
-    const REF = clamp(71 + (avgR - 5) * 4.8 + starts * 2 + seed, 68, 96);
-    const VEL = clamp(62 + tPct * 14 + mPct * 8, 60, 89);
-    const POS = clamp(69 + mPct * 12 + (avgR - 5) * 3.2 - cardPenalty * 0.4, 65, 95);
+    const EST = clamp(68 + (avgR - 5) * 4.2 + defBonus + seed + seasonBoost * 0.5, 66, 96);
+    const PAR = clamp(70 + (avgR - 5) * 4.5 + defBonus + pj * 1.4 + seasonBoost * 0.5, 68, 97);
+    const SAQ = clamp(66 + mPct * 12 + tPct * 8 + seed + seasonBoost * 0.35, 64, 93);
+    const REF = clamp(71 + (avgR - 5) * 4.8 + starts * 2 + seed + seasonBoost * 0.5, 68, 97);
+    const VEL = clamp(62 + tPct * 14 + mPct * 8 + seasonBoost * 0.3, 60, 90);
+    const POS = clamp(69 + mPct * 12 + (avgR - 5) * 3.2 - cardPenalty * 0.4 + seasonBoost * 0.4, 65, 96);
     stats = [
       ["EST", EST], ["PAR", PAR], ["SAQ", SAQ],
       ["REF", REF], ["VEL", VEL], ["POS", POS],
     ];
   } else {
-    const RIT = clamp(66 + mPct * 13 + tPct * 10 + (goals > 0 ? 3 : 0) + seed, 65, 95);
-    const TIR = clamp(60 + goals * 5.2 + gpm * 18 + (avgR - 6) * 2.2 + seed * 0.8, 58, 96);
-    const PAS = clamp(65 + (avgR - 5) * 4.4 + starts * 2.5 + mPct * 6, 64, 95);
-    const REG = clamp(64 + (avgR - 5) * 4.2 + goals * 2.6 + Math.min(8, (w.fantasyPts || 0) * 0.25) + seed, 63, 95);
-    const DEF = clamp(66 + mPct * 12 + tPct * 7 + (meta.pos === "CIE" || meta.pos === "DFC" ? 6 : 0) - cardPenalty, 56, 93);
-    const FIS = clamp(65 + pj * 3.4 + tYes * 2.2 + mPct * 8 - cRow.r * 3, 64, 96);
+    const RIT = clamp(66 + mPct * 13 + tPct * 10 + (goals > 0 ? 3 : 0) + seed + seasonBoost * 0.4, 65, 96);
+    const TIR = clamp(60 + goals * 5.2 + gpm * 18 + (avgR - 6) * 2.2 + seed * 0.8 + seasonBoost * 0.45, 58, 97);
+    const PAS = clamp(65 + (avgR - 5) * 4.4 + starts * 2.5 + mPct * 6 + seasonBoost * 0.4, 64, 96);
+    const REG = clamp(64 + (avgR - 5) * 4.2 + goals * 2.6 + Math.min(8, (w.fantasyPts || 0) * 0.25) + seed + seasonBoost * 0.4, 63, 96);
+    const DEF = clamp(66 + mPct * 12 + tPct * 7 + (meta.pos === "CIE" || meta.pos === "DFC" ? 6 : 0) - cardPenalty + seasonBoost * 0.3, 56, 94);
+    const FIS = clamp(65 + pj * 3.4 + tYes * 2.2 + mPct * 8 - cRow.r * 3 + seasonBoost * 0.35, 64, 96);
     stats = [
       ["RIT", RIT], ["TIR", TIR], ["PAS", PAS],
       ["REG", REG], ["DEF", DEF], ["FÍS", FIS],
     ];
   }
 
-  const ovr = clamp(stats.reduce((a, [, v]) => a + v, 0) / 6 + (avgR >= 7.8 ? 2 : 0), 66, 95);
+  const baseOvr = isCoachP ? 88 : clamp(70 + seed, 70, 74);
+  const ovr = clamp(stats.reduce((a, [, v]) => a + v, 0) / 6 + (avgR >= 7.8 ? 2 : 0), 66, 96);
+  const seasonDelta = ovr - baseOvr;
   const tier = (isCoachP || ovr >= 86) ? "totw" : ovr >= 80 ? "gold" : ovr >= 74 ? "silver" : "bronze";
-  const tierLabel = isCoachP ? "MÍSTER ICONO" : tier === "totw" ? "TOTW ÉLITE" : tier === "gold" ? "ORO BRILLANTE" : tier === "silver" ? "PLATA PRO" : "CLUB";
+  const tierLabel = isCoachP ? "MÍSTER ICONO" : tier === "totw" ? "ORO ÉLITE" : tier === "gold" ? "ORO BRILLANTE" : tier === "silver" ? "PLATA PRO" : "CLUB";
   const hasPhoto = /^\d+$/.test(String(p.number || "").trim()) || pid === "toni-dt";
 
-  return { p, meta, isGK, stats, ovr, tier, tierLabel, hasPhoto, pj, goals, avgR };
+  return { p, meta, isGK, stats, ovr, baseOvr, seasonDelta, tier, tierLabel, hasPhoto, pj, goals, avgR };
 }
 
-export function fifaCardHtml(ctx, pid, { replayBtn = true } = {}) {
-  const f = computeFifaStats(ctx, pid);
-  if (!f) return "";
-  const { p, meta, stats, ovr, tier, tierLabel, hasPhoto } = f;
+// Calcula el 5 inicial de la semana (1 POR + 4 pista) + MVP para un partido jugado
+export function computeMatchTotw(ctx, m) {
+  const { S, matchRatings, isStaff } = ctx;
+  if (!m) return null;
+  const ev = getMatchEventTheme(m.date);
+  const rats = matchRatings ? matchRatings(m.id) : {};
+  const acta = Array.isArray(m.actaPlayers) && m.actaPlayers.length ? m.actaPlayers : null;
+  const us = +(m.golesGO ?? 0), them = +(m.golesRival ?? 0);
+  const winBonus = us > them ? 2.2 : us === them ? 0.9 : 0;
+
+  let eligible = [...S.players.values()].filter((p) => {
+    if (isStaff && isStaff(p)) return false;
+    if (acta) return acta.includes(p.id);
+    return m.votes?.[p.id] === "si" || m.votes?.[p.id] === "tarde" || (+m.goals?.[p.id] || 0) > 0 || rats[p.id]?.avg != null;
+  });
+  if (!eligible.length) {
+    eligible = [...S.players.values()].filter((p) => !(isStaff && isStaff(p)));
+  }
+
+  const scored = eligible.map((p) => {
+    const meta = getPlayerProfile(p);
+    const g = +(m.goals?.[p.id]) || 0;
+    const avg = rats[p.id]?.avg ?? null;
+    const y = m.cards?.[p.id]?.y || 0;
+    const r = m.cards?.[p.id]?.r || 0;
+    const seed = ((Number(String(p.number).replace(/\D/g, "")) || 7) + (m.jornada || 1)) % 7 * 0.05;
+    let score = 5.0 + winBonus + g * 4.5 + (avg != null ? (avg - 5) * 2.4 : 0) - y * 1.4 - r * 4.0 + seed;
+    if (meta.gk) score += Math.max(0, 5 - them) * 1.4;
+    const reasons = [];
+    if (g > 0) reasons.push(`⚽ ${g} ${g === 1 ? "gol" : "goles"}`);
+    if (avg != null) reasons.push(`⭐ ${avg.toFixed(1)}`);
+    if (meta.gk && them <= 2) reasons.push(`🧤 Muro`);
+    if (!reasons.length) reasons.push(us > them ? "🔥 Clave en victoria" : "💪 Partidazo");
+    return { p, meta, g, avg, score, reason: reasons.join(" · ") };
+  }).sort((a, b) => b.score - a.score);
+
+  const gks = scored.filter((x) => x.meta.gk);
+  const field = scored.filter((x) => !x.meta.gk);
+  const chosenGk = gks[0] || null;
+  const chosenField = field.slice(0, chosenGk ? 4 : 5);
+  const lineup = [...(chosenGk ? [chosenGk] : []), ...chosenField];
+  if (!lineup.length) return null;
+
+  const mvpPid = [...lineup].sort((a, b) => b.score - a.score)[0]?.p.id;
+  const jLabel = m.jornada ? `J${m.jornada}` : "Partido";
+
+  const cards = lineup.map((item) => {
+    const base = computeFifaStats(ctx, item.p.id);
+    const isMvp = item.p.id === mvpPid;
+    const boost = ev.boost + (isMvp ? 2 : 0) + (item.g >= 2 ? 1 : 0);
+    const ovr = clamp((base?.ovr || 76) + boost, 74, 99);
+    const stats = (base?.stats || []).map(([k, v]) => {
+      let extra = boost;
+      if (item.g > 0 && k === "TIR") extra += 2;
+      if (item.meta.gk && (k === "PAR" || k === "REF")) extra += 2;
+      return [k, clamp(v + extra, 66, 99)];
+    });
+    return {
+      cardId: `totw-${m.id}`,
+      matchId: m.id,
+      jornada: m.jornada || null,
+      jLabel,
+      rival: m.rival || "Rival",
+      scoreTxt: `${us}-${them}`,
+      date: m.date,
+      pid: item.p.id,
+      p: item.p,
+      meta: item.meta,
+      isMvp,
+      g: item.g,
+      avg: item.avg,
+      reason: isMvp ? `👑 MVP ${jLabel}${item.g ? ` · ⚽ ${item.g}` : ""}` : item.reason,
+      ovr,
+      stats,
+      tier: ev.theme,
+      tierLabel: `${ev.badge} · ${jLabel}`,
+      event: ev,
+      hasPhoto: base?.hasPhoto ?? true,
+    };
+  });
+
+  return { match: m, jLabel, event: ev, mvpPid, cards };
+}
+
+// Todas las jornadas publicadas en TOTW (más reciente primero)
+export function getPublishedTotwWeeks(ctx) {
+  const { S, resultOf } = ctx;
+  return [...S.matches]
+    .filter((m) => isTotwPublished(m, resultOf))
+    .sort((a, b) => (toDate(b.date)?.getTime() || 0) - (toDate(a.date)?.getTime() || 0))
+    .map((m) => computeMatchTotw(ctx, m))
+    .filter(Boolean);
+}
+
+// Historial de cartas especiales de un jugador (más reciente primero)
+export function getPlayerSpecialCards(ctx, pid) {
+  return getPublishedTotwWeeks(ctx)
+    .map((w) => w.cards.find((c) => c.pid === pid))
+    .filter(Boolean);
+}
+
+export function fifaCardHtml(ctx, pid, { replayBtn = true, selectedCardId = null } = {}) {
+  const base = computeFifaStats(ctx, pid);
+  if (!base) return "";
+  const specials = base.meta.coach ? [] : getPlayerSpecialCards(ctx, pid);
+  const activeSpecial = selectedCardId ? specials.find((c) => c.cardId === selectedCardId) : null;
+
+  const p = base.p;
+  const meta = base.meta;
+  const ovr = activeSpecial ? activeSpecial.ovr : base.ovr;
+  const stats = activeSpecial ? activeSpecial.stats : base.stats;
+  const tier = activeSpecial ? activeSpecial.tier : base.tier;
+  const tierLabel = activeSpecial ? activeSpecial.tierLabel : base.tierLabel;
+  const subTxt = activeSpecial ? activeSpecial.reason : `${meta.tag} · ${tierLabel}`;
+  const hasPhoto = base.hasPhoto;
+
   const imgJpg = `players/${pid}.jpg?v=67`;
   const imgWebp = `players/${pid}.webp`;
   const left = stats.slice(0, 3);
   const right = stats.slice(3, 6);
 
-  return `<div class="fifa-stage">
+  const deltaBadge = !activeSpecial && !meta.coach && base.seasonDelta > 0
+    ? `<div class="fifa-delta">▲ +${base.seasonDelta}</div>`
+    : activeSpecial
+    ? `<div class="fifa-delta ev-${tier}">${activeSpecial.event.icon} ${esc(activeSpecial.jLabel)}</div>`
+    : "";
+
+  const snowHtml = tier === "xmas"
+    ? `<div class="fifa-snow" aria-hidden="true"><span>❄</span><span>❅</span><span>❄</span><span>❆</span><span>❄</span><span>❅</span></div>`
+    : "";
+
+  const switcher = specials.length ? `<div class="card-versions">
+    <button type="button" class="ver-chip ${!activeSpecial ? "on" : ""}" data-act="fifa-ver" data-pid="${esc(pid)}" data-cid="">⭐ Temporada (${base.ovr})</button>
+    ${specials.map((c) => `<button type="button" class="ver-chip ev-${c.tier} ${activeSpecial?.cardId === c.cardId ? "on" : ""}" data-act="fifa-ver" data-pid="${esc(pid)}" data-cid="${esc(c.cardId)}">${c.event.icon} ${esc(c.event.short)} ${esc(c.jLabel)} (${c.ovr})</button>`).join("")}
+  </div>` : "";
+
+  return `<div class="fifa-stage" data-fifa-stage="${esc(pid)}">
     <div class="fifa-card tier-${tier} ${meta.pose}" data-fifa-card="${esc(pid)}">
       <div class="fifa-foil" aria-hidden="true"></div>
       <div class="fifa-shine" aria-hidden="true"></div>
+      ${snowHtml}
+      ${deltaBadge}
       <div class="fifa-top">
         <div class="fifa-left-col">
           <div class="fifa-ovr bebas">${ovr}</div>
@@ -155,7 +319,7 @@ export function fifaCardHtml(ctx, pid, { replayBtn = true } = {}) {
       </div>
       <div class="fifa-name-bar">
         <div class="fifa-name bebas">${esc(p.name)}</div>
-        <div class="fifa-sub">${esc(meta.tag)} · ${esc(tierLabel)}</div>
+        <div class="fifa-sub">${esc(subTxt)}</div>
       </div>
       <div class="fifa-stats">
         <div class="fifa-col">
@@ -167,16 +331,79 @@ export function fifaCardHtml(ctx, pid, { replayBtn = true } = {}) {
         </div>
       </div>
     </div>
+    ${switcher}
     ${replayBtn ? `<button type="button" class="btn sm fifa-replay" data-act="fifa-replay">✨ Repetir animación</button>` : ""}
   </div>`;
+}
+
+// Vista "Equipo de la Semana (TOTW)" estilo Ultimate Team con pista de fútbol sala 5-a-side
+export function viewTotw(ctx) {
+  const { S } = ctx;
+  const weeks = getPublishedTotwWeeks(ctx);
+  if (!weeks.length) {
+    return `<div class="card empty">Todavía no hay Equipos de la Semana publicados. Aparecen automáticamente al día siguiente de cada partido.</div>`;
+  }
+  const active = weeks.find((w) => w.match.id === S.totwMatchId) || weeks[0];
+  const ev = active.event;
+  const m = active.match;
+  const gk = active.cards.find((c) => c.meta.gk) || active.cards[active.cards.length - 1];
+  const field = active.cards.filter((c) => c !== gk);
+  const topPivot = field[0];
+  const midWings = field.slice(1, 3);
+  const defFix = field[3];
+
+  const miniCard = (c) => {
+    if (!c) return "";
+    const imgJpg = `players/${c.pid}.jpg?v=67`;
+    const imgWebp = `players/${c.pid}.webp`;
+    return `<button type="button" class="totw-mini tier-${c.tier} ${c.isMvp ? "is-mvp" : ""}" data-act="totw-open" data-id="${esc(c.pid)}" data-cid="${esc(c.cardId)}">
+      ${c.isMvp ? `<span class="totw-crown">👑 MVP</span>` : ""}
+      <div class="totw-mini-top">
+        <div class="totw-mini-left">
+          <b class="bebas">${c.ovr}</b>
+          <span>${esc(c.meta.pos)}</span>
+        </div>
+        <img src="${imgJpg}" alt="${esc(c.p.name)}" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='${imgWebp}';}else{this.style.display='none';}">
+      </div>
+      <div class="totw-mini-name bebas">${esc(c.p.name)}</div>
+      <div class="totw-mini-why">${esc(c.reason)}</div>
+    </button>`;
+  };
+
+  return `
+    <div class="subtabs" style="margin:8px 0 10px">
+      ${weeks.map((w) => `<button type="button" class="btn sm ${w.match.id === active.match.id ? "primary" : ""}" data-act="totw-week" data-id="${esc(w.match.id)}">${w.event.icon} ${esc(w.jLabel)} ${w.event.theme !== "totw" ? esc(w.event.short) : ""}</button>`).join("")}
+    </div>
+    <div class="card hero totw-hero ev-${ev.theme}">
+      <div class="row-between">
+        <div>
+          <span class="tag gold">${ev.icon} ${esc(ev.name)}</span>
+          <h3 class="bebas" style="font-size:28px;margin:4px 0 2px;letter-spacing:.6px">5 IDEAL · ${esc(active.jLabel)}</h3>
+          <div class="muted small">Game Over FC ${m.golesGO}-${m.golesRival} ${esc(m.rival || "")}</div>
+        </div>
+        <div style="text-align:right">
+          <div class="bebas" style="font-size:30px;color:var(--gold);line-height:1">${m.golesGO}-${m.golesRival}</div>
+          <div class="muted small">Toca una carta</div>
+        </div>
+      </div>
+
+      <div class="totw-pitch ev-${ev.theme}">
+        <div class="totw-row">${miniCard(topPivot)}</div>
+        <div class="totw-row two">${midWings.map(miniCard).join("")}</div>
+        ${defFix ? `<div class="totw-row">${miniCard(defFix)}</div>` : ""}
+        <div class="totw-row">${miniCard(gk)}</div>
+      </div>
+      <p class="muted small" style="text-align:center;margin:10px 0 0">Se publica automáticamente al día siguiente de cada partido. Toca cualquier jugador para ver su carta especial animada y su vitrina de versiones.</p>
+    </div>`;
 }
 
 export function playerEvolutionCard(ctx, pid) {
   const { S, resultOf, playerWallet } = ctx;
   const played = S.matches.filter(resultOf);
   const w = playerWallet(pid);
+  const base = computeFifaStats(ctx, pid);
+  const specials = getPlayerSpecialCards(ctx, pid);
 
-  // Racha de asistencia (partidos y entrenos recientes cerrados)
   const closedM = S.matches.filter((m) => toDate(m.pollDeadline) && toDate(m.pollDeadline) < new Date());
   let mStreak = 0;
   for (let i = closedM.length - 1; i >= 0; i--) {
@@ -190,7 +417,6 @@ export function playerEvolutionCard(ctx, pid) {
     else break;
   }
 
-  // Gráfica de barras de goles por jornada
   const bars = played.slice(-8).map((m) => ({
     label: m.jornada ? `J${m.jornada}` : (m.rival || "").slice(0, 3),
     g: +(m.goals?.[pid]) || 0,
@@ -198,13 +424,22 @@ export function playerEvolutionCard(ctx, pid) {
   const maxG = Math.max(1, ...bars.map((b) => b.g));
 
   return `<div class="card">
-    <h3>📈 Mi evolución esta temporada</h3>
+    <h3>📈 Evolución y Vitrina de Cartas</h3>
     <div class="evo-pills">
+      <div class="evo-pill"><b>${base ? `${base.ovr}${base.seasonDelta > 0 ? ` <small style="color:var(--ok)">+${base.seasonDelta}</small>` : ""}` : "—"}</b><span>Media FIFA</span></div>
+      <div class="evo-pill"><b>🃏 ${specials.length}</b><span>Cartas TOTW</span></div>
       <div class="evo-pill"><b>🔥 ${mStreak}</b><span>Racha partidos</span></div>
-      <div class="evo-pill"><b>🏃 ${tStreak}</b><span>Racha entrenos</span></div>
-      <div class="evo-pill"><b>💰 ${w.balance}</b><span>Saldo Over 365</span></div>
+      <div class="evo-pill"><b>💰 ${w.balance}</b><span>Over 365</span></div>
     </div>
-    ${bars.length ? `<div class="muted small" style="margin:10px 0 6px">⚽ Goles por jornada</div>
+    ${specials.length ? `<div class="muted small" style="margin:12px 0 6px">🃏 Cartas especiales desbloqueadas (toca para ver arriba)</div>
+      <div class="totw-shelf">
+        ${specials.map((c) => `<button type="button" class="shelf-card tier-${c.tier}" data-act="fifa-ver" data-pid="${esc(pid)}" data-cid="${esc(c.cardId)}">
+          <div class="bebas" style="font-size:26px;line-height:1">${c.ovr}</div>
+          <div style="font-size:11px;font-weight:800">${c.event.icon} ${esc(c.event.short)}</div>
+          <div class="muted" style="font-size:10px">${esc(c.jLabel)} · ${esc(c.scoreTxt)}</div>
+        </button>`).join("")}
+      </div>` : ""}
+    ${bars.length ? `<div class="muted small" style="margin:12px 0 6px">⚽ Goles por jornada</div>
       <div class="evo-chart">
         ${bars.map((b) => `<div class="evo-col">
           <span class="evo-val">${b.g || ""}</span>
@@ -213,7 +448,7 @@ export function playerEvolutionCard(ctx, pid) {
         </div>`).join("")}
       </div>` : ""}
     <div class="muted small" style="margin-top:8px;text-align:center">
-      Over 365: ${w.betsWon}/${w.betsN} boletos ganados · +${w.fantasyPts} pts en Fantasy
+      Racha entrenos: ${tStreak} · Over 365: ${w.betsWon}/${w.betsN} boletos ganados · +${w.fantasyPts} pts Fantasy
     </div>
   </div>`;
 }

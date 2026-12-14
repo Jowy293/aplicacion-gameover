@@ -1113,3 +1113,158 @@ dialog { position: fixed; }
 
 /* Generador de carteles Matchday HD */
 .poster-canvas { width: 100%; max-width: 440px; height: auto; border-radius: 16px; border: 1.5px solid rgba(240, 179, 35, .45); box-shadow: 0 20px 44px rgba(0, 0, 0, .6); background: #0a1218; display: block; margin: 0 auto; }
+
+
+/* ====== Cartas FIFA Especiales (Navidad, Halloween, Pascua, TOTS) + Equipo de la Semana (TOTW) ====== */
+.fifa-delta {
+  position: absolute; top: 10px; right: 12px; z-index: 6;
+  padding: 3px 8px; border-radius: 99px; font-size: 11px; font-weight: 900; letter-spacing: .04em;
+  background: rgba(16, 185, 129, .22); color: #6ef7b2; border: 1px solid rgba(52, 235, 149, .45);
+  box-shadow: 0 3px 10px rgba(0,0,0,.35);
+}
+.fifa-delta.ev-xmas { background: linear-gradient(135deg, #c81e3a, #1e40af); color: #fff; border-color: #93c5fd; }
+.fifa-delta.ev-halloween { background: linear-gradient(135deg, #ea580c, #581c87); color: #fff; border-color: #fb923c; }
+.fifa-delta.ev-easter { background: linear-gradient(135deg, #10b981, #a855f7); color: #fff; border-color: #fde047; }
+.fifa-delta.ev-tots { background: linear-gradient(135deg, #1d4ed8, #eab308); color: #fff; border-color: #fde047; }
+.fifa-delta.ev-totw { background: linear-gradient(135deg, #18181b, #ca8a04); color: #fef08a; border-color: #facc15; }
+
+/* Navidad / Winter Wildcards */
+.fifa-card.tier-xmas {
+  background: radial-gradient(circle at 25% 18%, rgba(147, 197, 253, .38), transparent 45%),
+              radial-gradient(circle at 82% 80%, rgba(220, 38, 38, .35), transparent 50%),
+              linear-gradient(160deg, #0b1e3d 0%, #173a6e 38%, #5b1126 74%, #091326 100%) !important;
+  border: 2px solid #93c5fd !important;
+  box-shadow: 0 18px 44px rgba(56, 189, 248, .32), 0 0 26px rgba(220, 38, 38, .28), inset 0 0 24px rgba(186, 230, 253, .28) !important;
+  color: #f0f9ff !important;
+}
+.fifa-card.tier-xmas .fifa-ovr, .fifa-card.tier-xmas .fifa-name { color: #e0f2fe !important; text-shadow: 0 2px 12px rgba(56, 189, 248, .7); }
+.fifa-card.tier-xmas .fifa-sub { color: #fde68a !important; }
+.fifa-card.tier-xmas .fifa-aura { background: radial-gradient(circle, rgba(125, 211, 252, .55), rgba(239, 68, 68, .22), transparent 72%) !important; }
+
+/* Copos de nieve animados en la carta de Navidad */
+.fifa-snow { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; }
+.fifa-snow span {
+  position: absolute; top: -18px; color: rgba(224, 242, 254, .88); font-size: 13px;
+  text-shadow: 0 0 6px rgba(125, 211, 252, .9); animation: fifaSnow 4.2s linear infinite;
+}
+.fifa-snow span:nth-child(1) { left: 12%; animation-delay: 0s; animation-duration: 3.8s; }
+.fifa-snow span:nth-child(2) { left: 28%; animation-delay: 1.2s; animation-duration: 4.6s; font-size: 11px; }
+.fifa-snow span:nth-child(3) { left: 48%; animation-delay: .6s; animation-duration: 4.0s; }
+.fifa-snow span:nth-child(4) { left: 66%; animation-delay: 2.0s; animation-duration: 4.9s; font-size: 15px; }
+.fifa-snow span:nth-child(5) { left: 82%; animation-delay: .9s; animation-duration: 3.6s; font-size: 11px; }
+.fifa-snow span:nth-child(6) { left: 91%; animation-delay: 2.5s; animation-duration: 4.3s; }
+@keyframes fifaSnow {
+  0% { transform: translateY(-10px) translateX(0) rotate(0deg); opacity: 0; }
+  12% { opacity: .9; }
+  88% { opacity: .85; }
+  100% { transform: translateY(340px) translateX(14px) rotate(180deg); opacity: 0; }
+}
+
+/* Halloween / Scream */
+.fifa-card.tier-halloween {
+  background: radial-gradient(circle at 75% 20%, rgba(249, 115, 22, .38), transparent 46%),
+              linear-gradient(160deg, #1b092b 0%, #3b0764 46%, #7c2d12 85%, #12061c 100%) !important;
+  border: 2px solid #fb923c !important;
+  box-shadow: 0 18px 44px rgba(249, 115, 22, .32), inset 0 0 22px rgba(192, 132, 252, .25) !important;
+  color: #fff7ed !important;
+}
+.fifa-card.tier-halloween .fifa-ovr, .fifa-card.tier-halloween .fifa-name { color: #fed7aa !important; }
+
+/* Pascua / Spring */
+.fifa-card.tier-easter {
+  background: radial-gradient(circle at 25% 20%, rgba(167, 243, 208, .32), transparent 48%),
+              linear-gradient(160deg, #064e3b 0%, #0f766e 40%, #6d28d9 82%, #1e1b4b 100%) !important;
+  border: 2px solid #fde047 !important;
+  box-shadow: 0 18px 44px rgba(52, 211, 153, .30), inset 0 0 22px rgba(253, 224, 71, .22) !important;
+  color: #f0fdf4 !important;
+}
+.fifa-card.tier-easter .fifa-ovr, .fifa-card.tier-easter .fifa-name { color: #fef08a !important; }
+
+/* TOTS Fin de Temporada */
+.fifa-card.tier-tots {
+  background: radial-gradient(circle at 50% 15%, rgba(250, 204, 21, .35), transparent 48%),
+              linear-gradient(160deg, #0b1b4a 0%, #1d4ed8 46%, #1e3a8a 78%, #07122e 100%) !important;
+  border: 2px solid #facc15 !important;
+  box-shadow: 0 18px 44px rgba(37, 99, 235, .4), 0 0 22px rgba(250, 204, 21, .3) !important;
+  color: #fefce8 !important;
+}
+.fifa-card.tier-tots .fifa-ovr, .fifa-card.tier-tots .fifa-name { color: #fef08a !important; }
+
+/* Selector de versiones de carta debajo de la carta FIFA */
+.card-versions {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 10px; max-width: 340px;
+}
+.ver-chip {
+  appearance: none; border: 1px solid var(--card-b); background: rgba(255,255,255,.07); color: var(--text);
+  font: 700 11.5px Inter, sans-serif; padding: 6px 10px; border-radius: 99px; cursor: pointer;
+  transition: transform .15s ease, background .15s ease, border-color .15s ease;
+}
+.ver-chip:active { transform: scale(.95); }
+.ver-chip.on { background: linear-gradient(135deg, #ffe694, var(--gold2)); color: #241600; border-color: transparent; }
+.ver-chip.ev-xmas.on { background: linear-gradient(135deg, #38bdf8, #dc2626); color: #fff; }
+.ver-chip.ev-halloween.on { background: linear-gradient(135deg, #f97316, #7e22ce); color: #fff; }
+.ver-chip.ev-easter.on { background: linear-gradient(135deg, #10b981, #9333ea); color: #fff; }
+.ver-chip.ev-tots.on { background: linear-gradient(135deg, #2563eb, #eab308); color: #fff; }
+
+/* Vitrina de cartas en Evolución */
+.totw-shelf { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 6px; }
+.shelf-card {
+  appearance: none; flex: 0 0 auto; min-width: 88px; padding: 8px 10px; border-radius: 14px;
+  text-align: center; cursor: pointer; color: #fff; border: 1.5px solid rgba(245, 202, 92, .45);
+  background: linear-gradient(160deg, #1a1b22, #2b2412); transition: transform .15s ease;
+}
+.shelf-card:active { transform: scale(.95); }
+.shelf-card.tier-xmas { background: linear-gradient(160deg, #0d264f, #5e1227); border-color: #93c5fd; }
+.shelf-card.tier-halloween { background: linear-gradient(160deg, #2b0947, #7c2d12); border-color: #fb923c; }
+.shelf-card.tier-easter { background: linear-gradient(160deg, #065f46, #5b21b6); border-color: #fde047; }
+.shelf-card.tier-tots { background: linear-gradient(160deg, #1e3a8a, #854d0e); border-color: #facc15; }
+
+/* Banner TOTW en Partidos */
+.totw-banner { border: 1.5px solid rgba(245, 202, 92, .45) !important; background: linear-gradient(135deg, rgba(245, 202, 92, .16), rgba(15, 23, 42, .85)) !important; }
+.totw-banner.ev-xmas { border-color: rgba(125, 211, 252, .65) !important; background: linear-gradient(135deg, rgba(14, 116, 144, .35), rgba(185, 28, 28, .28)) !important; }
+.totw-banner.ev-halloween { border-color: rgba(251, 146, 60, .65) !important; background: linear-gradient(135deg, rgba(124, 45, 18, .4), rgba(88, 28, 135, .38)) !important; }
+.totw-banner.ev-easter { border-color: rgba(253, 224, 71, .6) !important; background: linear-gradient(135deg, rgba(6, 95, 70, .4), rgba(109, 40, 217, .35)) !important; }
+
+/* Pista 5-a-side del Equipo de la Semana (TOTW) */
+.totw-hero.ev-xmas { border-color: rgba(147, 197, 253, .55) !important; background: linear-gradient(165deg, rgba(11, 30, 61, .92), rgba(70, 14, 30, .78)) !important; }
+.totw-pitch {
+  margin-top: 12px; padding: 16px 10px; border-radius: 18px;
+  background: radial-gradient(circle at 50% 50%, rgba(255,255,255,.06), transparent 60%),
+              repeating-linear-gradient(180deg, rgba(16, 185, 129, .14) 0 42px, rgba(6, 95, 70, .14) 42px 84px),
+              linear-gradient(180deg, #072219, #051611);
+  border: 1.5px solid rgba(52, 235, 149, .28);
+  display: flex; flex-direction: column; gap: 12px; align-items: center;
+}
+.totw-pitch.ev-xmas {
+  background: radial-gradient(circle at 50% 40%, rgba(147, 197, 253, .16), transparent 60%),
+              repeating-linear-gradient(180deg, rgba(14, 116, 144, .18) 0 42px, rgba(12, 74, 110, .18) 42px 84px),
+              linear-gradient(180deg, #07192e, #0c1428);
+  border-color: rgba(147, 197, 253, .42);
+}
+.totw-row { display: flex; justify-content: center; gap: 12px; width: 100%; }
+.totw-row.two { justify-content: space-around; max-width: 340px; }
+.totw-mini {
+  appearance: none; position: relative; width: 132px; padding: 8px 8px 9px; border-radius: 16px;
+  border: 2px solid #facc15; color: #fff; text-align: center; cursor: pointer;
+  background: linear-gradient(165deg, #1b1b22 0%, #2c2410 55%, #121218 100%);
+  box-shadow: 0 10px 24px rgba(0,0,0,.45); transition: transform .18s ease;
+}
+.totw-mini:active { transform: scale(.95); }
+.totw-mini.is-mvp { box-shadow: 0 0 22px rgba(250, 204, 21, .5), 0 10px 26px rgba(0,0,0,.5); }
+.totw-mini.tier-xmas { background: linear-gradient(165deg, #0d2752 0%, #1d4e89 45%, #5b1126 95%); border-color: #93c5fd; }
+.totw-mini.tier-halloween { background: linear-gradient(165deg, #270942 0%, #6b21a8 45%, #9a3412 95%); border-color: #fb923c; }
+.totw-mini.tier-easter { background: linear-gradient(165deg, #064e3b 0%, #0f766e 45%, #6d28d9 95%); border-color: #fde047; }
+.totw-mini.tier-tots { background: linear-gradient(165deg, #0f172a 0%, #1d4ed8 55%, #1e3a8a 95%); border-color: #facc15; }
+.totw-crown {
+  position: absolute; top: -10px; left: 50%; transform: translateX(-50%);
+  background: linear-gradient(135deg, #ffe694, #eab308); color: #241400;
+  font-size: 9.5px; font-weight: 900; padding: 2px 8px; border-radius: 99px; white-space: nowrap;
+  box-shadow: 0 3px 8px rgba(0,0,0,.4);
+}
+.totw-mini-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-top: 2px; }
+.totw-mini-left { display: flex; flex-direction: column; align-items: center; line-height: 1; padding-left: 2px; }
+.totw-mini-left b { font-size: 28px; color: #fef08a; }
+.totw-mini-left span { font-size: 10px; font-weight: 800; opacity: .88; }
+.totw-mini-top img { width: 68px; height: 68px; object-fit: cover; object-position: top; border-radius: 12px; }
+.totw-mini-name { font-size: 17px; letter-spacing: .5px; margin-top: 4px; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.totw-mini-why { font-size: 10px; color: rgba(255,255,255,.82); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
