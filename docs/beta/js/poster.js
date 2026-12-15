@@ -8,7 +8,7 @@
 //   - champions: 🌌 Noche de Champions (5 jugadores en abanico + broadcast)
 //   - squad:     👥 Convocatoria 8 (8 jugadores en 4x2)
 // =====================================================================
-import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=99";
+import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=100";
 
 export const POST_SCENES = {
   win: [
@@ -298,8 +298,8 @@ export function buildAiPromptForMatch(m, st = null, S = null) {
     const p2 = S?.players?.get(st.players?.[1]);
     const p1Txt = p1 ? `"${String(p1.name).toUpperCase()}" con el dorsal "${p1.number}"` : `"YOSHI" con el dorsal "9"`;
     const p2Txt = p2 ? `"${String(p2.name).toUpperCase()}" con el dorsal "${p2.number}"` : `"JOWY" con el dorsal "22"`;
-    return `Crea un cartel fotográfico hiperrealista de partido de fútbol sala (formato vertical 4:5 para Instagram) estilo fotografía cinematográfica en una sala oscura de recreativas.
-- En primer plano (izquierda y derecha): 2 jugadores jóvenes vistos de espaldas jugando a una máquina recreativa retro con joystick rojo y botones iluminados entre ambos. Ambos llevan la camiseta negra de GAME OVER FC con mangas de grietas magenta fucsia y cuello blanco:
+    return `Genera una imagen fotográfica hiperrealista de un cartel de partido de fútbol sala (formato vertical 4:5 para Instagram) en una sala oscura de recreativas.
+- En primer plano (izquierda y derecha): 2 jugadores jóvenes vistos de espaldas jugando a una máquina recreativa retro con joystick rojo y botones iluminados entre ambos. Ambos llevan camiseta negra de fútbol sala con mangas de grietas magenta fucsia y cuello blanco:
   · Jugador izquierdo: en la espalda pone ${p1Txt}.
   · Jugador derecho: en la espalda pone ${p2Txt}.
 - En la marquesina luminosa superior de la máquina: "GAME OVER NIGHTS" en oro con estrellas y focos de estadio.
@@ -310,10 +310,10 @@ export function buildAiPromptForMatch(m, st = null, S = null) {
   · Abajo centro de la pantalla: "${jornada}"`;
   }
 
-  return `Crea un cartel épico de partido de fútbol sala (formato vertical 4:5 para Instagram) estilo ilustración de videojuego dentro de un Coliseo Romano oscuro de noche con grietas de lava naranja en el suelo y rayos eléctricos en el cielo tormentoso.
-- A la izquierda: un gorila musculoso estilo Donkey Kong con la camiseta negra de mangas con grietas magenta y corbata roja de GAME OVER FC, envuelto en llamas doradas y en postura de combate.
-- A la derecha: ${mascotEs} representando a ${m.rival}, en postura desafiante.
-- En el centro: un balón de fútbol sala Joma en el suelo y un enorme "VS" en llamas entre ambos.
+  return `Genera una imagen de un cartel épico de partido de fútbol sala (formato vertical 4:5 para Instagram), estilo ilustración vibrante de cómic arcade dentro de un Coliseo Romano oscuro de noche con grietas de lava naranja en el suelo y rayos eléctricos en el cielo tormentoso.
+- A la izquierda: un gorila musculoso de cómic con corbata roja y camiseta deportiva negra con mangas de grietas magenta fucsia, envuelto en llamas doradas y en postura de combate mirando a la derecha.
+- A la derecha: ${mascotEs} en postura desafiante mirando a la izquierda, representando a ${m.rival}.
+- En el centro: un balón de fútbol sala en el suelo y un enorme "VS" en llamas entre ambos.
 - Arriba: espacio épico con los nombres "${left}" vs "${right}".
 - Abajo en tipografía blanca grande, muy legible y sin faltas de ortografía, escribe exactamente:
   ${fecha} - ${hora}
@@ -1059,8 +1059,8 @@ export async function renderPosterCanvas(canvas, ctxApp) {
   if (st.style === "arena") {
     // ======================== 1. DK VS MASCOTA (COLISEO DE FUEGO) ========================
     const customImg = st.customBg ? await loadImg(st.customBg) : null;
-    const arenaSpecific = !customImg ? await loadImg(`posters/arena-${rivalSlug}.jpg?v=80`) : null;
-    const arenaGeneric = !customImg && !arenaSpecific ? await loadImg("posters/arena-dk.jpg?v=80") : null;
+    const arenaSpecific = !customImg ? await loadImg(`posters/arena-${rivalSlug}.jpg?v=100`) : null;
+    const arenaGeneric = !customImg && !arenaSpecific ? await loadImg("posters/arena-dk.jpg?v=100") : null;
     const bgImg = customImg || arenaSpecific || arenaGeneric;
 
     if (bgImg) {
