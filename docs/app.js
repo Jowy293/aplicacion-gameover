@@ -11,15 +11,16 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=93";
+} from "./js/utils.js?v=95";
 import {
-  BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor, createOver365Engine,
-} from "./js/over365.js?v=93";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=93";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=93";
-import { fifaCardHtml, getPlayerProfile, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate } from "./js/profile.js?v=93";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=93";
-import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=93";
+  BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor,
+  parseSpecialCount, replaceSpecialCount, recalcSpecialOdd, createOver365Engine,
+} from "./js/over365.js?v=95";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=95";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=95";
+import { fifaCardHtml, getPlayerProfile, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate } from "./js/profile.js?v=95";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=95";
+import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=95";
 
 window.__gofcBooted = true;
 
@@ -277,7 +278,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "93";
+const APP_VERSION = "95";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -1521,14 +1522,34 @@ const {
 
 function betAdminForm() {
   const list = S.betCustom?.specials ?? DEFAULT_CUSTOM_SPECIALS;
-  const row = (c = {}) => `<div class="ft-row"><input name="bl" placeholder="Ej: A Enrique se le desata el cordón +3 veces" value="${esc(c.label || "")}"><input name="bo" type="text" inputmode="decimal" placeholder="Cuota" value="${esc(c.odd ?? "")}"><input type="hidden" name="bi" value="${esc(c.id || "")}"><button type="button" class="btn sm" data-act="ft-del">✕</button></div>`;
+  const row = (c = {}) => {
+    const parsed = parseSpecialCount(c.label || "");
+    const nVal = parsed ? parsed.n : "";
+    return `<div class="bet-ed-row" style="background:rgba(255,255,255,.04);border:1px solid var(--card-b);border-radius:12px;padding:8px;margin-bottom:8px">
+      <div style="display:flex;gap:6px;align-items:center">
+        <input name="bl" placeholder="Ej: 🤸 Valero se cae al suelo +3 veces" value="${esc(c.label || "")}" style="flex:1;min-width:0">
+        <input type="hidden" name="bi" value="${esc(c.id || "")}">
+        <button type="button" class="btn sm" data-act="ft-del">✕</button>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap">
+        <span class="muted small">Veces:</span>
+        <span class="stepper">
+          <button type="button" class="btn sm" data-act="bet-n-step" data-d="-1">−</button>
+          <input type="number" name="bn" min="1" max="20" value="${nVal}" placeholder="3" style="width:46px;text-align:center" readonly>
+          <button type="button" class="btn sm" data-act="bet-n-step" data-d="1">+</button>
+        </span>
+        <span class="muted small" style="margin-left:auto">Cuota @</span>
+        <input name="bo" type="text" inputmode="decimal" placeholder="2.00" value="${esc(c.odd ?? "")}" style="width:74px;text-align:center">
+      </div>
+    </div>`;
+  };
   openModal(`<form data-form="betcustom">
     <h3>⚙️ Cuotas especiales Over 365</h3>
-    <p class="muted small">Crea cuotas personalizadas para el equipo (las verán todos en <b>Over 365 → 🔥 Especiales</b>). Al terminar el partido podrás marcar cuáles se cumplieron.</p>
+    <p class="muted small">Crea o edita cuotas del vestuario. Usa <b>− / +</b> en «Veces» para cambiar el número (+3, -3, al menos 1…) y la app <b>recalcula la cuota automáticamente</b> (también puedes ajustarla a mano).</p>
     <div id="ftRows">${list.map(row).join("")}</div>
     <button type="button" class="btn sm" data-act="ft-add">➕ Añadir cuota nueva</button>
     <template id="ftTpl">${row()}</template>
-    <div class="acts"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn primary" type="submit">Guardar cuotas</button></div>
+    <div class="acts"><button type="button" class="btn" data-act="close">Cancelar</button><button type="submit" class="btn primary">Guardar cuotas</button></div>
   </form>`);
 }
 
@@ -3746,7 +3767,27 @@ document.addEventListener("click", async (e) => {
       }
       case "fine-del": if (await confirmBox("¿Quitar esta multa?", "Se borrará del todo.")) { await deleteDoc(doc(db, "fines", id)); toast("Multa quitada"); } return;
       case "ft-add": { const box = $modal.querySelector("#ftRows"); box.insertAdjacentHTML("beforeend", $modal.querySelector("#ftTpl").innerHTML); return; }
-      case "ft-del": return b.closest(".ft-row").remove();
+      case "ft-del": return b.closest(".ft-row, .bet-ed-row")?.remove();
+      case "bet-n-step": {
+        const row = b.closest(".bet-ed-row");
+        if (!row) return;
+        const inpL = row.querySelector('[name="bl"]');
+        const inpN = row.querySelector('[name="bn"]');
+        const inpO = row.querySelector('[name="bo"]');
+        const delta = +(b.dataset.d || 0);
+        const parsed = parseSpecialCount(inpL?.value || "");
+        const prevN = parsed ? parsed.n : Math.max(1, +(inpN?.value || 3));
+        const nextN = Math.max(1, Math.min(20, prevN + delta));
+        if (nextN === prevN) return;
+        const dir = parsed ? parsed.dir : "over";
+        if (inpL) inpL.value = replaceSpecialCount(inpL.value || "", nextN);
+        if (inpN) inpN.value = String(nextN);
+        if (inpO) {
+          const newOdd = recalcSpecialOdd(dir, prevN, nextN, inpO.value);
+          inpO.value = newOdd.toFixed(2);
+        }
+        return;
+      }
       case "fxadmin": return fxAdminForm(id);
       case "atab-fx": S.tab = "admin"; S.adminTab = "fantasy"; return render();
       case "fxdel": {

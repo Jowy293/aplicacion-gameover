@@ -5,6 +5,11 @@ export const BET_BASE_POINTS = 50;
 
 export const DEFAULT_CUSTOM_SPECIALS = [
   { id: "cordon-enrique", label: "👟 A Enrique se le desata el cordón +3 veces", odd: 3.50, bonus: true },
+  { id: "valero-cae-mas3", label: "🤸 Valero se cae al suelo +3 veces", odd: 1.45, bonus: false },
+  { id: "valero-cae-menos3", label: "⚖️ Valero se cae al suelo -3 veces", odd: 3.40, bonus: true },
+  { id: "victor-cielo-mas3", label: "🚀 Víctor manda el balón al cielo +3 veces", odd: 1.50, bonus: false },
+  { id: "victor-cielo-menos3", label: "🎯 Víctor manda el balón al cielo -3 veces", odd: 3.20, bonus: true },
+  { id: "llorens-penalti", label: "🧤 Llorens provoca al menos 1 penalti", odd: 2.60, bonus: true },
 ];
 
 export const realScorers = (arr) => (arr || []).filter((x) => !String(x).startsWith("bet:"));
@@ -29,6 +34,66 @@ export function probToOdd(p, underdogBoost = 1) {
 
 export function comboBoostFor(n) {
   return n >= 4 ? 1.35 : n === 3 ? 1.20 : n === 2 ? 1.10 : 1;
+}
+
+// Detecta el número de veces (+N, -N o "al menos N") dentro del texto de una cuota especial
+export function parseSpecialCount(label = "") {
+  const s = String(label || "");
+  let m = s.match(/([+\-])\s*(\d+)/);
+  if (m) return { n: Math.max(1, +m[2]), dir: m[1] === "-" ? "under" : "over", match: m[0], sign: m[1] };
+  m = s.match(/(al menos|mínimo|minimo|más de|mas de|menos de)\s+(\d+)/i);
+  if (m) {
+    const dir = /menos/i.test(m[1]) ? "under" : "over";
+    return { n: Math.max(1, +m[2]), dir, match: m[0], prefix: m[1] };
+  }
+  m = s.match(/(\d+)/);
+  if (m) return { n: Math.max(1, +m[1]), dir: "over", match: m[0], plain: true };
+  return null;
+}
+
+// Reemplaza el número en la etiqueta y ajusta singular/plural básico (vez/veces, penalti/penaltis, gol/goles)
+export function replaceSpecialCount(label, nextN) {
+  const s = String(label || "");
+  const n = Math.max(1, Math.min(20, Math.round(nextN)));
+  let out = s;
+  if (/([+\-])\s*\d+/.test(out)) {
+    out = out.replace(/([+\-])\s*\d+/, `$1${n}`);
+  } else if (/(al menos|mínimo|minimo|más de|mas de|menos de)\s+\d+/i.test(out)) {
+    out = out.replace(/(al menos|mínimo|minimo|más de|mas de|menos de)\s+\d+/i, `$1 ${n}`);
+  } else if (/\d+/.test(out)) {
+    out = out.replace(/\d+/, String(n));
+  } else {
+    out = `${out.trim()} +${n} veces`;
+  }
+  if (n === 1) {
+    out = out.replace(/\bveces\b/gi, "vez").replace(/\bpenaltis\b/gi, "penalti").replace(/\bgoles\b/gi, "gol");
+  } else {
+    out = out.replace(/\bvez\b/gi, "veces").replace(/\bpenalti\b/gi, "penaltis").replace(/\bgol\b/gi, "goles");
+  }
+  return out;
+}
+
+// Recalcula la cuota automáticamente usando Poisson al cambiar el umbral de veces (prevN -> nextN)
+export function recalcSpecialOdd(dir, prevN, nextN, curOdd) {
+  const odd0 = Math.max(1.08, Math.min(35, parseFloat(String(curOdd || "2").replace(",", ".")) || 2));
+  if (prevN === nextN) return odd0;
+  const p0 = Math.max(0.025, Math.min(0.92, 0.94 / odd0));
+  // Búsqueda binaria de lambda (media esperada por partido) tal que P_dir(lambda, prevN) ≈ p0
+  let lo = 0.04, hi = 18.0;
+  for (let i = 0; i < 22; i++) {
+    const mid = (lo + hi) / 2;
+    const pOver = poissonAtLeast(mid, prevN);
+    if (dir === "under") {
+      const pUnder = 1 - pOver;
+      if (pUnder > p0) lo = mid; else hi = mid;
+    } else {
+      if (pOver < p0) lo = mid; else hi = mid;
+    }
+  }
+  const lambda = (lo + hi) / 2;
+  const pNewOver = poissonAtLeast(lambda, nextN);
+  const pNew = dir === "under" ? Math.max(0.02, Math.min(0.92, 1 - pNewOver)) : pNewOver;
+  return probToOdd(pNew);
 }
 
 export function createOver365Engine(ctx) {

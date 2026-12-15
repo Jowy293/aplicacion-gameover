@@ -1,5 +1,5 @@
 // Carta estilo FIFA / EA FC animada + Evolución de temporada + Equipo de la Semana (TOTW) + Cartas Especiales de Evento
-import { esc, toDate } from "./utils.js?v=93";
+import { esc, toDate } from "./utils.js?v=95";
 
 export const PLAYER_PROFILES = {
   "samuel-4": { pos: "CIE", posFull: "Cierre", pose: "pose-power", tag: "Muro Firme" },

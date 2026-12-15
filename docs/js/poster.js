@@ -8,7 +8,7 @@
 //   - champions: 🌌 Noche de Champions (5 jugadores en abanico + broadcast)
 //   - squad:     👥 Convocatoria 8 (8 jugadores en 4x2)
 // =====================================================================
-import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=93";
+import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=95";
 
 export const POST_SCENES = {
   win: [
