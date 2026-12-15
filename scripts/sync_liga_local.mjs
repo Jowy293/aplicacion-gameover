@@ -948,6 +948,8 @@ async function main() {
 
   // Encuesta automática del entreno: lunes a partir de las 21:00 (para el miércoles a las 20:00)
   await ensureAutoTraining(db, messaging, cfg);
+  // Aviso push automático cuando sale el Quinteto Oficial de la Semana (lunes 14:00)
+  await notifyPublishedTotw(db, messaging);
   const summary = `${teams.length} equipos · ${goMatches.length} partidos · ${actasSynced} actas · ${changed} cambios`;
   await syncReqRef.set({
     status: "done",
@@ -1022,6 +1024,36 @@ async function ensureAutoTraining(db, messaging, cfg) {
   const body = `¿Vienes al entreno del ${human(start)}? Vota antes de las ${String(dlHour).padStart(2, "0")}:00 del ${human(deadline, false)}.`;
   console.log(`✔ Encuesta de entreno creada: ${body}`);
   await sendPush(db, messaging, title, body, process.env.APP_URL || DEFAULT_APP_URL);
+}
+
+async function notifyPublishedTotw(db, messaging) {
+  const now = new Date();
+  const snap = await db.collection("matches").get();
+  for (const docSnap of snap.docs) {
+    const m = docSnap.data();
+    if (m.golesGO == null || m.golesRival == null || m.totwNotified) continue;
+    const d = m.date?.toDate ? m.date.toDate() : null;
+    if (!d) continue;
+    const mp = madridParts(d);
+    const addDays = mp.dow === 5 ? 3 : mp.dow === 6 ? 2 : 1; // vie/sáb/dom -> lunes 14:00
+    const relUtc = new Date(Date.UTC(mp.year, mp.month - 1, mp.day + addDays));
+    const release = madridDate(relUtc.getUTCFullYear(), relUtc.getUTCMonth() + 1, relUtc.getUTCDate(), 14, 0);
+    if (now < release) continue;
+    const ageMs = now.getTime() - release.getTime();
+    if (ageMs < 4 * 86400000) {
+      const mm = mp.month, dd = mp.day;
+      const isXmas = (mm === 12 && dd >= 8) || (mm === 1 && dd <= 8);
+      const isHall = (mm === 10 && dd >= 20) || (mm === 11 && dd <= 5);
+      const isEast = (mm === 3 && dd >= 20) || (mm === 4 && dd <= 25);
+      const evLabel = isXmas ? "🎄 Especial Navidad" : isHall ? "🎃 Especial Halloween" : isEast ? "🐣 Especial Pascua" : "⭐ TOTW";
+      const jTxt = m.jornada ? `J${m.jornada}` : "esta jornada";
+      const title = `${evLabel} · ¡Ya está el Quinteto Oficial (${jTxt})!`;
+      const body = "Valoraciones cerradas. Entra a Clasif. → Equipo Semana para ver el 5 Ideal, el MVP 👑 y las cartas FIFA.";
+      console.log(`⭐ Notificando Quinteto Oficial: ${title}`);
+      await sendPush(db, messaging, title, body, process.env.APP_URL || DEFAULT_APP_URL);
+    }
+    await docSnap.ref.update({ totwNotified: true });
+  }
 }
 
 main().catch((err) => {

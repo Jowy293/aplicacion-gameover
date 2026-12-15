@@ -11,15 +11,15 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=91";
+} from "./js/utils.js?v=93";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor, createOver365Engine,
-} from "./js/over365.js?v=91";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=91";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=91";
-import { fifaCardHtml, getPlayerProfile, playerEvolutionCard, viewTotw, getPublishedTotwWeeks } from "./js/profile.js?v=91";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=91";
-import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=91";
+} from "./js/over365.js?v=93";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=93";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=93";
+import { fifaCardHtml, getPlayerProfile, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate } from "./js/profile.js?v=93";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=93";
+import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=93";
 
 window.__gofcBooted = true;
 
@@ -277,7 +277,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "91";
+const APP_VERSION = "93";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -396,7 +396,7 @@ function renderWelcome() {
   const sub = isStaff(p)
     ? `${esc(p.position)} · GAME OVER FC`
     : `Dorsal #${esc(p.number)} · ${esc(prof.posFull)} (${esc(prof.pos)}) · GAME OVER FC`;
-  const imgJpg = `players/${p.id}.jpg?v=67`;
+  const imgJpg = `players/${p.id}.jpg?v=93`;
   const imgWebp = `players/${p.id}.webp`;
   $app.innerHTML = `
     <div class="welcome-screen">
@@ -1312,9 +1312,19 @@ function ratingsBlock(m) {
   return `<div class="ratings">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
       <div class="bebas" style="font-size:22px">⭐ Valoraciones</div>
-      ${wentTo(m, S.me) && canDo("canRate", true) ? `<button class="btn sm ${mine ? "" : "primary"}" data-act="rate" data-id="${m.id}">${mine ? "✏️ Editar mis notas" : "⭐ Valorar"}</button>` : `<span class="muted small">${canDo("canRate", true) ? "Solo valoran los que fueron" : "Sin permiso de valoración"}</span>`}
+      ${(() => {
+        const rOpen = isRatingOpen(m);
+        if (!rOpen) return `<span class="tag">🔒 Valoraciones cerradas</span>`;
+        if (wentTo(m, S.me) && canDo("canRate", true)) return `<button class="btn sm ${mine ? "" : "primary"}" data-act="rate" data-id="${m.id}">${mine ? "✏️ Editar mis notas" : "⭐ Valorar"}</button>`;
+        return `<span class="muted small">${canDo("canRate", true) ? "Solo valoran los que fueron" : "Sin permiso de valoración"}</span>`;
+      })()}
     </div>
-    <p class="muted small" style="margin:4px 0 8px">${raters ? `${raters} ${raters === 1 ? "persona ha" : "personas han"} valorado` : "Nadie ha valorado todavía. ¡Sé el primero!"}${m.actaPlayers?.length ? ` · 📋 Según acta oficial (${m.actaPlayers.length} convocados)` : ""}</p>
+    <p class="muted small" style="margin:4px 0 8px">${raters ? `${raters} ${raters === 1 ? "persona ha" : "personas han"} valorado` : "Nadie ha valorado todavía. ¡Sé el primero!"}${m.actaPlayers?.length ? ` · 📋 Según acta oficial (${m.actaPlayers.length} convocados)` : ""}${(() => {
+      const close = ratingCloseDate(m);
+      if (!close) return "";
+      if (!isRatingOpen(m)) return ` · ⭐ Quinteto oficial publicado`;
+      return ` · ⏳ Cierran el ${close.toLocaleString("es-ES", { weekday: "short", hour: "2-digit", minute: "2-digit" })} (10 min antes del TOTW)`;
+    })()}</p>
     ${rated.map(([pid, v], i) => `<details class="rate-row">
       <summary><span class="rk">${i === 0 && v.avg ? "🏅" : i + 1}</span><span class="nm">${esc(pname(pid))}${pid === S.me ? " (tú)" : ""}</span>
         <span class="muted small">${v.n} ${v.n === 1 ? "nota" : "notas"}${v.comments.length ? ` · 💬 ${v.comments.length}` : ""}</span>
@@ -1327,6 +1337,7 @@ function ratingsBlock(m) {
 function rateForm(mid, all = false) {
   const m = S.matches.find((x) => x.id === mid);
   const mine = myRating(mid) || {};
+  if (!isRatingOpen(m)) return toast("🔒 Las valoraciones cerraron 10 min antes del Quinteto Oficial (13:50)");
   if (!wentTo(m, S.me)) return toast("Solo pueden valorar los que fueron al partido");
   const list = ratablePlayers(m);
   openModal(`<form data-form="rate" data-id="${mid}">
@@ -1346,6 +1357,9 @@ function rateForm(mid, all = false) {
 }
 
 async function saveRatings(form) {
+  const mid = form.dataset.id;
+  const mObj = S.matches.find((x) => x.id === mid);
+  if (!isRatingOpen(mObj)) return toast("🔒 Las valoraciones ya han cerrado (10 min antes del TOTW)");
   const f = new FormData(form);
   const scores = {}, comments = {};
   for (const [k, v] of f.entries()) {
@@ -1353,7 +1367,6 @@ async function saveRatings(form) {
     if (k.startsWith("c_") && v.trim()) comments[k.slice(2)] = v.trim().slice(0, 200);
   }
   // conservar notas de jugadores que no aparecían en el formulario
-  const mid = form.dataset.id;
   const prev = myRating(mid) || {};
   const shown = new Set([...f.keys()].map((k) => k.slice(2)));
   for (const [pid, v] of Object.entries(prev.scores || {})) if (!shown.has(pid)) scores[pid] = v;

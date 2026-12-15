@@ -8,7 +8,7 @@
 //   - champions: 🌌 Noche de Champions (5 jugadores en abanico + broadcast)
 //   - squad:     👥 Convocatoria 8 (8 jugadores en 4x2)
 // =====================================================================
-import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=91";
+import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=93";
 
 export const POST_SCENES = {
   win: [
@@ -133,7 +133,7 @@ function loadImg(src) {
 }
 
 async function loadPlayerImg(pid) {
-  return (await loadImg(`players/${pid}.jpg?v=67`)) || (await loadImg(`players/${pid}.webp`));
+  return (await loadImg(`players/${pid}.jpg?v=93`)) || (await loadImg(`players/${pid}.webp`));
 }
 
 function drawCover(ctx, img, x, y, w, h, alignTop = true) {

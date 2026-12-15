@@ -1,5 +1,5 @@
 // Carta estilo FIFA / EA FC animada + Evolución de temporada + Equipo de la Semana (TOTW) + Cartas Especiales de Evento
-import { esc, toDate } from "./utils.js?v=91";
+import { esc, toDate } from "./utils.js?v=93";
 
 export const PLAYER_PROFILES = {
   "samuel-4": { pos: "CIE", posFull: "Cierre", pose: "pose-power", tag: "Muro Firme" },
@@ -62,13 +62,29 @@ export function getMatchEventTheme(dateInput) {
   return { theme: "totw", icon: "⭐", name: "Equipo de la Semana", badge: "⭐ TOTW IN-FORM", short: "TOTW", boost: 2 };
 }
 
-// Publica el Equipo de la Semana al día siguiente de haberse jugado el partido
+// Publicación oficial del Quinteto de la Semana:
+// - Partido en fin de semana (vie/sáb/dom) -> lunes a las 14:00 (mediodía).
+// - Partido entre semana (lun–jue) -> día siguiente a las 14:00.
+// Las valoraciones se cierran 10 minutos antes (13:50).
+export function totwReleaseDate(m) {
+  const d = toDate(m?.date);
+  if (!d) return null;
+  const dow = d.getDay(); // 0=Dom, 1=Lun, ..., 5=Vie, 6=Sáb
+  const addDays = dow === 5 ? 3 : dow === 6 ? 2 : 1;
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + addDays, 14, 0, 0);
+}
+export function ratingCloseDate(m) {
+  const rel = totwReleaseDate(m);
+  return rel ? new Date(rel.getTime() - 10 * 60 * 1000) : null; // 13:50
+}
+export function isRatingOpen(m) {
+  const close = ratingCloseDate(m);
+  return !close || Date.now() < close.getTime();
+}
 export function isTotwPublished(m, resultOf) {
   if (!m || !resultOf(m)) return false;
-  const d = toDate(m.date);
-  if (!d) return true;
-  const nextDay = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 0, 0);
-  return Date.now() >= nextDay.getTime();
+  const rel = totwReleaseDate(m);
+  return !rel || Date.now() >= rel.getTime();
 }
 
 export function computeFifaStats(ctx, pid) {
@@ -275,7 +291,7 @@ export function fifaCardHtml(ctx, pid, { replayBtn = true, selectedCardId = null
   const subTxt = activeSpecial ? activeSpecial.reason : `${meta.tag} · ${tierLabel}`;
   const hasPhoto = base.hasPhoto;
 
-  const imgJpg = `players/${pid}.jpg?v=67`;
+  const imgJpg = `players/${pid}.jpg?v=93`;
   const imgWebp = `players/${pid}.webp`;
   const left = stats.slice(0, 3);
   const right = stats.slice(3, 6);
@@ -338,10 +354,24 @@ export function fifaCardHtml(ctx, pid, { replayBtn = true, selectedCardId = null
 
 // Vista "Equipo de la Semana (TOTW)" estilo Ultimate Team con pista de fútbol sala 5-a-side
 export function viewTotw(ctx) {
-  const { S } = ctx;
+  const { S, resultOf } = ctx;
   const weeks = getPublishedTotwWeeks(ctx);
+  const pending = [...S.matches]
+    .filter((m) => resultOf(m) && !isTotwPublished(m, resultOf))
+    .sort((a, b) => (toDate(b.date)?.getTime() || 0) - (toDate(a.date)?.getTime() || 0))[0];
+  const pendingHtml = pending ? (() => {
+    const ev = getMatchEventTheme(pending.date);
+    const rel = totwReleaseDate(pending);
+    const relTxt = rel ? rel.toLocaleString("es-ES", { weekday: "long", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "lunes 14:00";
+    return `<div class="banner totw-banner ev-${ev.theme}" style="margin:8px 0 10px">
+      <span style="font-size:22px">⏳</span>
+      <span><b>Próximo Quinteto Oficial (${pending.jornada ? "J" + pending.jornada : "Último partido"} · ${esc(ev.name)})</b><br>
+      <span class="muted small">Sale el <b>${esc(relTxt)}</b>. Las valoraciones cierran 10 min antes (13:50) para que todos voten.</span></span>
+    </div>`;
+  })() : "";
+
   if (!weeks.length) {
-    return `<div class="card empty">Todavía no hay Equipos de la Semana publicados. Aparecen automáticamente al día siguiente de cada partido.</div>`;
+    return `${pendingHtml}<div class="card empty">Todavía no hay Equipos de la Semana publicados. Salen cada lunes a las 14:00 (las valoraciones cierran a las 13:50).</div>`;
   }
   const active = weeks.find((w) => w.match.id === S.totwMatchId) || weeks[0];
   const ev = active.event;
@@ -354,7 +384,7 @@ export function viewTotw(ctx) {
 
   const miniCard = (c) => {
     if (!c) return "";
-    const imgJpg = `players/${c.pid}.jpg?v=67`;
+    const imgJpg = `players/${c.pid}.jpg?v=93`;
     const imgWebp = `players/${c.pid}.webp`;
     return `<button type="button" class="totw-mini tier-${c.tier} ${c.isMvp ? "is-mvp" : ""}" data-act="totw-open" data-id="${esc(c.pid)}" data-cid="${esc(c.cardId)}">
       ${c.isMvp ? `<span class="totw-crown">👑 MVP</span>` : ""}
@@ -370,7 +400,7 @@ export function viewTotw(ctx) {
     </button>`;
   };
 
-  return `
+  return `${pendingHtml}
     <div class="subtabs" style="margin:8px 0 10px">
       ${weeks.map((w) => `<button type="button" class="btn sm ${w.match.id === active.match.id ? "primary" : ""}" data-act="totw-week" data-id="${esc(w.match.id)}">${w.event.icon} ${esc(w.jLabel)} ${w.event.theme !== "totw" ? esc(w.event.short) : ""}</button>`).join("")}
     </div>
@@ -393,7 +423,7 @@ export function viewTotw(ctx) {
         ${defFix ? `<div class="totw-row">${miniCard(defFix)}</div>` : ""}
         <div class="totw-row">${miniCard(gk)}</div>
       </div>
-      <p class="muted small" style="text-align:center;margin:10px 0 0">Se publica automáticamente al día siguiente de cada partido. Toca cualquier jugador para ver su carta especial animada y su vitrina de versiones.</p>
+      <p class="muted small" style="text-align:center;margin:10px 0 0">Se publica el lunes a las 14:00 (valoraciones cierran a las 13:50). Toca cualquier carta para ver su versión animada y vitrina.</p>
     </div>`;
 }
 
