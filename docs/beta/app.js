@@ -11,16 +11,16 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=95";
+} from "./js/utils.js?v=96";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor,
   parseSpecialCount, replaceSpecialCount, recalcSpecialOdd, createOver365Engine,
-} from "./js/over365.js?v=95";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=95";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=95";
-import { fifaCardHtml, getPlayerProfile, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate } from "./js/profile.js?v=95";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=95";
-import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=95";
+} from "./js/over365.js?v=96";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=96";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=96";
+import { fifaCardHtml, getPlayerProfile, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate, downloadTotwPosterPng, achievementsCardHtml } from "./js/profile.js?v=96";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=96";
+import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=96";
 
 window.__gofcBooted = true;
 
@@ -278,7 +278,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "95";
+const APP_VERSION = "96";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -1109,7 +1109,7 @@ function parseStandings(text) {
   return out;
 }
 function profileCtx() {
-  return { S, resultOf, seasonRatings, matchRatings, playerGoals, cardsTable, playerWallet, isStaff };
+  return { S, resultOf, seasonRatings, matchRatings, playerGoals, cardsTable, playerWallet, isStaff, isAdmin, teamCrest };
 }
 function viewClas() {
   const ct = S.clasTab || "liga";
@@ -2487,6 +2487,7 @@ function playerModal(pid, selectedCardId = null) {
       <div class="stat"><div class="v">⭐ ${fmtAvg(r?.avg)}</div><div class="l">Valoración</div></div>
       <div class="stat"><div class="v">${went}/${att.length}</div><div class="l">Partidos</div></div>
     </div>` : ""}</div>
+    ${!isStaff(p) ? achievementsCardHtml(pctx, pid) : ""}
     ${!isStaff(p) ? `<h3 style="margin-top:16px">⚽ Goles</h3>${goalsListHtml(pid)}` : ""}
     <h3 style="margin-top:16px">💸 Multas</h3>${finesSummaryHtml(pid)}
     <div class="acts">${isAdmin() ? `<button class="btn" data-act="player-edit" data-id="${pid}">Editar</button>` : ""}<button class="btn primary" data-act="close">Cerrar</button></div>`);
@@ -2522,6 +2523,7 @@ function viewProfile() {
       ${!isStaff(p) ? `<div class="stat" style="margin-top:10px"><div class="v">⭐ ${fmtAvg(my?.avg)}</div><div class="l">Media de valoraciones${my ? ` · ${my.n} notas en ${my.matches.size} ${my.matches.size === 1 ? "partido" : "partidos"}` : ""}</div></div>` : ""}
     </div>
     ${!isStaff(p) ? playerEvolutionCard(pctx, S.me) : ""}
+    ${!isStaff(p) ? achievementsCardHtml(pctx, S.me) : ""}
     ${!isStaff(p) ? `<div class="card"><h3>⚽ Mis goles</h3>${goalsListHtml(S.me)}</div>` : ""}
     <div class="card"><h3>💸 Mis multas</h3>${finesSummaryHtml(S.me)}</div>
     ${myComments.length ? `<div class="card"><h3>💬 Lo que dicen de ti</h3>${myComments.map((c) => `<div class="cmt"><b>🕶️ Anónimo</b>${c.score ? ` <span class="muted">(${c.score})</span>` : ""} · <span class="muted small">${c.m.isHome !== false ? "vs" : "@"} ${esc(c.m.rival)}</span><br>${esc(c.text)}</div>`).join("")}</div>` : ""}
@@ -3230,10 +3232,10 @@ document.addEventListener("click", async (e) => {
         const w = $app.querySelector(".welcome-screen");
         if (w) {
           w.classList.add("leaving");
-          setTimeout(() => { S.entered = true; window.scrollTo(0, 0); route(); setTimeout(() => showPatchNotes(false), 450); }, 230);
+          setTimeout(() => { S.entered = true; window.scrollTo(0, 0); route(); }, 230);
           return;
         }
-        S.entered = true; window.scrollTo(0, 0); route(); setTimeout(() => showPatchNotes(false), 450); return;
+        S.entered = true; window.scrollTo(0, 0); route(); return;
       }
       case "check-update": return checkForUpdates(true).then(() => { if (isAdmin()) showPatchNotes(true); });
       case "link-email": return linkEmailModal();
@@ -3428,6 +3430,12 @@ document.addEventListener("click", async (e) => {
         S.totwMatchId = id; return render();
       case "totw-open":
         return playerModal(id, b.dataset.cid || null);
+      case "totw-dl": {
+        if (!isAdmin()) return;
+        toast("Generando cartel 5 Ideal HD… 📲");
+        await downloadTotwPosterPng(profileCtx(), id);
+        return toast("📲 Cartel 5 Ideal HD descargado");
+      }
       case "tac-tool": {
         const tb = ensureTacticsState(S, sortedPlayers, isStaff);
         tb.tool = b.dataset.k;

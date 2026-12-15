@@ -1,5 +1,5 @@
 // Carta estilo FIFA / EA FC animada + Evolución de temporada + Equipo de la Semana (TOTW) + Cartas Especiales de Evento
-import { esc, toDate } from "./utils.js?v=95";
+import { esc, toDate } from "./utils.js?v=96";
 
 export const PLAYER_PROFILES = {
   "samuel-4": { pos: "CIE", posFull: "Cierre", pose: "pose-power", tag: "Muro Firme" },
@@ -423,8 +423,269 @@ export function viewTotw(ctx) {
         ${defFix ? `<div class="totw-row">${miniCard(defFix)}</div>` : ""}
         <div class="totw-row">${miniCard(gk)}</div>
       </div>
+      ${ctx.isAdmin && ctx.isAdmin() ? `<button type="button" class="btn primary block" style="margin-top:12px" data-act="totw-dl" data-id="${esc(m.id)}">📲 Descargar cartel 5 Ideal HD (Instagram)</button>` : ""}
       <p class="muted small" style="text-align:center;margin:10px 0 0">Se publica el lunes a las 14:00 (valoraciones cierran a las 13:50). Toca cualquier carta para ver su versión animada y vitrina.</p>
     </div>`;
+}
+
+// Exporta en 1 toque el cartel HD 1080x1350 del 5 Ideal / TOTW listo para Instagram
+export async function downloadTotwPosterPng(ctx, matchId) {
+  const weeks = getPublishedTotwWeeks(ctx);
+  const active = weeks.find((w) => w.match.id === matchId) || weeks[0];
+  if (!active) return false;
+  const ev = active.event;
+  const m = active.match;
+  const W = 1080, H = 1350;
+  const canvas = document.createElement("canvas");
+  canvas.width = W; canvas.height = H;
+  const c = canvas.getContext("2d");
+  try { await document.fonts.ready; } catch (_) {}
+
+  const loadI = (src) => new Promise((res) => {
+    if (!src) return res(null);
+    const im = new Image(); im.crossOrigin = "anonymous";
+    im.onload = () => res(im); im.onerror = () => res(null);
+    im.src = src;
+  });
+  const rr = (x, y, w, h, r) => {
+    c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+  };
+
+  // Paleta por evento (Navidad, Halloween, Pascua, TOTS, TOTW)
+  const pal = {
+    xmas: { bg1: "#071834", bg2: "#163a6e", bg3: "#4f0f24", acc: "#7dd3fc", acc2: "#fde047", card1: "#0d2752", card2: "#5b1126", pitch1: "rgba(14,116,144,.25)", pitch2: "rgba(12,74,110,.25)" },
+    halloween: { bg1: "#160726", bg2: "#3b0764", bg3: "#6b230c", acc: "#fb923c", acc2: "#fde047", card1: "#270942", card2: "#8a2c0e", pitch1: "rgba(124,45,18,.22)", pitch2: "rgba(88,28,135,.22)" },
+    easter: { bg1: "#053328", bg2: "#0f6e62", bg3: "#3b176e", acc: "#fde047", acc2: "#6ee7b7", card1: "#064e3b", card2: "#5b21b6", pitch1: "rgba(16,185,129,.22)", pitch2: "rgba(109,40,217,.22)" },
+    tots: { bg1: "#07112b", bg2: "#1d4ed8", bg3: "#0c1f52", acc: "#facc15", acc2: "#93c5fd", card1: "#0f172a", card2: "#1d4ed8", pitch1: "rgba(37,99,235,.25)", pitch2: "rgba(30,58,138,.25)" },
+    totw: { bg1: "#0b0d12", bg2: "#1d1a10", bg3: "#07090d", acc: "#facc15", acc2: "#fde68a", card1: "#1a1b22", card2: "#34290f", pitch1: "rgba(16,185,129,.22)", pitch2: "rgba(6,95,70,.22)" },
+  }[ev.theme] || { bg1: "#0b0d12", bg2: "#1d1a10", bg3: "#07090d", acc: "#facc15", acc2: "#fde68a", card1: "#1a1b22", card2: "#34290f", pitch1: "rgba(16,185,129,.22)", pitch2: "rgba(6,95,70,.22)" };
+
+  // 1) Fondo degradado + destellos
+  const bg = c.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, pal.bg1); bg.addColorStop(0.5, pal.bg2); bg.addColorStop(1, pal.bg3);
+  c.fillStyle = bg; c.fillRect(0, 0, W, H);
+
+  if (ev.theme === "xmas") {
+    c.save(); c.fillStyle = "rgba(224, 242, 254, 0.35)";
+    for (let i = 0; i < 42; i++) {
+      const sx = (i * 173 + 41) % W, sy = (i * 239 + 67) % H, sr = 2 + (i % 5);
+      c.beginPath(); c.arc(sx, sy, sr, 0, Math.PI * 2); c.fill();
+    }
+    c.restore();
+  }
+
+  // 2) Cabecera oficial
+  const goLogo = (await loadI("icons/logo.png?v=5")) || (await loadI("crests/game-over-fc.png"));
+  const rivLogo = await loadI(m.crest || (ctx.teamCrest ? ctx.teamCrest(m.rival) : null));
+
+  c.save();
+  rr(44, 34, W - 88, 178, 26);
+  c.fillStyle = "rgba(6, 10, 20, 0.84)"; c.fill();
+  c.lineWidth = 4; c.strokeStyle = pal.acc; c.stroke();
+  c.restore();
+
+  if (goLogo) {
+    c.save(); c.beginPath(); c.arc(124, 123, 56, 0, Math.PI * 2); c.fillStyle = "#fff"; c.fill();
+    c.lineWidth = 4; c.strokeStyle = pal.acc; c.stroke(); c.clip();
+    c.drawImage(goLogo, 74, 73, 100, 100); c.restore();
+  }
+  if (rivLogo) {
+    c.save(); c.beginPath(); c.arc(W - 124, 123, 56, 0, Math.PI * 2); c.fillStyle = "#0e1524"; c.fill();
+    c.lineWidth = 4; c.strokeStyle = pal.acc; c.stroke(); c.clip();
+    c.drawImage(rivLogo, W - 174, 73, 100, 100); c.restore();
+  }
+
+  c.save();
+  c.textAlign = "center";
+  c.fillStyle = pal.acc;
+  c.font = "900 32px 'Inter', sans-serif";
+  c.fillText(`${ev.icon}  ${ev.name.toUpperCase()}  ${ev.icon}`, W / 2, 82);
+  c.fillStyle = "#ffffff";
+  c.font = "900 76px 'Bebas Neue', Impact, sans-serif";
+  c.fillText(`5 IDEAL · ${active.jLabel}`, W / 2, 152);
+  c.fillStyle = pal.acc2;
+  c.font = "800 26px 'Inter', sans-serif";
+  c.fillText(`GAME OVER FC  ${m.golesGO} - ${m.golesRival}  ${String(m.rival || "").toUpperCase()}`.slice(0, 46), W / 2, 194);
+  c.restore();
+
+  // 3) Pista de fútbol sala 5-a-side
+  const px = 44, py = 236, pw = W - 88, ph = 1020;
+  c.save();
+  rr(px, py, pw, ph, 30);
+  c.clip();
+  for (let i = 0; i < 12; i++) {
+    c.fillStyle = i % 2 === 0 ? pal.pitch1 : pal.pitch2;
+    c.fillRect(px, py + i * (ph / 12), pw, ph / 12 + 1);
+  }
+  // Líneas de pista futsal
+  c.strokeStyle = "rgba(255,255,255,0.22)";
+  c.lineWidth = 4;
+  c.strokeRect(px + 26, py + 26, pw - 52, ph - 52);
+  c.beginPath(); c.moveTo(px + 26, py + ph / 2); c.lineTo(px + pw - 26, py + ph / 2); c.stroke();
+  c.beginPath(); c.arc(W / 2, py + ph / 2, 105, 0, Math.PI * 2); c.stroke();
+  c.beginPath(); c.arc(W / 2, py + 26, 150, 0, Math.PI); c.stroke();
+  c.beginPath(); c.arc(W / 2, py + ph - 26, 150, Math.PI, Math.PI * 2); c.stroke();
+  c.restore();
+
+  c.save();
+  rr(px, py, pw, ph, 30);
+  c.lineWidth = 4; c.strokeStyle = pal.acc; c.stroke();
+  c.restore();
+
+  // 4) Posicionar las 5 cartas FIFA especiales
+  const gk = active.cards.find((x) => x.meta.gk) || active.cards[active.cards.length - 1];
+  const field = active.cards.filter((x) => x !== gk);
+  const placements = [
+    { card: field[0], cx: W * 0.50, cy: py + 165 },
+    { card: field[1], cx: W * 0.27, cy: py + 415 },
+    { card: field[2], cx: W * 0.73, cy: py + 415 },
+    { card: field[3], cx: W * 0.50, cy: py + 640 },
+    { card: gk, cx: W * 0.50, cy: py + 875 },
+  ].filter((x) => x.card);
+
+  const cw = 268, ch = 224;
+  for (const pl of placements) {
+    const item = pl.card;
+    const x = pl.cx - cw / 2, y = pl.cy - ch / 2;
+    const pImg = (await loadI(`players/${item.pid}.jpg?v=96`)) || (await loadI(`players/${item.pid}.webp`));
+
+    c.save();
+    rr(x, y, cw, ch, 24);
+    const cg = c.createLinearGradient(x, y, x + cw, y + ch);
+    cg.addColorStop(0, pal.card1); cg.addColorStop(1, pal.card2);
+    c.fillStyle = cg;
+    c.shadowColor = item.isMvp ? pal.acc2 : "rgba(0,0,0,0.65)";
+    c.shadowBlur = item.isMvp ? 28 : 16;
+    c.fill();
+    c.lineWidth = item.isMvp ? 5 : 3.5;
+    c.strokeStyle = item.isMvp ? pal.acc2 : pal.acc;
+    c.stroke();
+    c.restore();
+
+    // Foto jugador recortada a la derecha
+    if (pImg) {
+      c.save();
+      rr(x + 96, y + 14, 156, 134, 16);
+      c.clip();
+      const sw = pImg.naturalWidth || pImg.width, sh = pImg.naturalHeight || pImg.height;
+      const cropH = sw * (134 / 156);
+      c.drawImage(pImg, 0, sh * 0.02, sw, Math.min(sh, cropH), x + 96, y + 14, 156, 134);
+      c.restore();
+    }
+
+    // OVR + Posición + Dorsal a la izquierda
+    c.save();
+    c.textAlign = "center";
+    c.fillStyle = pal.acc2;
+    c.font = "900 68px 'Bebas Neue', Impact, sans-serif";
+    c.fillText(String(item.ovr), x + 50, y + 76);
+    c.fillStyle = "#ffffff";
+    c.font = "800 22px 'Inter', sans-serif";
+    c.fillText(item.meta.pos, x + 50, y + 104);
+    c.fillStyle = "rgba(255,255,255,0.68)";
+    c.font = "800 18px 'Inter', sans-serif";
+    c.fillText(`#${item.p.number}`, x + 50, y + 132);
+
+    // Nombre + motivo abajo
+    c.fillStyle = "#ffffff";
+    c.font = "900 34px 'Bebas Neue', Impact, sans-serif";
+    c.fillText(String(item.p.name || "").toUpperCase().slice(0, 14), pl.cx, y + 184);
+    c.fillStyle = pal.acc;
+    c.font = "700 18px 'Inter', sans-serif";
+    c.fillText(String(item.reason || "").slice(0, 26), pl.cx, y + 210);
+
+    // Corona MVP arriba de la carta
+    if (item.isMvp) {
+      rr(pl.cx - 66, y - 20, 132, 32, 16);
+      c.fillStyle = "#facc15"; c.fill();
+      c.lineWidth = 3; c.strokeStyle = "#181000"; c.stroke();
+      c.fillStyle = "#181000";
+      c.font = "900 18px 'Inter', sans-serif";
+      c.fillText("👑 MVP", pl.cx, y + 2);
+    }
+    c.restore();
+  }
+
+  // 5) Pie oficial IG
+  c.save();
+  c.textAlign = "center";
+  c.fillStyle = "rgba(255,255,255,0.85)";
+  c.font = "900 32px 'Bebas Neue', Impact, sans-serif";
+  c.fillText(`@GAMEOVERALCOY  ·  EQUIPO DE LA SEMANA ${active.jLabel}  ·  4ª DIVISIÓN`, W / 2, H - 34);
+  c.restore();
+
+  const a = document.createElement("a");
+  a.download = `gameover-5ideal-${active.jLabel.toLowerCase()}.png`;
+  a.href = canvas.toDataURL("image/png");
+  a.click();
+  return true;
+}
+
+// Logros y Trofeos estilo PlayStation/Xbox basados en datos reales de la temporada
+export function computePlayerAchievements(ctx, pid) {
+  const { S, resultOf, playerGoals, cardsTable, playerWallet } = ctx;
+  const p = S.players.get(pid);
+  if (!p) return [];
+  const meta = getPlayerProfile(p);
+  const played = S.matches.filter(resultOf);
+  const myMatches = played.filter((m) => (m.actaPlayers?.length ? m.actaPlayers.includes(pid) : m.votes?.[pid] === "si"));
+  const pj = myMatches.length;
+  const gInfo = playerGoals(pid);
+  const totalG = gInfo.total || 0;
+  const maxGoalsOne = myMatches.reduce((mx, m) => Math.max(mx, +(m.goals?.[pid]) || 0), 0);
+  const cRow = cardsTable().find(([x]) => x === pid)?.[1] || { y: 0, r: 0 };
+  const totalCards = (cRow.y || 0) + (cRow.r || 0);
+  const w = playerWallet ? playerWallet(pid) : { balance: 50, betsWon: 0 };
+  const specials = getPlayerSpecialCards(ctx, pid);
+  const hasMvp = specials.some((c) => c.isMvp);
+  const hasXmas = specials.some((c) => c.tier === "xmas");
+  const gkWall = meta.gk && myMatches.some((m) => (+m.golesRival || 0) <= 2);
+  const defWin = !meta.gk && myMatches.some((m) => (+m.golesGO || 0) > (+m.golesRival || 0) && (+m.golesRival || 0) <= 2);
+  const closedT = S.trainings.filter((t) => toDate(t.pollDeadline) && toDate(t.pollDeadline) < new Date());
+  const tYes = closedT.filter((t) => t.votes?.[pid] === "si").length;
+
+  const list = [
+    { id: "totw", icon: "⭐", title: "En el 5 Ideal", desc: "Entrar en un Equipo de la Semana", tier: "silver", ok: specials.length >= 1 },
+    { id: "mvp", icon: "👑", title: "MVP de la Semana", desc: "Ser elegido MVP de la jornada", tier: "gold", ok: hasMvp },
+    { id: "xmas", icon: "🎄", title: "Especial Navidad", desc: "Desbloquear carta Winter Wildcard", tier: "platinum", ok: hasXmas },
+    { id: "hat", icon: "🎩", title: "Hat-Trick", desc: "Marcar 3+ goles en un partido", tier: "gold", ok: maxGoalsOne >= 3 },
+    { id: "sniper", icon: "⚽", title: "Francotirador", desc: "Marcar 5+ goles en la temporada", tier: "gold", ok: totalG >= 5 },
+    { id: "wall", icon: "🧱", title: "Muro de Alcoy", desc: meta.gk ? "Encajar 2 o menos en un partido" : "Ganar encajando 2 o menos", tier: "gold", ok: gkWall || defWin },
+    { id: "iron", icon: "🔥", title: "Fijo del Míster", desc: "Jugar 4+ partidos esta temporada", tier: "silver", ok: pj >= 4 },
+    { id: "train", icon: "🏃", title: "Currante del Miércoles", desc: "Asistir a 3+ entrenamientos", tier: "bronze", ok: tYes >= 3 },
+    { id: "shark", icon: "🦈", title: "Tiburón Over 365", desc: "Ganar boleto o superar 70 pts", tier: "gold", ok: (w.betsWon || 0) >= 1 || (w.balance || 0) >= 70 },
+    { id: "fair", icon: "😇", title: "Juego Limpio", desc: "3+ partidos jugados sin tarjetas", tier: "silver", ok: pj >= 3 && totalCards === 0 },
+    { id: "cards", icon: "🟨", title: "Tarjetero del Club", desc: "Ver 2+ tarjetas en la temporada", tier: "bronze", ok: totalCards >= 2 },
+  ];
+  const unlockedCount = list.filter((a) => a.ok).length;
+  list.unshift({
+    id: "plat", icon: "🏆", title: "Platino Game Over", desc: "Desbloquear 6 o más logros",
+    tier: "platinum", ok: unlockedCount >= 6,
+  });
+  return list;
+}
+
+export function achievementsCardHtml(ctx, pid) {
+  const list = computePlayerAchievements(ctx, pid);
+  if (!list.length) return "";
+  const unlocked = list.filter((a) => a.ok).length;
+  const sorted = [...list].sort((a, b) => (b.ok ? 1 : 0) - (a.ok ? 1 : 0));
+  return `<div class="card">
+    <div class="row-between" style="margin-bottom:8px">
+      <h3 style="margin:0">🏅 Logros y Trofeos</h3>
+      <span class="tag gold">${unlocked}/${list.length}</span>
+    </div>
+    <div class="ach-grid">
+      ${sorted.map((a) => `<div class="ach-item tier-${a.tier} ${a.ok ? "ok" : "locked"}">
+        <div class="ach-ico">${a.ok ? a.icon : "🔒"}</div>
+        <div class="ach-txt">
+          <b>${esc(a.title)}</b>
+          <span>${esc(a.desc)}</span>
+        </div>
+      </div>`).join("")}
+    </div>
+  </div>`;
 }
 
 export function playerEvolutionCard(ctx, pid) {

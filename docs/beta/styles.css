@@ -1268,3 +1268,21 @@ dialog { position: fixed; }
 .totw-mini-top img { width: 68px; height: 68px; object-fit: cover; object-position: top; border-radius: 12px; }
 .totw-mini-name { font-size: 17px; letter-spacing: .5px; margin-top: 4px; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .totw-mini-why { font-size: 10px; color: rgba(255,255,255,.82); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+
+/* ====== Logros y Trofeos estilo PlayStation / Xbox ====== */
+.ach-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+@media (min-width: 760px) { .ach-grid { grid-template-columns: repeat(3, 1fr); } }
+.ach-item {
+  display: flex; align-items: center; gap: 9px; padding: 9px 10px; border-radius: 14px;
+  background: rgba(255,255,255,.05); border: 1.5px solid var(--card-b); text-align: left;
+}
+.ach-item.ok.tier-platinum { background: linear-gradient(135deg, rgba(56, 189, 248, .22), rgba(168, 85, 247, .22)); border-color: #7dd3fc; box-shadow: 0 4px 16px rgba(56, 189, 248, .22); }
+.ach-item.ok.tier-gold { background: linear-gradient(135deg, rgba(250, 204, 21, .20), rgba(234, 88, 12, .14)); border-color: #facc15; }
+.ach-item.ok.tier-silver { background: linear-gradient(135deg, rgba(203, 213, 225, .18), rgba(100, 116, 139, .14)); border-color: #cbd5e1; }
+.ach-item.ok.tier-bronze { background: linear-gradient(135deg, rgba(217, 119, 6, .18), rgba(120, 53, 15, .16)); border-color: #d97706; }
+.ach-item.locked { opacity: .45; filter: grayscale(.8); }
+.ach-ico { font-size: 22px; line-height: 1; flex-shrink: 0; }
+.ach-txt { min-width: 0; }
+.ach-txt b { display: block; font-size: 12px; line-height: 1.2; color: #fff; }
+.ach-txt span { display: block; font-size: 10.5px; line-height: 1.25; color: var(--muted); margin-top: 2px; }
