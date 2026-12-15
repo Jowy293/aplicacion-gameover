@@ -8,7 +8,7 @@
 //   - champions: 🌌 Noche de Champions (5 jugadores en abanico + broadcast)
 //   - squad:     👥 Convocatoria 8 (8 jugadores en 4x2)
 // =====================================================================
-import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=100";
+import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=102";
 
 export const POST_SCENES = {
   win: [
@@ -161,39 +161,121 @@ function roundRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function drawCrestMedallion(ctx, img, cx, cy, radius, ringColor = "#f0b323", bgFill = "#0c141d") {
-  ctx.save();
-  ctx.shadowColor = "rgba(0,0,0,0.75)";
-  ctx.shadowBlur = 24;
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-  ctx.fillStyle = bgFill;
-  ctx.fill();
-  ctx.restore();
+const _crestCutoutCache = new WeakMap();
 
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius - 6, 0, Math.PI * 2);
-  ctx.clip();
-  ctx.fillStyle = bgFill;
-  ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
-  if (img) {
-    const pad = radius * 0.14;
-    const avail = (radius - pad) * 2;
-    const sc = Math.min(avail / img.width, avail / img.height);
-    const w = img.width * sc, h = img.height * sc;
-    ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
+// Recorta automáticamente el fondo sólido (blanco o color uniforme exterior) de cualquier escudo con flood-fill desde los bordes
+function stripCrestBackground(img) {
+  if (!img) return null;
+  if (_crestCutoutCache.has(img)) return _crestCutoutCache.get(img);
+  try {
+    const maxS = 360;
+    const sc = Math.min(1, maxS / Math.max(img.width || 1, img.height || 1));
+    const w = Math.max(1, Math.round(img.width * sc));
+    const h = Math.max(1, Math.round(img.height * sc));
+    const off = document.createElement("canvas");
+    off.width = w; off.height = h;
+    const octx = off.getContext("2d");
+    octx.drawImage(img, 0, 0, w, h);
+    const idata = octx.getImageData(0, 0, w, h);
+    const d = idata.data;
+
+    // Comprobar si las esquinas tienen fondo sólido opaco
+    const corners = [0, (w - 1) * 4, (h - 1) * w * 4, ((h - 1) * w + (w - 1)) * 4];
+    const opaqueCorners = corners.filter((i) => d[i + 3] > 200);
+    if (opaqueCorners.length >= 2) {
+      const br = Math.round(opaqueCorners.reduce((a, i) => a + d[i], 0) / opaqueCorners.length);
+      const bg = Math.round(opaqueCorners.reduce((a, i) => a + d[i + 1], 0) / opaqueCorners.length);
+      const bb = Math.round(opaqueCorners.reduce((a, i) => a + d[i + 2], 0) / opaqueCorners.length);
+      const vis = new Uint8Array(w * h);
+      const q = new Int32Array(w * h);
+      let head = 0, tail = 0;
+      const dist = (idx) => {
+        const p = idx * 4;
+        const dr = d[p] - br, dg = d[p + 1] - bg, db = d[p + 2] - bb;
+        return Math.sqrt(dr * dr + dg * dg + db * db);
+      };
+      const pushIf = (idx) => {
+        if (vis[idx]) return;
+        const p = idx * 4;
+        if (d[p + 3] < 25 || dist(idx) < 52) {
+          vis[idx] = 1;
+          q[tail++] = idx;
+        }
+      };
+      for (let x = 0; x < w; x++) { pushIf(x); pushIf((h - 1) * w + x); }
+      for (let y = 0; y < h; y++) { pushIf(y * w); pushIf(y * w + (w - 1)); }
+      while (head < tail) {
+        const cur = q[head++];
+        const p = cur * 4;
+        const dd = dist(cur);
+        d[p + 3] = dd < 34 ? 0 : Math.round(((dd - 34) / 24) * d[p + 3]);
+        const cx = cur % w, cy = (cur - cx) / w;
+        if (cx > 0) pushIf(cur - 1);
+        if (cx < w - 1) pushIf(cur + 1);
+        if (cy > 0) pushIf(cur - w);
+        if (cy < h - 1) pushIf(cur + w);
+      }
+      octx.putImageData(idata, 0, 0);
+    }
+
+    // Recortar márgenes transparentes sobrantes para que todos los escudos queden al mismo tamaño real
+    let minX = w, minY = h, maxX = 0, maxY = 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (d[(y * w + x) * 4 + 3] > 28) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX > minX && maxY > minY) {
+      const tw = maxX - minX + 1, th = maxY - minY + 1;
+      const trimmed = document.createElement("canvas");
+      trimmed.width = tw; trimmed.height = th;
+      trimmed.getContext("2d").drawImage(off, minX, minY, tw, th, 0, 0, tw, th);
+      _crestCutoutCache.set(img, trimmed);
+      return trimmed;
+    }
+    _crestCutoutCache.set(img, off);
+    return off;
+  } catch (_) {
+    _crestCutoutCache.set(img, img);
+    return img;
   }
+}
+
+// Dibuja el escudo integrado limpiamente en el fondo (sin círculo blanco cutre: silueta transparente + aura atmosférica + sombra)
+function drawCrestMedallion(ctx, img, cx, cy, radius, ringColor = "#f0b323") {
+  if (!img) return;
+  const clean = stripCrestBackground(img) || img;
+  // Aura atmosférica suave integrada con el fondo
+  ctx.save();
+  const aura = ctx.createRadialGradient(cx, cy, radius * 0.15, cx, cy, radius * 1.35);
+  aura.addColorStop(0, "rgba(0, 0, 0, 0.45)");
+  aura.addColorStop(0.55, "rgba(0, 0, 0, 0.18)");
+  aura.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = aura;
+  ctx.beginPath(); ctx.arc(cx, cy, radius * 1.35, 0, Math.PI * 2); ctx.fill();
+
+  ctx.globalAlpha = 0.28;
+  const glow = ctx.createRadialGradient(cx, cy, radius * 0.1, cx, cy, radius * 1.2);
+  glow.addColorStop(0, ringColor);
+  glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(cx, cy, radius * 1.2, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 
+  // Escudo recortado flotando directo sobre el fondo con sombra cinematográfica
   ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius - 2, 0, Math.PI * 2);
-  ctx.lineWidth = 5;
-  ctx.strokeStyle = ringColor;
-  ctx.shadowColor = ringColor;
-  ctx.shadowBlur = 14;
-  ctx.stroke();
+  const avail = radius * 2.12;
+  const sc = Math.min(avail / (clean.width || 1), avail / (clean.height || 1));
+  const w = clean.width * sc, h = clean.height * sc;
+  ctx.shadowColor = "rgba(0, 0, 0, 0.9)";
+  ctx.shadowBlur = 22;
+  ctx.shadowOffsetY = 6;
+  ctx.drawImage(clean, cx - w / 2, cy - h / 2, w, h);
   ctx.restore();
 }
 
@@ -310,9 +392,13 @@ export function buildAiPromptForMatch(m, st = null, S = null) {
   · Abajo centro de la pantalla: "${jornada}"`;
   }
 
+  const goSide = m.isHome !== false ? "A la izquierda" : "A la derecha";
+  const goLook = m.isHome !== false ? "mirando a la derecha" : "mirando a la izquierda";
+  const rivSide = m.isHome !== false ? "A la derecha" : "A la izquierda";
+  const rivLook = m.isHome !== false ? "mirando a la izquierda" : "mirando a la derecha";
   return `Genera una imagen de un cartel épico de partido de fútbol sala (formato vertical 4:5 para Instagram), estilo ilustración vibrante de cómic arcade dentro de un Coliseo Romano oscuro de noche con grietas de lava naranja en el suelo y rayos eléctricos en el cielo tormentoso.
-- A la izquierda: un gorila musculoso de cómic con corbata roja y camiseta deportiva negra con mangas de grietas magenta fucsia, envuelto en llamas doradas y en postura de combate mirando a la derecha.
-- A la derecha: ${mascotEs} en postura desafiante mirando a la izquierda, representando a ${m.rival}.
+- ${goSide}: un gorila musculoso de cómic con corbata roja y camiseta deportiva negra con mangas de grietas magenta fucsia, envuelto en llamas doradas y en postura de combate ${goLook}.
+- ${rivSide}: ${mascotEs} en postura desafiante ${rivLook}, representando a ${m.rival}.
 - En el centro: un balón de fútbol sala en el suelo y un enorme "VS" en llamas entre ambos.
 - Arriba: espacio épico con los nombres "${left}" vs "${right}".
 - Abajo en tipografía blanca grande, muy legible y sin faltas de ortografía, escribe exactamente:
@@ -1059,12 +1145,21 @@ export async function renderPosterCanvas(canvas, ctxApp) {
   if (st.style === "arena") {
     // ======================== 1. DK VS MASCOTA (COLISEO DE FUEGO) ========================
     const customImg = st.customBg ? await loadImg(st.customBg) : null;
-    const arenaSpecific = !customImg ? await loadImg(`posters/arena-${rivalSlug}.jpg?v=100`) : null;
-    const arenaGeneric = !customImg && !arenaSpecific ? await loadImg("posters/arena-dk.jpg?v=100") : null;
+    const arenaSpecific = !customImg ? await loadImg(`posters/arena-${rivalSlug}.jpg?v=102`) : null;
+    const arenaGeneric = !customImg && !arenaSpecific ? await loadImg("posters/arena-dk.jpg?v=102") : null;
     const bgImg = customImg || arenaSpecific || arenaGeneric;
 
     if (bgImg) {
-      drawCover(ctx, bgImg, 0, 0, W, H, false);
+      // Si jugamos fuera (visitante) y usamos arte de duelo integrado, volteamos horizontalmente para que cada mascota coincida bajo su escudo
+      if (!customImg && arenaSpecific && m.isHome === false) {
+        ctx.save();
+        ctx.translate(W, 0);
+        ctx.scale(-1, 1);
+        drawCover(ctx, bgImg, 0, 0, W, H, false);
+        ctx.restore();
+      } else {
+        drawCover(ctx, bgImg, 0, 0, W, H, false);
+      }
     } else {
       // Fondo dramático de coliseo de fuego + escudos/DK gigantes enfrentados (NUNCA VACÍO)
       const stBg = await loadImg("posters/bg-stadium.jpg?v=69");
