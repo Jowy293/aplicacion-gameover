@@ -11,16 +11,16 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=96";
+} from "./js/utils.js?v=98";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor,
   parseSpecialCount, replaceSpecialCount, recalcSpecialOdd, createOver365Engine,
-} from "./js/over365.js?v=96";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=96";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=96";
-import { fifaCardHtml, getPlayerProfile, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate, downloadTotwPosterPng, achievementsCardHtml } from "./js/profile.js?v=96";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=96";
-import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=96";
+} from "./js/over365.js?v=98";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=98";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=98";
+import { fifaCardHtml, getPlayerProfile, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate, downloadTotwPosterPng, achievementsCardHtml } from "./js/profile.js?v=98";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=98";
+import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=98";
 
 window.__gofcBooted = true;
 
@@ -278,7 +278,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "96";
+const APP_VERSION = "98";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -397,7 +397,7 @@ function renderWelcome() {
   const sub = isStaff(p)
     ? `${esc(p.position)} · GAME OVER FC`
     : `Dorsal #${esc(p.number)} · ${esc(prof.posFull)} (${esc(prof.pos)}) · GAME OVER FC`;
-  const imgJpg = `players/${p.id}.jpg?v=93`;
+  const imgJpg = `players/${p.id}.jpg?v=97`;
   const imgWebp = `players/${p.id}.webp`;
   $app.innerHTML = `
     <div class="welcome-screen">
@@ -815,20 +815,48 @@ function scorersTable() {
   return Object.entries(out).filter(([pid]) => S.players.has(pid))
     .sort((a, b) => b[1].goals - a[1].goals || a[1].matches - b[1].matches);
 }
+function playerAvatarHtml(pid, cls = "sc-av") {
+  const p = S.players.get(pid);
+  const num = esc(p?.number ?? "");
+  return `<span class="${cls}"><img src="players/${esc(pid)}.jpg?v=98" alt="${esc(p?.name || "")}" loading="lazy" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}"><span class="sc-av-fb" style="display:none">${num}</span></span>`;
+}
 function viewScorers() {
   const t = scorersTable();
   const total = S.matches.reduce((a, m) => a + (+m.golesGO || 0), 0);
   const assigned = t.reduce((a, [, v]) => a + v.goals, 0);
   if (!t.length) return `<div class="card empty">⚽ Todavía no hay goles apuntados.${isAdmin() ? "<br>Apúntalos al poner el resultado de cada partido (📝 Resultado y goleadores)." : ""}</div>`;
+  const maxG = Math.max(1, t[0][1].goals);
   const podium = t.slice(0, 3);
-  return `<div class="card podium">${[1, 0, 2].filter((i) => podium[i]).map((i) => {
+  return `<div class="card podium podium-pro">${[1, 0, 2].filter((i) => podium[i]).map((i) => {
       const [pid, v] = podium[i]; const p = S.players.get(pid);
-      return `<div class="pod p${i + 1}" data-act="player" data-id="${pid}">${jersey(p)}<div class="medal">${["🥇", "🥈", "🥉"][i]}</div><div class="pg">${v.goals}</div><div class="small muted">${v.goals === 1 ? "gol" : "goles"}</div></div>`;
+      const medal = ["🥇", "🥈", "🥉"][i];
+      return `<div class="pod p${i + 1}" data-act="player" data-id="${pid}">
+        <div class="pod-medal">${medal}</div>
+        <div class="pod-photo">
+          <img src="players/${esc(pid)}.jpg?v=98" alt="${esc(p?.name || "")}" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';}">
+          <span class="pod-num bebas">#${esc(p?.number ?? "")}</span>
+        </div>
+        <div class="pod-name bebas">${esc(p?.name || "")}</div>
+        <div class="pg">${v.goals}</div>
+        <div class="small muted">${v.goals === 1 ? "gol" : "goles"}${v.matches ? ` · ${v.matches}p` : ""}</div>
+      </div>`;
     }).join("")}</div>
-    <div class="card" style="padding:4px 12px">
-      ${t.map(([pid, v], i) => `<div class="rate-row flat ${pid === S.me ? "meRow" : ""}" data-act="player" data-id="${pid}"><span class="rk">${["🥇", "🥈", "🥉"][i] || i + 1}</span>
-        <span class="nm">${esc(pname(pid))} <span class="muted small">#${esc(S.players.get(pid)?.number ?? "")}</span></span>
-        <span class="muted small">${v.matches ? `${v.matches} ${v.matches === 1 ? "partido" : "partidos"}` : ""}</span><span class="avg hi">${v.goals}</span></div>`).join("")}
+    <div class="card" style="padding:6px 12px">
+      ${t.map(([pid, v], i) => {
+        const pct = Math.max(12, Math.round((v.goals / maxG) * 100));
+        return `<div class="sc-row ${pid === S.me ? "meRow" : ""}" data-act="player" data-id="${pid}">
+          <span class="rk">${["🥇", "🥈", "🥉"][i] || i + 1}</span>
+          ${playerAvatarHtml(pid)}
+          <div class="sc-mid">
+            <div class="sc-top">
+              <b>${esc(pname(pid))}</b> <span class="muted small">#${esc(S.players.get(pid)?.number ?? "")}</span>
+              <span class="muted small" style="margin-left:auto">${v.matches ? `${v.matches} ${v.matches === 1 ? "partido" : "partidos"}` : ""}</span>
+            </div>
+            <div class="sc-bar"><div class="sc-bar-fill ${i === 0 ? "top" : ""}" style="width:${pct}%"></div></div>
+          </div>
+          <span class="avg hi">${v.goals}</span>
+        </div>`;
+      }).join("")}
     </div>
     <p class="muted small" style="text-align:center">${assigned} de ${total} goles del equipo apuntados</p>`;
 }

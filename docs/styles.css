@@ -1286,3 +1286,118 @@ dialog { position: fixed; }
 .ach-txt { min-width: 0; }
 .ach-txt b { display: block; font-size: 12px; line-height: 1.2; color: #fff; }
 .ach-txt span { display: block; font-size: 10.5px; line-height: 1.25; color: var(--muted); margin-top: 2px; }
+
+
+/* ====== Cartas FUT Escudo Pro en Equipo de la Semana (TOTW) ====== */
+.totw-card-wrap {
+  appearance: none; background: transparent; border: 0; padding: 0; position: relative;
+  cursor: pointer; transition: transform .2s cubic-bezier(.22, 1, .36, 1);
+  filter: drop-shadow(0 12px 20px rgba(0,0,0,.55));
+}
+.totw-card-wrap:active { transform: scale(.94); }
+.totw-card-wrap.is-mvp { filter: drop-shadow(0 0 18px rgba(250, 204, 21, .55)) drop-shadow(0 12px 22px rgba(0,0,0,.6)); }
+.totw-shield {
+  position: relative; width: 146px; padding: 10px 8px 18px; color: #fff; text-align: center; overflow: hidden;
+  clip-path: polygon(50% 0%, 96% 8%, 100% 16%, 96% 80%, 82% 93%, 50% 100%, 18% 93%, 4% 80%, 0% 16%, 4% 8%);
+  background: linear-gradient(160deg, #1b1c24 0%, #3a2e10 48%, #101118 100%);
+  box-shadow: inset 0 0 0 2.5px #facc15, inset 0 0 18px rgba(250, 204, 21, .28);
+}
+.totw-shield.tier-xmas {
+  background: radial-gradient(circle at 70% 25%, rgba(125, 211, 252, .4), transparent 55%),
+              linear-gradient(160deg, #0b2248 0%, #1d4e89 42%, #68132c 84%, #091326 100%);
+  box-shadow: inset 0 0 0 2.5px #93c5fd, inset 0 0 20px rgba(147, 197, 253, .38);
+}
+.totw-shield.tier-halloween {
+  background: linear-gradient(160deg, #22083b 0%, #6b21a8 45%, #9a3412 88%, #12051c 100%);
+  box-shadow: inset 0 0 0 2.5px #fb923c, inset 0 0 18px rgba(249, 115, 22, .35);
+}
+.totw-shield.tier-easter {
+  background: linear-gradient(160deg, #064e3b 0%, #0f766e 45%, #6d28d9 88%, #1e1b4b 100%);
+  box-shadow: inset 0 0 0 2.5px #fde047, inset 0 0 18px rgba(52, 211, 153, .35);
+}
+.totw-shield.tier-tots {
+  background: linear-gradient(160deg, #0b1b4a 0%, #1d4ed8 50%, #1e3a8a 85%, #07122e 100%);
+  box-shadow: inset 0 0 0 2.5px #facc15, inset 0 0 20px rgba(59, 130, 246, .45);
+}
+.totw-foil {
+  position: absolute; inset: -40%; pointer-events: none;
+  background: linear-gradient(115deg, transparent 36%, rgba(255,255,255,.22) 50%, transparent 64%);
+  animation: totwSweep 4.2s ease-in-out infinite;
+}
+@keyframes totwSweep {
+  0%, 100% { transform: translateX(-45%) rotate(8deg); opacity: .25; }
+  50% { transform: translateX(45%) rotate(8deg); opacity: .85; }
+}
+.totw-snow-mini {
+  position: absolute; top: 5px; left: 0; right: 0; font-size: 9px; letter-spacing: 14px;
+  color: rgba(224, 242, 254, .75); pointer-events: none;
+}
+.totw-s-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 2px; margin-top: 4px; position: relative; z-index: 2; }
+.totw-s-left { display: flex; flex-direction: column; align-items: center; width: 42px; line-height: 1; }
+.totw-s-left b { font-size: 32px; color: #fef08a; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
+.totw-s-left span { font-size: 10px; font-weight: 900; letter-spacing: .04em; opacity: .92; margin-top: 1px; }
+.totw-s-crest { width: 20px; height: 20px; border-radius: 50%; margin-top: 4px; background: rgba(255,255,255,.92); padding: 1px; }
+.totw-s-img { width: 84px; height: 84px; border-radius: 14px; overflow: hidden; flex-shrink: 0; background: radial-gradient(circle, rgba(255,255,255,.16), transparent 70%); }
+.totw-s-img img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.totw-s-name {
+  position: relative; z-index: 2; margin-top: 5px; padding-top: 4px;
+  border-top: 1.5px solid rgba(255,255,255,.28);
+  font-size: 19px; letter-spacing: .6px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.totw-s-stats {
+  position: relative; z-index: 2; display: flex; justify-content: center; gap: 7px; margin-top: 3px;
+  font-size: 8.5px; color: rgba(255,255,255,.78);
+}
+.totw-s-stats b { display: block; font-size: 11px; color: #fef08a; line-height: 1.05; }
+.totw-s-why {
+  position: relative; z-index: 2; font-size: 9.5px; font-weight: 700; color: #bae6fd; margin-top: 3px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px;
+}
+
+
+/* ====== Ranking de Goleadores Pro con fotos reales ====== */
+.podium-pro { align-items: flex-end; gap: 8px; padding: 14px 10px 12px; }
+.podium-pro .pod {
+  position: relative; padding: 10px 6px 10px; border-radius: 18px; overflow: hidden;
+  border: 1.5px solid var(--card-b); background: linear-gradient(170deg, rgba(255,255,255,.06), rgba(0,0,0,.35));
+}
+.podium-pro .pod.p1 {
+  border-color: rgba(250, 204, 21, .65);
+  background: radial-gradient(circle at 50% 20%, rgba(250, 204, 21, .24), transparent 60%), linear-gradient(170deg, #271f09, #0c1210);
+  box-shadow: 0 10px 26px rgba(250, 204, 21, .22);
+}
+.podium-pro .pod.p2 { border-color: rgba(203, 213, 225, .45); }
+.podium-pro .pod.p3 { border-color: rgba(217, 119, 6, .45); }
+.pod-medal { position: absolute; top: 6px; left: 8px; font-size: 18px; z-index: 3; filter: drop-shadow(0 2px 4px rgba(0,0,0,.6)); }
+.pod-photo {
+  position: relative; width: 100%; aspect-ratio: 4 / 5; max-width: 112px; margin: 2px auto 6px;
+  border-radius: 14px; overflow: hidden; background: rgba(0,0,0,.35);
+  border: 1.5px solid rgba(255,255,255,.14);
+}
+.podium-pro .pod.p1 .pod-photo { max-width: 126px; border-color: rgba(250, 204, 21, .65); }
+.pod-photo img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.pod-num {
+  position: absolute; bottom: 4px; right: 5px; font-size: 15px; line-height: 1; padding: 2px 5px;
+  border-radius: 6px; background: rgba(6, 10, 18, .82); color: var(--gold); border: 1px solid rgba(255,255,255,.16);
+}
+.pod-name { font-size: 20px; letter-spacing: .5px; line-height: 1.05; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.podium-pro .pg { margin-top: 2px; }
+
+.sc-row {
+  display: grid; grid-template-columns: 28px 42px 1fr auto; align-items: center; gap: 10px;
+  padding: 9px 4px; border-bottom: 1px solid rgba(255,255,255,.06); cursor: pointer;
+}
+.sc-row:last-child { border-bottom: 0; }
+.sc-row.meRow { background: rgba(245, 202, 92, .08); border-radius: 12px; padding: 9px 8px; margin: 2px -4px; }
+.sc-av {
+  width: 40px; height: 40px; border-radius: 50%; overflow: hidden; display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(255,255,255,.08); border: 1.5px solid rgba(245, 202, 92, .45); flex-shrink: 0;
+}
+.sc-av img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.sc-av-fb { font-weight: 800; font-size: 13px; color: var(--gold); }
+.sc-mid { min-width: 0; }
+.sc-top { display: flex; align-items: baseline; gap: 6px; margin-bottom: 5px; }
+.sc-top b { font-size: 14px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sc-bar { height: 6px; border-radius: 99px; background: rgba(255,255,255,.08); overflow: hidden; }
+.sc-bar-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #28e07f, #6ef7b2); }
+.sc-bar-fill.top { background: linear-gradient(90deg, #f59e0b, #fde047); }

@@ -1,5 +1,5 @@
 // Carta estilo FIFA / EA FC animada + Evolución de temporada + Equipo de la Semana (TOTW) + Cartas Especiales de Evento
-import { esc, toDate } from "./utils.js?v=96";
+import { esc, toDate } from "./utils.js?v=98";
 
 export const PLAYER_PROFILES = {
   "samuel-4": { pos: "CIE", posFull: "Cierre", pose: "pose-power", tag: "Muro Firme" },
@@ -291,7 +291,7 @@ export function fifaCardHtml(ctx, pid, { replayBtn = true, selectedCardId = null
   const subTxt = activeSpecial ? activeSpecial.reason : `${meta.tag} · ${tierLabel}`;
   const hasPhoto = base.hasPhoto;
 
-  const imgJpg = `players/${pid}.jpg?v=93`;
+  const imgJpg = `players/${pid}.jpg?v=97`;
   const imgWebp = `players/${pid}.webp`;
   const left = stats.slice(0, 3);
   const right = stats.slice(3, 6);
@@ -384,19 +384,28 @@ export function viewTotw(ctx) {
 
   const miniCard = (c) => {
     if (!c) return "";
-    const imgJpg = `players/${c.pid}.jpg?v=93`;
+    const imgJpg = `players/${c.pid}.jpg?v=97`;
     const imgWebp = `players/${c.pid}.webp`;
-    return `<button type="button" class="totw-mini tier-${c.tier} ${c.isMvp ? "is-mvp" : ""}" data-act="totw-open" data-id="${esc(c.pid)}" data-cid="${esc(c.cardId)}">
+    const top3 = (c.stats || []).slice(0, 3);
+    return `<button type="button" class="totw-card-wrap ${c.isMvp ? "is-mvp" : ""}" data-act="totw-open" data-id="${esc(c.pid)}" data-cid="${esc(c.cardId)}">
       ${c.isMvp ? `<span class="totw-crown">👑 MVP</span>` : ""}
-      <div class="totw-mini-top">
-        <div class="totw-mini-left">
-          <b class="bebas">${c.ovr}</b>
-          <span>${esc(c.meta.pos)}</span>
+      <div class="totw-shield tier-${c.tier}">
+        <div class="totw-foil" aria-hidden="true"></div>
+        ${c.tier === "xmas" ? `<div class="totw-snow-mini" aria-hidden="true">❄ ❅ ❄</div>` : ""}
+        <div class="totw-s-top">
+          <div class="totw-s-left">
+            <b class="bebas">${c.ovr}</b>
+            <span>${esc(c.meta.pos)}</span>
+            <img src="icons/logo.png?v=5" alt="" class="totw-s-crest">
+          </div>
+          <div class="totw-s-img">
+            <img src="${imgJpg}" alt="${esc(c.p.name)}" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='${imgWebp}';}else{this.style.display='none';}">
+          </div>
         </div>
-        <img src="${imgJpg}" alt="${esc(c.p.name)}" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='${imgWebp}';}else{this.style.display='none';}">
+        <div class="totw-s-name bebas">${esc(c.p.name)}</div>
+        <div class="totw-s-stats">${top3.map(([k, v]) => `<span><b>${v}</b>${k}</span>`).join("")}</div>
+        <div class="totw-s-why">${esc(c.reason)}</div>
       </div>
-      <div class="totw-mini-name bebas">${esc(c.p.name)}</div>
-      <div class="totw-mini-why">${esc(c.reason)}</div>
     </button>`;
   };
 
@@ -533,76 +542,135 @@ export async function downloadTotwPosterPng(ctx, matchId) {
   c.lineWidth = 4; c.strokeStyle = pal.acc; c.stroke();
   c.restore();
 
-  // 4) Posicionar las 5 cartas FIFA especiales
+  // 4) Posicionar las 5 cartas FIFA especiales con silueta de ESCUDO FUT profesional
+  const drawFutShieldPath = (x, y, w, h) => {
+    c.beginPath();
+    c.moveTo(x + w * 0.5, y);
+    c.quadraticCurveTo(x + w * 0.78, y + h * 0.02, x + w * 0.96, y + h * 0.09);
+    c.lineTo(x + w, y + h * 0.17);
+    c.lineTo(x + w * 0.96, y + h * 0.80);
+    c.quadraticCurveTo(x + w * 0.90, y + h * 0.92, x + w * 0.5, y + h);
+    c.quadraticCurveTo(x + w * 0.10, y + h * 0.92, x + w * 0.04, y + h * 0.80);
+    c.lineTo(x, y + h * 0.17);
+    c.lineTo(x + w * 0.04, y + h * 0.09);
+    c.quadraticCurveTo(x + w * 0.22, y + h * 0.02, x + w * 0.5, y);
+    c.closePath();
+  };
+
   const gk = active.cards.find((x) => x.meta.gk) || active.cards[active.cards.length - 1];
   const field = active.cards.filter((x) => x !== gk);
   const placements = [
-    { card: field[0], cx: W * 0.50, cy: py + 165 },
-    { card: field[1], cx: W * 0.27, cy: py + 415 },
-    { card: field[2], cx: W * 0.73, cy: py + 415 },
-    { card: field[3], cx: W * 0.50, cy: py + 640 },
-    { card: gk, cx: W * 0.50, cy: py + 875 },
+    { card: field[0], cx: W * 0.50, cy: py + 162 },
+    { card: field[1], cx: W * 0.25, cy: py + 412 },
+    { card: field[2], cx: W * 0.75, cy: py + 412 },
+    { card: field[3], cx: W * 0.50, cy: py + 642 },
+    { card: gk, cx: W * 0.50, cy: py + 878 },
   ].filter((x) => x.card);
 
-  const cw = 268, ch = 224;
+  const cw = 264, ch = 266;
   for (const pl of placements) {
     const item = pl.card;
     const x = pl.cx - cw / 2, y = pl.cy - ch / 2;
-    const pImg = (await loadI(`players/${item.pid}.jpg?v=96`)) || (await loadI(`players/${item.pid}.webp`));
+    const pImg = (await loadI(`players/${item.pid}.jpg?v=97`)) || (await loadI(`players/${item.pid}.webp`));
 
     c.save();
-    rr(x, y, cw, ch, 24);
+    drawFutShieldPath(x, y, cw, ch);
     const cg = c.createLinearGradient(x, y, x + cw, y + ch);
-    cg.addColorStop(0, pal.card1); cg.addColorStop(1, pal.card2);
+    cg.addColorStop(0, pal.card1); cg.addColorStop(0.55, pal.bg2); cg.addColorStop(1, pal.card2);
     c.fillStyle = cg;
-    c.shadowColor = item.isMvp ? pal.acc2 : "rgba(0,0,0,0.65)";
-    c.shadowBlur = item.isMvp ? 28 : 16;
+    c.shadowColor = item.isMvp ? pal.acc2 : "rgba(0,0,0,0.75)";
+    c.shadowBlur = item.isMvp ? 32 : 18;
     c.fill();
-    c.lineWidth = item.isMvp ? 5 : 3.5;
+    c.restore();
+
+    // Brillo diagonal holográfico + borde interior del escudo
+    c.save();
+    drawFutShieldPath(x, y, cw, ch);
+    c.clip();
+    const sheen = c.createLinearGradient(x, y, x + cw, y + ch * 0.65);
+    sheen.addColorStop(0, "rgba(255,255,255,0.22)");
+    sheen.addColorStop(0.38, "rgba(255,255,255,0.03)");
+    sheen.addColorStop(0.55, "rgba(255,255,255,0.14)");
+    sheen.addColorStop(1, "rgba(0,0,0,0.25)");
+    c.fillStyle = sheen;
+    c.fillRect(x, y, cw, ch);
+
+    // Aura luminosa detrás del retrato
+    const aura = c.createRadialGradient(x + cw * 0.65, y + ch * 0.34, 10, x + cw * 0.65, y + ch * 0.34, 96);
+    aura.addColorStop(0, item.isMvp ? "rgba(250, 204, 21, 0.55)" : "rgba(125, 211, 252, 0.42)");
+    aura.addColorStop(1, "rgba(0,0,0,0)");
+    c.fillStyle = aura;
+    c.fillRect(x, y, cw, ch * 0.65);
+
+    // Foto jugador recortada a la derecha con fundido inferior
+    if (pImg) {
+      const sw = pImg.naturalWidth || pImg.width, sh = pImg.naturalHeight || pImg.height;
+      const cropH = sw * (144 / 150);
+      c.save();
+      rr(x + 98, y + 18, 146, 140, 18);
+      c.clip();
+      c.drawImage(pImg, 0, sh * 0.015, sw, Math.min(sh, cropH), x + 98, y + 18, 146, 140);
+      c.restore();
+    }
+
+    // Banda oscura metálica para nombre y stats
+    const bandG = c.createLinearGradient(0, y + 150, 0, y + ch);
+    bandG.addColorStop(0, "rgba(6, 10, 20, 0.78)");
+    bandG.addColorStop(1, "rgba(4, 7, 14, 0.96)");
+    c.fillStyle = bandG;
+    c.fillRect(x, y + 154, cw, ch - 154);
+
+    // Línea separadora dorada/hielo
+    c.fillStyle = item.isMvp ? pal.acc2 : pal.acc;
+    c.fillRect(x + 22, y + 154, cw - 44, 2.5);
+    c.restore();
+
+    // Doble contorno exterior del escudo FUT
+    c.save();
+    drawFutShieldPath(x, y, cw, ch);
+    c.lineWidth = item.isMvp ? 6 : 4;
     c.strokeStyle = item.isMvp ? pal.acc2 : pal.acc;
     c.stroke();
     c.restore();
 
-    // Foto jugador recortada a la derecha
-    if (pImg) {
-      c.save();
-      rr(x + 96, y + 14, 156, 134, 16);
-      c.clip();
-      const sw = pImg.naturalWidth || pImg.width, sh = pImg.naturalHeight || pImg.height;
-      const cropH = sw * (134 / 156);
-      c.drawImage(pImg, 0, sh * 0.02, sw, Math.min(sh, cropH), x + 96, y + 14, 156, 134);
-      c.restore();
-    }
-
-    // OVR + Posición + Dorsal a la izquierda
+    // OVR + Posición + Escudo club a la izquierda
     c.save();
     c.textAlign = "center";
     c.fillStyle = pal.acc2;
-    c.font = "900 68px 'Bebas Neue', Impact, sans-serif";
-    c.fillText(String(item.ovr), x + 50, y + 76);
+    c.font = "900 66px 'Bebas Neue', Impact, sans-serif";
+    c.fillText(String(item.ovr), x + 54, y + 76);
     c.fillStyle = "#ffffff";
-    c.font = "800 22px 'Inter', sans-serif";
-    c.fillText(item.meta.pos, x + 50, y + 104);
-    c.fillStyle = "rgba(255,255,255,0.68)";
-    c.font = "800 18px 'Inter', sans-serif";
-    c.fillText(`#${item.p.number}`, x + 50, y + 132);
+    c.font = "800 20px 'Inter', sans-serif";
+    c.fillText(item.meta.pos, x + 54, y + 101);
+    if (goLogo) c.drawImage(goLogo, x + 36, y + 109, 36, 36);
 
-    // Nombre + motivo abajo
+    // Nombre + 3 stats top + motivo
     c.fillStyle = "#ffffff";
     c.font = "900 34px 'Bebas Neue', Impact, sans-serif";
-    c.fillText(String(item.p.name || "").toUpperCase().slice(0, 14), pl.cx, y + 184);
+    c.fillText(String(item.p.name || "").toUpperCase().slice(0, 14), pl.cx, y + 186);
+
+    const top3 = (item.stats || []).slice(0, 3);
+    c.font = "800 16px 'Inter', sans-serif";
+    top3.forEach(([sk, sv], si) => {
+      const sx = x + 52 + si * 80;
+      c.fillStyle = pal.acc2; c.fillText(String(sv), sx, y + 210);
+      c.fillStyle = "rgba(255,255,255,0.68)"; c.font = "700 12px 'Inter', sans-serif";
+      c.fillText(sk, sx, y + 224);
+      c.font = "800 16px 'Inter', sans-serif";
+    });
+
     c.fillStyle = pal.acc;
-    c.font = "700 18px 'Inter', sans-serif";
-    c.fillText(String(item.reason || "").slice(0, 26), pl.cx, y + 210);
+    c.font = "700 15px 'Inter', sans-serif";
+    c.fillText(String(item.reason || "").slice(0, 24), pl.cx, y + 246);
 
     // Corona MVP arriba de la carta
     if (item.isMvp) {
-      rr(pl.cx - 66, y - 20, 132, 32, 16);
+      rr(pl.cx - 66, y - 16, 132, 32, 16);
       c.fillStyle = "#facc15"; c.fill();
       c.lineWidth = 3; c.strokeStyle = "#181000"; c.stroke();
       c.fillStyle = "#181000";
       c.font = "900 18px 'Inter', sans-serif";
-      c.fillText("👑 MVP", pl.cx, y + 2);
+      c.fillText("👑 MVP", pl.cx, y + 6);
     }
     c.restore();
   }
