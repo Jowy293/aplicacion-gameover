@@ -11,16 +11,16 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=98";
+} from "./js/utils.js?v=99";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor,
   parseSpecialCount, replaceSpecialCount, recalcSpecialOdd, createOver365Engine,
-} from "./js/over365.js?v=98";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=98";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=98";
-import { fifaCardHtml, getPlayerProfile, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate, downloadTotwPosterPng, achievementsCardHtml } from "./js/profile.js?v=98";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=98";
-import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=98";
+} from "./js/over365.js?v=99";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=99";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=99";
+import { fifaCardHtml, getPlayerProfile, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate, downloadTotwPosterPng, achievementsCardHtml } from "./js/profile.js?v=99";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=99";
+import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=99";
 
 window.__gofcBooted = true;
 
@@ -278,7 +278,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "98";
+const APP_VERSION = "99";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -818,7 +818,7 @@ function scorersTable() {
 function playerAvatarHtml(pid, cls = "sc-av") {
   const p = S.players.get(pid);
   const num = esc(p?.number ?? "");
-  return `<span class="${cls}"><img src="players/${esc(pid)}.jpg?v=98" alt="${esc(p?.name || "")}" loading="lazy" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}"><span class="sc-av-fb" style="display:none">${num}</span></span>`;
+  return `<span class="${cls}"><img src="players/${esc(pid)}.jpg?v=99" alt="${esc(p?.name || "")}" loading="lazy" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}"><span class="sc-av-fb" style="display:none">${num}</span></span>`;
 }
 function viewScorers() {
   const t = scorersTable();
@@ -833,7 +833,7 @@ function viewScorers() {
       return `<div class="pod p${i + 1}" data-act="player" data-id="${pid}">
         <div class="pod-medal">${medal}</div>
         <div class="pod-photo">
-          <img src="players/${esc(pid)}.jpg?v=98" alt="${esc(p?.name || "")}" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';}">
+          <img src="players/${esc(pid)}.jpg?v=99" alt="${esc(p?.name || "")}" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';}">
           <span class="pod-num bebas">#${esc(p?.number ?? "")}</span>
         </div>
         <div class="pod-name bebas">${esc(p?.name || "")}</div>
