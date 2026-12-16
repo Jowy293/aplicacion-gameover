@@ -23,7 +23,7 @@ service cloud.firestore {
       return hasUser()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votes'])
         && after.diff(before).affectedKeys().hasOnly([myPlayer()])
-        && after[myPlayer()] in ['si', 'tarde', 'no']
+        && after[myPlayer()] in ['si', 'tarde', 'duda', 'no']
         && resource.data.get('pollDeadline', null) != null
         && request.time < resource.data.pollDeadline;
     }

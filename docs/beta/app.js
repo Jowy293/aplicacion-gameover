@@ -11,16 +11,16 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=102";
+} from "./js/utils.js?v=103";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor,
   parseSpecialCount, replaceSpecialCount, recalcSpecialOdd, createOver365Engine,
-} from "./js/over365.js?v=102";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=102";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=102";
-import { fifaCardHtml, getPlayerProfile, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate, downloadTotwPosterPng, achievementsCardHtml } from "./js/profile.js?v=102";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=102";
-import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=102";
+} from "./js/over365.js?v=103";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=103";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=103";
+import { fifaCardHtml, getPlayerProfile, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate, downloadTotwPosterPng, achievementsCardHtml } from "./js/profile.js?v=103";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=103";
+import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=103";
 
 window.__gofcBooted = true;
 
@@ -278,7 +278,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "102";
+const APP_VERSION = "103";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -676,10 +676,11 @@ function pollBlock(kind, item) {
   const players = sortedPlayers().filter((p) => p.position !== "Fotógrafo" && p.role !== "photographer" && p.role !== "guest" && p.perms?.canVote !== false && !suspSet.has(p.id));
   const yes = players.filter((p) => votes[p.id] === "si");
   const late = players.filter((p) => votes[p.id] === "tarde");
+  const doubt = players.filter((p) => votes[p.id] === "duda");
   const no = players.filter((p) => votes[p.id] === "no");
   const none = players.filter((p) => !votes[p.id]);
   const suspNames = [...suspSet].filter((pid) => S.players.has(pid)).map((pid) => pname(pid));
-  const total = yes.length + late.length + no.length || 1;
+  const total = yes.length + late.length + doubt.length + no.length || 1;
   const names = (arr) => arr.map((p) => `<span>${p.id === S.me ? "<b>" : ""}${esc(p.name)}${p.id === S.me ? "</b>" : ""}</span>`).join("") || `<span class="muted">—</span>`;
   return `<div class="poll">
     <div class="bebas" style="font-size:20px">${kind === "match" ? "¿Vas al partido?" : "¿Vienes al entreno?"}</div>
@@ -687,12 +688,14 @@ function pollBlock(kind, item) {
       : canDo("canVote", true) ? `<div class="btns">
       <button class="btn yes ${mine === "si" ? "sel" : ""}" data-act="vote" data-kind="${kind}" data-id="${item.id}" data-v="si" ${open ? "" : "disabled"}>✅ Voy</button>
       <button class="btn late ${mine === "tarde" ? "sel" : ""}" data-act="vote" data-kind="${kind}" data-id="${item.id}" data-v="tarde" ${open ? "" : "disabled"}>⏰ Llego tarde</button>
+      <button class="btn doubt ${mine === "duda" ? "sel" : ""}" data-act="vote" data-kind="${kind}" data-id="${item.id}" data-v="duda" ${open ? "" : "disabled"}>❓ Dudoso</button>
       <button class="btn no ${mine === "no" ? "sel" : ""}" data-act="vote" data-kind="${kind}" data-id="${item.id}" data-v="no" ${open ? "" : "disabled"}>❌ No voy</button>
     </div>` : `<p class="countdown" style="margin:6px 0">👀 Tu rol no tiene permiso para votar asistencia.</p>`}
-    <div class="bar"><div class="y" style="width:${(yes.length / total) * 100}%"></div><div class="l" style="width:${(late.length / total) * 100}%"></div><div class="n" style="width:${(no.length / total) * 100}%"></div></div>
+    <div class="bar"><div class="y" style="width:${(yes.length / total) * 100}%"></div><div class="l" style="width:${(late.length / total) * 100}%"></div><div class="d" style="width:${(doubt.length / total) * 100}%"></div><div class="n" style="width:${(no.length / total) * 100}%"></div></div>
     <div class="who">
       <div class="col"><b style="color:var(--ok)">Van (${yes.length})</b>${names(yes)}</div>
       <div class="col"><b style="color:var(--draw)">⏰ Tarde (${late.length})</b>${names(late)}</div>
+      <div class="col"><b style="color:#38bdf8">❓ Dudosos (${doubt.length})</b>${names(doubt)}</div>
       <div class="col"><b style="color:var(--ko)">No van (${no.length})</b>${names(no)}</div>
       <div class="col"><b class="muted">Sin votar (${none.length})</b>${names(none)}</div>
     </div>
@@ -712,6 +715,7 @@ function sharePollWhatsApp(kind, id) {
   const players = sortedPlayers().filter((p) => p.position !== "Fotógrafo" && p.role !== "photographer" && p.role !== "guest" && p.perms?.canVote !== false && !suspSet.has(p.id));
   const yes = players.filter((p) => votes[p.id] === "si");
   const late = players.filter((p) => votes[p.id] === "tarde");
+  const doubt = players.filter((p) => votes[p.id] === "duda");
   const no = players.filter((p) => votes[p.id] === "no");
   const none = players.filter((p) => !votes[p.id]);
   const susp = [...suspSet].map((pid) => S.players.get(pid)).filter(Boolean);
@@ -741,6 +745,11 @@ function sharePollWhatsApp(kind, id) {
     lines.push(`⏰ *LLEGAN TARDE (${late.length})*${kind === "match" ? " — _(no convocar, los mete el árbitro)_" : ""}:`);
     lines.push(late.map(fmtLine).join("\n"));
   }
+  if (doubt.length) {
+    lines.push("");
+    lines.push(`❓ *DUDOSOS (${doubt.length}):*`);
+    lines.push(doubt.map(fmtLine).join("\n"));
+  }
   lines.push("");
   lines.push(`❌ *NO VAN (${no.length}):*`);
   lines.push(no.length ? no.map(fmtLine).join("\n") : "• Ninguno");
@@ -764,13 +773,14 @@ async function vote(kind, id, v) {
   const col = kind === "match" ? "matches" : "trainings";
   const item = (kind === "match" ? S.matches : S.trainings).find((x) => x.id === id);
   if (!item || !(toDate(item.pollDeadline) > new Date())) return toast("La votación está cerrada");
+  if (kind === "training" && item.suspended) return toast("🚫 Este entreno está suspendido");
   if (kind === "match" && (item.suspended || []).includes(S.me)) {
     const n = me()?.suspendedMatches || 1;
     return toast(`🚫 Estás sancionado (te ${n === 1 ? "queda 1 partido" : `quedan ${n} partidos`} de suspensión)`);
   }
   try {
     await updateDoc(doc(db, col, id), { [`votes.${S.me}`]: v });
-    toast(v === "si" ? "¡Apuntado! 💪" : v === "tarde" ? "⏰ Apuntado como llegas tarde (no entras en convocatoria inicial)" : "Anotado, ¡otra vez será!");
+    toast(v === "si" ? "¡Apuntado! 💪" : v === "tarde" ? "⏰ Apuntado como llegas tarde (no entras en convocatoria inicial)" : v === "duda" ? "❓ Apuntado como dudoso" : "Anotado, ¡otra vez será!");
   } catch (e) { toast("No se pudo votar: " + e.message); }
 }
 
@@ -818,7 +828,7 @@ function scorersTable() {
 function playerAvatarHtml(pid, cls = "sc-av") {
   const p = S.players.get(pid);
   const num = esc(p?.number ?? "");
-  return `<span class="${cls}"><img src="players/${esc(pid)}.jpg?v=102" alt="${esc(p?.name || "")}" loading="lazy" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}"><span class="sc-av-fb" style="display:none">${num}</span></span>`;
+  return `<span class="${cls}"><img src="players/${esc(pid)}.jpg?v=103" alt="${esc(p?.name || "")}" loading="lazy" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}"><span class="sc-av-fb" style="display:none">${num}</span></span>`;
 }
 function viewScorers() {
   const t = scorersTable();
@@ -833,7 +843,7 @@ function viewScorers() {
       return `<div class="pod p${i + 1}" data-act="player" data-id="${pid}">
         <div class="pod-medal">${medal}</div>
         <div class="pod-photo">
-          <img src="players/${esc(pid)}.jpg?v=102" alt="${esc(p?.name || "")}" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';}">
+          <img src="players/${esc(pid)}.jpg?v=103" alt="${esc(p?.name || "")}" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';}">
           <span class="pod-num bebas">#${esc(p?.number ?? "")}</span>
         </div>
         <div class="pod-name bebas">${esc(p?.name || "")}</div>
@@ -1100,22 +1110,33 @@ function viewTrainings() {
   const now = new Date();
   const current = S.trainings.filter((t) => toDate(t.pollDeadline) > now || toDate(t.date) > new Date(now - 36e5 * 6));
   const past = S.trainings.filter((t) => !current.includes(t)).slice(0, 10);
+  const fmtDDMM = (d) => d ? `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}` : "";
   const card = (t) => {
     const d = toDate(t.date);
-    return `<div class="card ${toDate(t.pollDeadline) > now ? "hero" : ""}">
-      <span class="tag wine">ENTRENO</span>
+    const isSusp = !!t.suspended;
+    return `<div class="card ${!isSusp && toDate(t.pollDeadline) > now ? "hero" : ""}" ${isSusp ? `style="border-color:rgba(255,77,109,.5)"` : ""}>
+      <div class="row-between">
+        <span class="tag ${isSusp ? "ko" : "wine"}">${isSusp ? "🚫 ENTRENO SUSPENDIDO" : "ENTRENO"}</span>
+        ${isAdmin() ? `<button type="button" class="btn sm ${isSusp ? "primary" : ""}" data-act="train-suspend" data-id="${t.id}">${isSusp ? "✅ Reactivar entreno" : "🚫 Suspender entreno"}</button>` : ""}
+      </div>
       <div class="when" style="margin-top:10px"><div class="big">${d ? cap(fmtDay(d)) : ""}</div>
       ${t.time ? `<div>🕘 ${esc(t.time)} h</div>` : ""}${t.place ? `<div class="muted small">📍 ${esc(t.place)}</div>` : ""}
       ${t.note ? `<div class="small" style="margin-top:6px">${esc(t.note)}</div>` : ""}</div>
-      ${pollBlock("training", t)}
+      ${isSusp
+        ? `<div class="banner" style="margin-top:12px;border-color:rgba(255,77,109,.55);background:rgba(255,77,109,.15)">🚫 <span><b>${fmtDDMM(d)} · Entreno suspendido.</b> No se realiza y no cuenta para asistencia ni estadísticas.</span></div>`
+        : pollBlock("training", t)}
     </div>`;
   };
   return `${notifBanner()}
     <div class="section-title"><h2>Entrenos</h2></div>
     ${current.length ? current.map(card).join("") : `<div class="card empty">La encuesta del entreno se abre el lunes a las ${S.cfg.trainingOpenHour ?? 21}:00 y se cierra el miércoles a las ${S.cfg.trainingDeadlineHour ?? 14}:00. 💪</div>`}
     ${past.length ? `<div class="section-title"><h3>Anteriores</h3></div><div class="card" style="padding:4px 12px">${past.map((t) => {
+      const d = toDate(t.date);
+      if (t.suspended) {
+        return `<div class="admin-item"><span>${fmtDDMM(d)} · ${cap(fmtDay(d))}</span><span class="tag ko">🚫 Suspendido</span></div>`;
+      }
       const y = Object.values(t.votes || {}).filter((v) => v === "si").length;
-      return `<div class="admin-item"><span>${cap(fmtDay(toDate(t.date)))}</span><span class="tag ok">${y} fueron</span></div>`;
+      return `<div class="admin-item"><span>${cap(fmtDay(d))}</span><span class="tag ok">${y} fueron</span></div>`;
     }).join("")}</div>` : ""}`;
 }
 
@@ -2523,7 +2544,7 @@ function playerModal(pid, selectedCardId = null) {
 
 // ----- perfil -----
 function attendance(list) {
-  const closed = list.filter((x) => toDate(x.pollDeadline) && toDate(x.pollDeadline) < new Date());
+  const closed = list.filter((x) => !x.suspended && toDate(x.pollDeadline) && toDate(x.pollDeadline) < new Date());
   const yes = closed.filter((x) => x.votes?.[S.me] === "si").length;
   return { yes, total: closed.length, pct: closed.length ? Math.round((yes / closed.length) * 100) : 0 };
 }
@@ -2871,10 +2892,10 @@ function adminMatches() {
 
 function adminTrainings() {
   return `<button class="btn primary block" data-act="train-edit">➕ Crear encuesta de entreno</button>
-    <p class="muted small">Cada lunes a las 21:00 se abre automáticamente la encuesta del entreno del miércoles, que cierra el miércoles a las ${S.cfg.trainingDeadlineHour ?? 14}:00 (puedes desactivarlo en Ajustes).</p>
-    <div class="card" style="padding:4px 12px">${S.trainings.map((t) => `<div class="admin-item"><div><b>${cap(fmtDay(toDate(t.date)))}</b><br>
-      <span class="muted small">${esc(t.time || "")} ${t.place ? "· " + esc(t.place) : ""} · ${Object.values(t.votes || {}).filter((v) => v === "si").length} van</span></div>
-      <div class="acts"><button class="btn sm" data-act="train-edit" data-id="${t.id}">Editar</button></div></div>`).join("") || `<div class="empty">Sin entrenos</div>`}</div>`;
+    <p class="muted small">Cada lunes a las 21:00 se abre automáticamente la encuesta del entreno del miércoles, que cierra el miércoles a las ${S.cfg.trainingDeadlineHour ?? 14}:00 (puedes desactivarlo en Ajustes). Si suspendes un entreno, no cuenta para estadísticas.</p>
+    <div class="card" style="padding:4px 12px">${S.trainings.map((t) => `<div class="admin-item"><div><b>${cap(fmtDay(toDate(t.date)))}</b>${t.suspended ? ` <span class="tag ko">SUSPENDIDO</span>` : ""}<br>
+      <span class="muted small">${esc(t.time || "")} ${t.place ? "· " + esc(t.place) : ""} · ${t.suspended ? "No cuenta en estadísticas" : `${Object.values(t.votes || {}).filter((v) => v === "si").length} van`}</span></div>
+      <div class="acts"><button class="btn sm ${t.suspended ? "primary" : ""}" data-act="train-suspend" data-id="${t.id}">${t.suspended ? "✅ Reactivar" : "🚫 Suspender"}</button><button class="btn sm" data-act="train-edit" data-id="${t.id}">Editar</button></div></div>`).join("") || `<div class="empty">Sin entrenos</div>`}</div>`;
 }
 
 function adminPush() {
@@ -3110,6 +3131,7 @@ function trainingForm(t = {}) {
     <label>Lugar</label><input name="place" value="${esc(t.place ?? S.cfg.trainingPlace ?? "")}">
     <label>Nota</label><input name="note" value="${esc(t.note || "")}" placeholder="Ej: traer peto blanco">
     <label>Cierre de la votación</label><input type="datetime-local" name="pollDeadline" required value="${toLocalInput(toDate(t.pollDeadline))}">
+    <label class="check"><input type="checkbox" name="suspended" ${t.suspended ? "checked" : ""}> 🚫 Entreno suspendido (no cuenta para asistencia ni estadísticas)</label>
     <div class="acts">${t.id ? `<button type="button" class="btn" data-act="train-del" data-id="${t.id}">🗑️ Borrar</button>` : ""}
       <button type="button" class="btn" data-act="close">Cancelar</button><button class="btn primary" type="submit">Guardar</button></div>
   </form>`);
@@ -3194,7 +3216,7 @@ async function saveTraining(form) {
   const id = form.dataset.id || `t-${f.date}`;
   const data = {
     date: Timestamp.fromDate(new Date(`${f.date}T${f.time || "12:00"}`)), time: f.time, place: f.place.trim(), note: f.note.trim(),
-    pollDeadline: Timestamp.fromDate(new Date(f.pollDeadline)), updatedAt: serverTimestamp(),
+    pollDeadline: Timestamp.fromDate(new Date(f.pollDeadline)), suspended: !!f.suspended, updatedAt: serverTimestamp(),
   };
   if (!S.trainings.find((t) => t.id === id)) Object.assign(data, { votes: {}, notified: false, source: "admin" });
   await setDoc(doc(db, "trainings", id), data, { merge: true });
@@ -3850,6 +3872,14 @@ document.addEventListener("click", async (e) => {
         const wed = new Date(); wed.setDate(wed.getDate() + ((3 - wed.getDay() + 7) % 7 || 7));
         const dl = new Date(wed); dl.setHours(S.cfg.trainingDeadlineHour ?? 14, 0, 0, 0);
         return trainingForm({ date: wed, pollDeadline: dl });
+      }
+      case "train-suspend": {
+        if (!isAdmin()) return;
+        const t = S.trainings.find((x) => x.id === id);
+        if (!t) return;
+        const next = !t.suspended;
+        await updateDoc(doc(db, "trainings", id), { suspended: next, updatedAt: serverTimestamp() });
+        return toast(next ? "🚫 Entreno suspendido (no contará en estadísticas)" : "✅ Entreno reactivado");
       }
       case "player-edit": return playerForm(S.players.get(id));
       case "toggle-admin": return toggleAdmin(id);

@@ -1,5 +1,5 @@
 // Carta estilo FIFA / EA FC animada + Evolución de temporada + Equipo de la Semana (TOTW) + Cartas Especiales de Evento
-import { esc, toDate } from "./utils.js?v=102";
+import { esc, toDate } from "./utils.js?v=103";
 
 export const PLAYER_PROFILES = {
   "samuel-4": { pos: "CIE", posFull: "Cierre", pose: "pose-power", tag: "Muro Firme" },
@@ -103,7 +103,7 @@ export function computeFifaStats(ctx, pid) {
   const mPct = pj / totalPlayed;
   const myWins = myMatches.filter((m) => (+m.golesGO || 0) > (+m.golesRival || 0)).length;
 
-  const closedT = S.trainings.filter((t) => toDate(t.pollDeadline) && toDate(t.pollDeadline) < new Date());
+  const closedT = S.trainings.filter((t) => !t.suspended && toDate(t.pollDeadline) && toDate(t.pollDeadline) < new Date());
   const tYes = closedT.filter((t) => t.votes?.[pid] === "si").length;
   const tPct = closedT.length ? tYes / closedT.length : mPct;
 
@@ -710,7 +710,7 @@ export function computePlayerAchievements(ctx, pid) {
   const hasXmas = specials.some((c) => c.tier === "xmas");
   const gkWall = meta.gk && myMatches.some((m) => (+m.golesRival || 0) <= 2);
   const defWin = !meta.gk && myMatches.some((m) => (+m.golesGO || 0) > (+m.golesRival || 0) && (+m.golesRival || 0) <= 2);
-  const closedT = S.trainings.filter((t) => toDate(t.pollDeadline) && toDate(t.pollDeadline) < new Date());
+  const closedT = S.trainings.filter((t) => !t.suspended && toDate(t.pollDeadline) && toDate(t.pollDeadline) < new Date());
   const tYes = closedT.filter((t) => t.votes?.[pid] === "si").length;
 
   const list = [
@@ -769,7 +769,7 @@ export function playerEvolutionCard(ctx, pid) {
     if (closedM[i].votes?.[pid] === "si") mStreak++;
     else break;
   }
-  const closedT = [...S.trainings].filter((t) => toDate(t.pollDeadline) && toDate(t.pollDeadline) < new Date()).reverse();
+  const closedT = [...S.trainings].filter((t) => !t.suspended && toDate(t.pollDeadline) && toDate(t.pollDeadline) < new Date()).reverse();
   let tStreak = 0;
   for (let i = closedT.length - 1; i >= 0; i--) {
     if (closedT[i].votes?.[pid] === "si") tStreak++;

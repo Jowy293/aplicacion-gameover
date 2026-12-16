@@ -94,6 +94,8 @@ def run(db):
     cur = now()
     for snap in db.collection("trainings").stream():
         t = snap.to_dict()
+        if t.get("suspended"):
+            continue
         dl = t.get("pollDeadline")
         if not dl:
             continue
