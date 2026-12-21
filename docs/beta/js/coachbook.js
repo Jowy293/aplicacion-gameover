@@ -5,7 +5,7 @@
 //  - Seguimiento de partidos: quién cumple lo hablado en el vestuario
 //  - Control de privacidad: Toni elige quién más puede leerlo
 // =====================================================================
-import { esc, toDate, fmtDay, cap } from "./utils.js?v=109";
+import { esc, toDate, fmtDay, cap } from "./utils.js?v=1.10";
 
 const DAY_MS = 86400000;
 
@@ -41,6 +41,9 @@ export function buildDrillLastUsedMap(entries = []) {
 
 export function renderCoachBookView(ctx) {
   const { S, sortedPlayers, isStaff, isHeadCoach, isAdmin, canEditCoachBook } = ctx;
+  // Si está abierto el formulario de entreno o partido, mostrarlo inline dentro de la vista (sin modal scrolleable ni desbordes)
+  if (S.cbForm?.type === "train") return `<div class="card cb-form-card">${coachTrainModalHtml(ctx, S.cbForm.id || null)}</div>`;
+  if (S.cbForm?.type === "match") return `<div class="card cb-form-card">${coachMatchModalHtml(ctx, S.cbForm.id || null)}</div>`;
   const book = S.coachBook || { trainings: [], matches: [] };
   const tEntries = [...(book.trainings || [])].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
   const mEntries = [...(book.matches || [])].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
@@ -213,18 +216,21 @@ export function coachTrainModalHtml(ctx, entryId = null) {
   const selPlays = new Set(existing?.plays || []);
 
   return `<form data-form="cb-train" data-id="${esc(entryId || "")}">
-    <div class="modal-topbar"><button type="button" class="btn sm" data-act="close">‹ Atrás</button><button type="button" class="btn sm ghost" data-act="close">✕</button></div>
-    <h3>🏋️ ${existing ? "Editar entreno en cuaderno" : "Apuntar entreno y jugadas"}</h3>
+    <div class="row-between" style="margin-bottom:8px">
+      <button type="button" class="btn sm" data-act="cb-form-close">‹ Volver</button>
+      <span class="tag gold">📓 Cuaderno</span>
+    </div>
+    <h3 style="margin:0 0 8px">🏋️ ${existing ? "Editar entreno" : "Apuntar entreno y jugadas"}</h3>
     <label>Fecha del entreno</label>
     <input type="date" name="date" required value="${esc(defIso)}">
 
-    <label style="margin-top:10px">👥 Quién ha hecho el entreno (pre-rellenado de la encuesta)</label>
+    <label style="margin-top:10px">👥 Quién ha hecho el entreno</label>
     <div class="chips" style="margin-top:4px">
       ${fieldP.map((p) => `<label class="chip"><input type="checkbox" name="att" value="${esc(p.id)}" ${preAtt.has(p.id) ? "checked" : ""}><span>#${esc(p.number)} ${esc(p.name)}</span></label>`).join("")}
     </div>
 
-    ${savedPlays.length ? `<label style="margin-top:12px">📋 Jugadas de la pizarra trabajadas</label>
-      <p class="muted small" style="margin:2px 0 6px">🟠 = ya trabajada hace menos de 30 días · 🟢 = libre</p>
+    ${savedPlays.length ? `<label style="margin-top:10px">📋 Jugadas de la pizarra trabajadas</label>
+      <p class="muted small" style="margin:2px 0 6px">🟠 = ya trabajada en &lt;30 días · 🟢 = libre</p>
       <div class="chips">
         ${savedPlays.map((nm) => {
           const info = drillMap.get(nm.toLowerCase());
@@ -233,15 +239,15 @@ export function coachTrainModalHtml(ctx, entryId = null) {
         }).join("")}
       </div>` : ""}
 
-    <label style="margin-top:12px">⚽ Otros ejercicios / jugadas (uno por línea o separados por comas)</label>
-    <textarea name="drills" rows="3" placeholder="Ej: Presión 1-2-1, Salida de presión por banda, Córner al segundo palo…">${esc((existing?.drills || []).join("\n"))}</textarea>
+    <label style="margin-top:10px">⚽ Otros ejercicios / jugadas (por líneas o comas)</label>
+    <textarea name="drills" rows="2" placeholder="Ej: Presión 1-2-1, Córner al segundo palo…">${esc((existing?.drills || []).join("\n"))}</textarea>
 
-    <label style="margin-top:10px">📝 Notas privadas del entreno</label>
+    <label style="margin-top:10px">📝 Notas privadas</label>
     <textarea name="notes" rows="2" placeholder="Sensaciones, intensidad, qué mejorar…">${esc(existing?.notes || "")}</textarea>
 
     <div class="acts" style="margin-top:12px">
-      <button type="button" class="btn" data-act="close">Cancelar</button>
-      <button type="submit" class="btn primary">💾 Guardar en cuaderno</button>
+      <button type="button" class="btn" data-act="cb-form-close">Cancelar</button>
+      <button type="submit" class="btn primary">💾 Guardar</button>
     </div>
   </form>`;
 }
@@ -260,8 +266,11 @@ export function coachMatchModalHtml(ctx, entryId = null) {
   const statusMap = existing?.status || {};
 
   return `<form data-form="cb-match" data-id="${esc(entryId || "")}">
-    <div class="modal-topbar"><button type="button" class="btn sm" data-act="close">‹ Atrás</button><button type="button" class="btn sm ghost" data-act="close">✕</button></div>
-    <h3>🗣️ ${existing ? "Editar seguimiento de partido" : "Evaluar consignas del vestuario"}</h3>
+    <div class="row-between" style="margin-bottom:8px">
+      <button type="button" class="btn sm" data-act="cb-form-close">‹ Volver</button>
+      <span class="tag gold">🗣️ Vestuario</span>
+    </div>
+    <h3 style="margin:0 0 8px">🗣️ ${existing ? "Editar seguimiento de partido" : "Evaluar consignas del vestuario"}</h3>
 
     <label>Partido</label>
     <select name="matchId">
@@ -269,7 +278,7 @@ export function coachMatchModalHtml(ctx, entryId = null) {
     </select>
 
     <label style="margin-top:10px">🗣️ Qué hablamos / marcamos en el vestuario</label>
-    <textarea name="plan" rows="3" placeholder="Ej: Cerrar pase interior, bloqueos en banda, no hacer faltas tontas…">${esc(existing?.plan || "")}</textarea>
+    <textarea name="plan" rows="2" placeholder="Ej: Cerrar pase interior, bloqueos en banda…">${esc(existing?.plan || "")}</textarea>
 
     <label style="margin-top:10px">✅ ¿Quién hizo en pista lo hablado en el vestuario?</label>
     <div style="margin-top:6px">
@@ -277,7 +286,7 @@ export function coachMatchModalHtml(ctx, entryId = null) {
         const cur = statusMap[p.id] || "";
         return `<div class="cb-rate-row">
           <span><b>#${esc(p.number)} ${esc(p.name)}</b>${playedSet.has(p.id) ? ` <span class="tag ok" style="font-size:10px;padding:1px 5px">jugó</span>` : ""}</span>
-          <select name="st_${esc(p.id)}" style="width:auto;min-width:132px;padding:6px 8px;font-size:13px">
+          <select name="st_${esc(p.id)}" style="padding:6px 8px;font-size:13px">
             <option value="" ${cur === "" ? "selected" : ""}>— Sin marcar</option>
             <option value="ok" ${cur === "ok" ? "selected" : ""}>✅ Cumplió</option>
             <option value="mid" ${cur === "mid" ? "selected" : ""}>⚠️ A medias</option>
@@ -291,8 +300,8 @@ export function coachMatchModalHtml(ctx, entryId = null) {
     <textarea name="notes" rows="2" placeholder="Anotaciones personales para próximos entrenos…">${esc(existing?.notes || "")}</textarea>
 
     <div class="acts" style="margin-top:12px">
-      <button type="button" class="btn" data-act="close">Cancelar</button>
-      <button type="submit" class="btn primary">💾 Guardar evaluación</button>
+      <button type="button" class="btn" data-act="cb-form-close">Cancelar</button>
+      <button type="submit" class="btn primary">💾 Guardar</button>
     </div>
   </form>`;
 }

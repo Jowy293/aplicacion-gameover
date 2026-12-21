@@ -11,17 +11,17 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=109";
+} from "./js/utils.js?v=1.10";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor,
   parseSpecialCount, replaceSpecialCount, recalcSpecialOdd, createOver365Engine,
-} from "./js/over365.js?v=109";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=109";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=109";
-import { fifaCardHtml, getPlayerProfile, computeFifaStats, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate, downloadTotwPosterPng, achievementsCardHtml } from "./js/profile.js?v=109";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=109";
-import { renderCoachBookView, coachTrainModalHtml, coachMatchModalHtml, buildDrillLastUsedMap } from "./js/coachbook.js?v=109";
-import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=109";
+} from "./js/over365.js?v=1.10";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=1.10";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=1.10";
+import { fifaCardHtml, getPlayerProfile, computeFifaStats, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate, downloadTotwPosterPng, achievementsCardHtml } from "./js/profile.js?v=1.10";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=1.10";
+import { renderCoachBookView, coachTrainModalHtml, coachMatchModalHtml, buildDrillLastUsedMap } from "./js/coachbook.js?v=1.10";
+import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=1.10";
 
 window.__gofcBooted = true;
 
@@ -319,9 +319,17 @@ function route() {
   render();
 }
 
-const APP_VERSION = "109";
+const APP_VERSION = "1.10";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
+const cmpVer = (a, b) => {
+  const pa = String(a || "0").split(".").map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || "0").split(".").map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+  }
+  return 0;
+};
 let pendingUpdate = null;
 
 async function showPatchNotes(force = false) {
@@ -390,8 +398,8 @@ async function checkForUpdates(manual = false) {
     const remote = await res.json();
     if (remote?.version && String(remote.version) !== APP_VERSION) {
       // Si el modo borrador está activo, solo los admins actualizan para probar antes de publicar a todos
-      const pubV = Number(S.cfg?.publishedVersion || 0);
-      if (!IS_BETA && S.cfg?.holdUpdates && !isAdmin() && (!pubV || Number(remote.version) > pubV)) {
+      const pubV = S.cfg?.publishedVersion ? String(S.cfg.publishedVersion) : "";
+      if (!IS_BETA && S.cfg?.holdUpdates && !isAdmin() && (!pubV || cmpVer(remote.version, pubV) > 0)) {
         if (manual) toast(`✅ Estás en la versión estable (v${APP_VERSION})`);
         return;
       }
@@ -884,7 +892,7 @@ function scorersTable() {
 function playerAvatarHtml(pid, cls = "sc-av") {
   const p = S.players.get(pid);
   const num = esc(p?.number ?? "");
-  return `<span class="${cls}"><img src="players/${esc(pid)}.jpg?v=109" alt="${esc(p?.name || "")}" loading="lazy" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}"><span class="sc-av-fb" style="display:none">${num}</span></span>`;
+  return `<span class="${cls}"><img src="players/${esc(pid)}.jpg?v=1.10" alt="${esc(p?.name || "")}" loading="lazy" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}"><span class="sc-av-fb" style="display:none">${num}</span></span>`;
 }
 function viewScorers() {
   const t = scorersTable();
@@ -899,7 +907,7 @@ function viewScorers() {
       return `<div class="pod p${i + 1}" data-act="player" data-id="${pid}">
         <div class="pod-medal">${medal}</div>
         <div class="pod-photo">
-          <img src="players/${esc(pid)}.jpg?v=109" alt="${esc(p?.name || "")}" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';}">
+          <img src="players/${esc(pid)}.jpg?v=1.10" alt="${esc(p?.name || "")}" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';}">
           <span class="pod-num bebas">#${esc(p?.number ?? "")}</span>
         </div>
         <div class="pod-name bebas">${esc(p?.name || "")}</div>
@@ -2201,7 +2209,7 @@ function viewGoalkeepers() {
       return `<div class="card gk-card" style="margin-bottom:10px">
         <div style="display:flex;gap:12px;align-items:center">
           <div class="gk-photo" data-act="player" data-id="${esc(p.id)}">
-            <img src="players/${esc(p.id)}.jpg?v=109" alt="${esc(p.name)}" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(p.id)}.webp';}">
+            <img src="players/${esc(p.id)}.jpg?v=1.10" alt="${esc(p.name)}" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(p.id)}.webp';}">
             <span class="pod-num bebas">#${esc(p.number)}</span>
           </div>
           <div style="flex:1;min-width:0">
@@ -3588,7 +3596,7 @@ document.addEventListener("click", async (e) => {
         if (!isAdmin()) return;
         const keepV = S.cfg.publishedVersion && String(S.cfg.publishedVersion) !== APP_VERSION
           ? String(S.cfg.publishedVersion)
-          : String(Math.max(1, Number(APP_VERSION) - 1));
+          : APP_VERSION;
         if (!(await confirmBox(`¿No publicar v${APP_VERSION}?`, `Los usuarios normales se quedarán en v${keepV} y no recibirán esta actualización.`))) return;
         await setDoc(doc(db, "config", "app"), {
           holdUpdates: true,
@@ -3752,7 +3760,12 @@ document.addEventListener("click", async (e) => {
       }
       case "cb-train-edit":
         if (!canEditCoachBook()) return toast("Solo el entrenador puede editar el cuaderno");
-        return openModal(coachTrainModalHtml(coachBookCtx(), id || null));
+        S.cbForm = { type: "train", id: id || null };
+        window.scrollTo(0, 0);
+        return render();
+      case "cb-form-close":
+        S.cbForm = null;
+        return render();
       case "cb-train-del": {
         if (!canEditCoachBook()) return;
         if (!(await confirmBox("¿Borrar este entreno del cuaderno?", "Se eliminará del historial de 30 días."))) return;
@@ -3768,7 +3781,9 @@ document.addEventListener("click", async (e) => {
       }
       case "cb-match-edit":
         if (!canEditCoachBook()) return toast("Solo el entrenador puede editar el cuaderno");
-        return openModal(coachMatchModalHtml(coachBookCtx(), id || null));
+        S.cbForm = { type: "match", id: id || null };
+        window.scrollTo(0, 0);
+        return render();
       case "cb-match-del": {
         if (!canEditCoachBook()) return;
         if (!(await confirmBox("¿Borrar esta evaluación de partido?", "Se eliminará del cuaderno privado."))) return;
@@ -4246,11 +4261,11 @@ document.addEventListener("submit", async (e) => {
       if (idx >= 0) list[idx] = entry; else list.push(entry);
       if (isSim) {
         S.coachBookPreview.trainings = list;
-        $modal.close(); render();
+        S.cbForm = null; render();
         return toast(repeated.length ? `🧪 Prueba guardada (⚠️ ${repeated.length} repetido en <30d)` : "🧪 Guardado en modo prueba (no toca el cuaderno real de Toni)");
       }
       await setDoc(doc(db, "coachBook", "main"), { trainings: list, updatedAt: serverTimestamp() }, { merge: true });
-      $modal.close();
+      S.cbForm = null; render();
       toast(repeated.length ? `💾 Guardado (⚠️ ${repeated.length} repetido${repeated.length === 1 ? "" : "s"} en <30 días)` : "💾 Entreno guardado en el cuaderno");
       return;
     }
@@ -4276,11 +4291,11 @@ document.addEventListener("submit", async (e) => {
       if (idx >= 0) list[idx] = entry; else list.push(entry);
       if (isSim) {
         S.coachBookPreview.matches = list;
-        $modal.close(); render();
+        S.cbForm = null; render();
         return toast("🧪 Evaluación guardada en modo prueba (no toca el cuaderno real de Toni)");
       }
       await setDoc(doc(db, "coachBook", "main"), { matches: list, updatedAt: serverTimestamp() }, { merge: true });
-      $modal.close();
+      S.cbForm = null; render();
       return toast("💾 Seguimiento de partido guardado");
     }
     if (kind === "settings") {
