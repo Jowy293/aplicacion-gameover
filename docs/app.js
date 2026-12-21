@@ -11,17 +11,17 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=108";
+} from "./js/utils.js?v=109";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor,
   parseSpecialCount, replaceSpecialCount, recalcSpecialOdd, createOver365Engine,
-} from "./js/over365.js?v=108";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=108";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=108";
-import { fifaCardHtml, getPlayerProfile, computeFifaStats, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate, downloadTotwPosterPng, achievementsCardHtml } from "./js/profile.js?v=108";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=108";
-import { renderCoachBookView, coachTrainModalHtml, coachMatchModalHtml, buildDrillLastUsedMap } from "./js/coachbook.js?v=108";
-import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=108";
+} from "./js/over365.js?v=109";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=109";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=109";
+import { fifaCardHtml, getPlayerProfile, computeFifaStats, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate, downloadTotwPosterPng, achievementsCardHtml } from "./js/profile.js?v=109";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=109";
+import { renderCoachBookView, coachTrainModalHtml, coachMatchModalHtml, buildDrillLastUsedMap } from "./js/coachbook.js?v=109";
+import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=109";
 
 window.__gofcBooted = true;
 
@@ -155,7 +155,7 @@ const canReadCoachBook = () => {
   if (va) return va === "coach" || !!activeRoleDef()?.perms?.canReadCoachBook;
   return isHeadCoach() || !!me()?.perms?.canReadCoachBook || (Array.isArray(S.coachAccess?.readers) && S.coachAccess.readers.includes(S.me));
 };
-const canEditCoachBook = () => isHeadCoach() && !viewAsRole();
+const canEditCoachBook = () => isHeadCoach();
 const isCoach = () => isAdmin() || isHeadCoach() || isGkCoach() || hasPerm("canManageTactics");
 const canDo = (k, def = true) => {
   const va = activeRoleDef();
@@ -319,7 +319,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "108";
+const APP_VERSION = "109";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -884,7 +884,7 @@ function scorersTable() {
 function playerAvatarHtml(pid, cls = "sc-av") {
   const p = S.players.get(pid);
   const num = esc(p?.number ?? "");
-  return `<span class="${cls}"><img src="players/${esc(pid)}.jpg?v=108" alt="${esc(p?.name || "")}" loading="lazy" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}"><span class="sc-av-fb" style="display:none">${num}</span></span>`;
+  return `<span class="${cls}"><img src="players/${esc(pid)}.jpg?v=109" alt="${esc(p?.name || "")}" loading="lazy" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}"><span class="sc-av-fb" style="display:none">${num}</span></span>`;
 }
 function viewScorers() {
   const t = scorersTable();
@@ -899,7 +899,7 @@ function viewScorers() {
       return `<div class="pod p${i + 1}" data-act="player" data-id="${pid}">
         <div class="pod-medal">${medal}</div>
         <div class="pod-photo">
-          <img src="players/${esc(pid)}.jpg?v=108" alt="${esc(p?.name || "")}" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';}">
+          <img src="players/${esc(pid)}.jpg?v=109" alt="${esc(p?.name || "")}" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';}">
           <span class="pod-num bebas">#${esc(p?.number ?? "")}</span>
         </div>
         <div class="pod-name bebas">${esc(p?.name || "")}</div>
@@ -2163,7 +2163,10 @@ function syncCoachBookSubscription() {
   }
 }
 function coachBookCtx() {
-  return { S, sortedPlayers, isStaff, isHeadCoach, isAdmin, canEditCoachBook };
+  const effectiveBook = viewAsRole() === "coach"
+    ? (S.coachBookPreview ||= { trainings: [...(S.coachBook?.trainings || [])], matches: [...(S.coachBook?.matches || [])] })
+    : (S.coachBook || { trainings: [], matches: [] });
+  return { S: { ...S, coachBook: effectiveBook }, sortedPlayers, isStaff, isHeadCoach, isAdmin, canEditCoachBook };
 }
 function viewCoachBook() {
   if (!canReadCoachBook()) return `<div class="card empty">🔒 Este cuaderno es privado del entrenador.</div>`;
@@ -2198,7 +2201,7 @@ function viewGoalkeepers() {
       return `<div class="card gk-card" style="margin-bottom:10px">
         <div style="display:flex;gap:12px;align-items:center">
           <div class="gk-photo" data-act="player" data-id="${esc(p.id)}">
-            <img src="players/${esc(p.id)}.jpg?v=108" alt="${esc(p.name)}" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(p.id)}.webp';}">
+            <img src="players/${esc(p.id)}.jpg?v=109" alt="${esc(p.name)}" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(p.id)}.webp';}">
             <span class="pod-num bebas">#${esc(p.number)}</span>
           </div>
           <div style="flex:1;min-width:0">
@@ -3753,6 +3756,12 @@ document.addEventListener("click", async (e) => {
       case "cb-train-del": {
         if (!canEditCoachBook()) return;
         if (!(await confirmBox("¿Borrar este entreno del cuaderno?", "Se eliminará del historial de 30 días."))) return;
+        if (viewAsRole() === "coach") {
+          const prev = S.coachBookPreview ||= { trainings: [], matches: [] };
+          prev.trainings = (prev.trainings || []).filter((x) => x.id !== id);
+          render();
+          return toast("🧪 Borrado en vista previa");
+        }
         const list = (S.coachBook?.trainings || []).filter((x) => x.id !== id);
         await setDoc(doc(db, "coachBook", "main"), { trainings: list, updatedAt: serverTimestamp() }, { merge: true });
         return toast("Entreno borrado del cuaderno");
@@ -3763,6 +3772,12 @@ document.addEventListener("click", async (e) => {
       case "cb-match-del": {
         if (!canEditCoachBook()) return;
         if (!(await confirmBox("¿Borrar esta evaluación de partido?", "Se eliminará del cuaderno privado."))) return;
+        if (viewAsRole() === "coach") {
+          const prev = S.coachBookPreview ||= { trainings: [], matches: [] };
+          prev.matches = (prev.matches || []).filter((x) => x.id !== id);
+          render();
+          return toast("🧪 Borrado en vista previa");
+        }
         const list = (S.coachBook?.matches || []).filter((x) => x.id !== id);
         await setDoc(doc(db, "coachBook", "main"), { matches: list, updatedAt: serverTimestamp() }, { merge: true });
         return toast("Evaluación borrada del cuaderno");
@@ -4216,7 +4231,9 @@ document.addEventListener("submit", async (e) => {
       const plays = fd.getAll("plays");
       const drills = String(fd.get("drills") || "").split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
       const notes = String(fd.get("notes") || "").trim().slice(0, 600);
-      const list = [...(S.coachBook?.trainings || [])];
+      const isSim = viewAsRole() === "coach";
+      const srcBook = isSim ? (S.coachBookPreview ||= { trainings: [], matches: [] }) : (S.coachBook || { trainings: [], matches: [] });
+      const list = [...(srcBook.trainings || [])];
       const eid = form.dataset.id || `cbt-${Date.now()}`;
       const others = list.filter((x) => x.id !== eid);
       const dMap = buildDrillLastUsedMap(others);
@@ -4227,6 +4244,11 @@ document.addEventListener("submit", async (e) => {
       const entry = { id: eid, date, attendees, plays, drills, notes, updatedAt: new Date().toISOString() };
       const idx = list.findIndex((x) => x.id === eid);
       if (idx >= 0) list[idx] = entry; else list.push(entry);
+      if (isSim) {
+        S.coachBookPreview.trainings = list;
+        $modal.close(); render();
+        return toast(repeated.length ? `🧪 Prueba guardada (⚠️ ${repeated.length} repetido en <30d)` : "🧪 Guardado en modo prueba (no toca el cuaderno real de Toni)");
+      }
       await setDoc(doc(db, "coachBook", "main"), { trainings: list, updatedAt: serverTimestamp() }, { merge: true });
       $modal.close();
       toast(repeated.length ? `💾 Guardado (⚠️ ${repeated.length} repetido${repeated.length === 1 ? "" : "s"} en <30 días)` : "💾 Entreno guardado en el cuaderno");
@@ -4245,11 +4267,18 @@ document.addEventListener("submit", async (e) => {
       }
       const mDate = mObj ? toDate(mObj.date) : null;
       const dateIso = mDate ? `${mDate.getFullYear()}-${String(mDate.getMonth() + 1).padStart(2, "0")}-${String(mDate.getDate()).padStart(2, "0")}` : new Date().toISOString().slice(0, 10);
-      const list = [...(S.coachBook?.matches || [])];
+      const isSim = viewAsRole() === "coach";
+      const srcBook = isSim ? (S.coachBookPreview ||= { trainings: [], matches: [] }) : (S.coachBook || { trainings: [], matches: [] });
+      const list = [...(srcBook.matches || [])];
       const eid = form.dataset.id || `cbm-${matchId || Date.now()}`;
       const entry = { id: eid, matchId, date: dateIso, title: mObj ? `${mObj.jornada ? "J" + mObj.jornada + " · " : ""}${mObj.rival}` : "Partido", plan, status, notes, updatedAt: new Date().toISOString() };
       const idx = list.findIndex((x) => x.id === eid);
       if (idx >= 0) list[idx] = entry; else list.push(entry);
+      if (isSim) {
+        S.coachBookPreview.matches = list;
+        $modal.close(); render();
+        return toast("🧪 Evaluación guardada en modo prueba (no toca el cuaderno real de Toni)");
+      }
       await setDoc(doc(db, "coachBook", "main"), { matches: list, updatedAt: serverTimestamp() }, { merge: true });
       $modal.close();
       return toast("💾 Seguimiento de partido guardado");
