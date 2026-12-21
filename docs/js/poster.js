@@ -8,7 +8,7 @@
 //   - champions: 🌌 Noche de Champions (5 jugadores en abanico + broadcast)
 //   - squad:     👥 Convocatoria 8 (8 jugadores en 4x2)
 // =====================================================================
-import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=103";
+import { esc, toDate, fmtDay, fmtTime, cap, slug } from "./utils.js?v=104";
 
 export const POST_SCENES = {
   win: [
@@ -1145,8 +1145,8 @@ export async function renderPosterCanvas(canvas, ctxApp) {
   if (st.style === "arena") {
     // ======================== 1. DK VS MASCOTA (COLISEO DE FUEGO) ========================
     const customImg = st.customBg ? await loadImg(st.customBg) : null;
-    const arenaSpecific = !customImg ? await loadImg(`posters/arena-${rivalSlug}.jpg?v=103`) : null;
-    const arenaGeneric = !customImg && !arenaSpecific ? await loadImg("posters/arena-dk.jpg?v=103") : null;
+    const arenaSpecific = !customImg ? await loadImg(`posters/arena-${rivalSlug}.jpg?v=104`) : null;
+    const arenaGeneric = !customImg && !arenaSpecific ? await loadImg("posters/arena-dk.jpg?v=104") : null;
     const bgImg = customImg || arenaSpecific || arenaGeneric;
 
     if (bgImg) {

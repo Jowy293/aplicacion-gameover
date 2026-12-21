@@ -11,16 +11,16 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=103";
+} from "./js/utils.js?v=104";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor,
   parseSpecialCount, replaceSpecialCount, recalcSpecialOdd, createOver365Engine,
-} from "./js/over365.js?v=103";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=103";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=103";
-import { fifaCardHtml, getPlayerProfile, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate, downloadTotwPosterPng, achievementsCardHtml } from "./js/profile.js?v=103";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=103";
-import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=103";
+} from "./js/over365.js?v=104";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=104";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=104";
+import { fifaCardHtml, getPlayerProfile, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate, downloadTotwPosterPng, achievementsCardHtml } from "./js/profile.js?v=104";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=104";
+import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=104";
 
 window.__gofcBooted = true;
 
@@ -278,7 +278,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "103";
+const APP_VERSION = "104";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -828,7 +828,7 @@ function scorersTable() {
 function playerAvatarHtml(pid, cls = "sc-av") {
   const p = S.players.get(pid);
   const num = esc(p?.number ?? "");
-  return `<span class="${cls}"><img src="players/${esc(pid)}.jpg?v=103" alt="${esc(p?.name || "")}" loading="lazy" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}"><span class="sc-av-fb" style="display:none">${num}</span></span>`;
+  return `<span class="${cls}"><img src="players/${esc(pid)}.jpg?v=104" alt="${esc(p?.name || "")}" loading="lazy" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}"><span class="sc-av-fb" style="display:none">${num}</span></span>`;
 }
 function viewScorers() {
   const t = scorersTable();
@@ -843,7 +843,7 @@ function viewScorers() {
       return `<div class="pod p${i + 1}" data-act="player" data-id="${pid}">
         <div class="pod-medal">${medal}</div>
         <div class="pod-photo">
-          <img src="players/${esc(pid)}.jpg?v=103" alt="${esc(p?.name || "")}" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';}">
+          <img src="players/${esc(pid)}.jpg?v=104" alt="${esc(p?.name || "")}" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';}">
           <span class="pod-num bebas">#${esc(p?.number ?? "")}</span>
         </div>
         <div class="pod-name bebas">${esc(p?.name || "")}</div>
@@ -4046,7 +4046,43 @@ document.addEventListener("submit", async (e) => {
         tUpd++;
       }
       if (mUpd || tUpd) await batch.commit();
-      const extra = [mUpd ? `${mUpd} ${mUpd === 1 ? "partido" : "partidos"}` : "", tUpd ? `${tUpd} ${tUpd === 1 ? "entreno" : "entrenos"}` : ""].filter(Boolean).join(" y ");
+
+      // Si hoy ya toca tener abierta la encuesta del entreno (lunes >= hora apertura, martes, o miércoles antes cierre) y no hay ninguno esta semana, abrirla al instante
+      let autoOpened = false;
+      if (newCfg.trainingAuto) {
+        const nowD = new Date();
+        const dow = nowD.getDay(); // 1=lun, 2=mar, 3=mié
+        const hr = nowD.getHours();
+        const shouldOpen = (dow === 1 && hr >= newCfg.trainingOpenHour) || dow === 2 || (dow === 3 && hr < newCfg.trainingDeadlineHour);
+        if (shouldOpen) {
+          const daysToWed = dow === 3 ? 0 : ((3 - dow + 7) % 7 || 7);
+          const wed = new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate() + daysToWed);
+          const isoWed = `${wed.getFullYear()}-${String(wed.getMonth() + 1).padStart(2, "0")}-${String(wed.getDate()).padStart(2, "0")}`;
+          const hasThisWeek = S.trainings.some((t) => {
+            const td = toDate(t.date);
+            return td && Math.abs(td.getTime() - wed.getTime()) < 4 * 86400000;
+          });
+          if (!hasThisWeek) {
+            const [hh, mm] = (newCfg.trainingTime || "20:00").split(":").map((x) => Number(x) || 0);
+            const start = new Date(wed.getFullYear(), wed.getMonth(), wed.getDate(), hh, mm, 0, 0);
+            const dlRaw = new Date(wed.getFullYear(), wed.getMonth(), wed.getDate(), newCfg.trainingDeadlineHour, 0, 0, 0);
+            const finalDl = dlRaw > start ? start : dlRaw;
+            await setDoc(doc(db, "trainings", `t-${isoWed}`), {
+              date: Timestamp.fromDate(start),
+              time: `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`,
+              place: newCfg.trainingPlace || "",
+              note: "",
+              pollDeadline: Timestamp.fromDate(finalDl),
+              votes: {},
+              notified: true,
+              source: "auto",
+            }, { merge: true });
+            await setDoc(doc(db, "config", "app"), { lastAutoTraining: isoWed }, { merge: true });
+            autoOpened = true;
+          }
+        }
+      }
+      const extra = [mUpd ? `${mUpd} ${mUpd === 1 ? "partido" : "partidos"}` : "", tUpd ? `${tUpd} ${tUpd === 1 ? "entreno" : "entrenos"}` : "", autoOpened ? "encuesta de entreno abierta ya" : ""].filter(Boolean).join(" · ");
       toast(extra ? `✅ Ajustes guardados · ${extra} actualizados` : "✅ Ajustes guardados");
     }
     if ($modal.open) $modal.close();

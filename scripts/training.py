@@ -33,6 +33,13 @@ def main(force=False):
     if ref.get().exists:
         print("La encuesta de este entreno ya existe.")
         return
+    # Protección misma semana: si el admin ya creó manualmente cualquier entreno en esta semana (±3 días), no duplicar
+    if not force:
+        for tdoc in db.collection("trainings").stream():
+            td = (tdoc.to_dict() or {}).get("date")
+            if td and abs((td.astimezone(TZ).date() - day).days) <= 3:
+                print(f"Ya existe un entreno manual esta semana ({tdoc.id}): no se duplica.")
+                return
     if not force and cfg.get("lastAutoTraining") == day.isoformat():
         print("La encuesta de esta semana ya se creó (y el admin la borró): no se vuelve a crear.")
         return

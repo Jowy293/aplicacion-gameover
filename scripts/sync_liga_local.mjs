@@ -619,6 +619,13 @@ async function main() {
   const forced = syncReq?.status === "pending";
 
   if (autoMode && !forced) {
+    // Comprobar apertura automática de entreno cada minuto en lun/mar/mié según la hora configurada
+    const pNow = madridParts(new Date());
+    if (pNow.dow >= 1 && pNow.dow <= 3) {
+      const cfgQuickSnap = await db.collection("config").doc("app").get();
+      const cfgQuick = cfgQuickSnap.exists ? cfgQuickSnap.data() : {};
+      await ensureAutoTraining(db, messaging, cfgQuick);
+    }
     const clasSnap = await db.collection("config").doc("clasificacion").get();
     const lastUpd = clasSnap.exists && clasSnap.data()?.updatedAt?.toDate ? clasSnap.data().updatedAt.toDate() : null;
     if (lastUpd && (Date.now() - lastUpd.getTime()) < 29 * 60_000) {
@@ -1003,6 +1010,12 @@ async function ensureAutoTraining(db, messaging, cfg) {
   const ref = db.collection("trainings").doc(`t-${isoDay}`);
   if ((await ref.get()).exists) return;
   if (cfg.lastAutoTraining === isoDay) return;
+  // Protección misma semana: si el admin ya creó un entreno manualmente esta semana (±3 días), no duplicar
+  const allT = await db.collection("trainings").get();
+  for (const td of allT.docs) {
+    const dt = td.data()?.date?.toDate ? td.data().date.toDate() : null;
+    if (dt && Math.abs(dt.getTime() - wedUtc.getTime()) < 4 * 86400000) return;
+  }
 
   const [hh, mm] = String(cfg.trainingTime || "20:00").split(":").map((x) => Number(x) || 0);
   const start = madridDate(wy, wm, wd, hh, mm);
