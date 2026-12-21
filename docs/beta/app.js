@@ -11,16 +11,17 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=104";
+} from "./js/utils.js?v=107";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor,
   parseSpecialCount, replaceSpecialCount, recalcSpecialOdd, createOver365Engine,
-} from "./js/over365.js?v=104";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=104";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=104";
-import { fifaCardHtml, getPlayerProfile, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate, downloadTotwPosterPng, achievementsCardHtml } from "./js/profile.js?v=104";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=104";
-import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=104";
+} from "./js/over365.js?v=107";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=107";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=107";
+import { fifaCardHtml, getPlayerProfile, computeFifaStats, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate, downloadTotwPosterPng, achievementsCardHtml } from "./js/profile.js?v=107";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=107";
+import { renderCoachBookView, coachTrainModalHtml, coachMatchModalHtml, buildDrillLastUsedMap } from "./js/coachbook.js?v=107";
+import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=107";
 
 window.__gofcBooted = true;
 
@@ -40,7 +41,7 @@ const db = getFirestore(fb);
 const S = {
   uid: null, email: null, isAnon: true, me: null, players: new Map(), matches: [], trainings: [],
   cfg: { pollWeekday: 3, pollHour: 20, trainingTime: "20:00", trainingOpenHour: 21, trainingPlace: "", trainingAuto: true },
-  loaded: {}, entered: false, albums: {}, photos: new Map(), fullCache: new Map(), fines: [], fineTypes: null, clas: null, betCustom: null, syncReq: null, tacticsDoc: null, tacticsBoard: null, rolesDoc: null, permSub: "groups", ratings: new Map(), myKeys: {}, preds: new Map(), tab: "partidos", adminTab: "partidos", unsub: [], swReg: null,
+  loaded: {}, entered: false, albums: {}, photos: new Map(), fullCache: new Map(), fines: [], fineTypes: null, clas: null, betCustom: null, syncReq: null, tacticsDoc: null, tacticsBoard: null, rolesDoc: null, coachBook: null, coachAccess: null, coachSub: "entrenos", tacticsSub: null, cbShowReaders: false, coachUnsub: null, viewAs: null, permSub: "groups", ratings: new Map(), myKeys: {}, preds: new Map(), tab: "partidos", adminTab: "partidos", unsub: [], swReg: null,
 };
 
 // ---------- utilidades (importadas desde ./js/utils.js) ----------
@@ -134,16 +135,47 @@ const ALL_TABS = [
   ["fotos", "📷 Fotos"],
   ["clasif", "🏆 Clasificación"],
   ["tacticas", "📋 Tácticas"],
+  ["porteros", "🧤 Porteros"],
   ["multas", "🐷 Multas"],
 ];
 const me = () => S.players.get(S.me);
-const isAdmin = () => hasRole(me(), "admin");
-const hasPerm = (k) => isAdmin() || !!me()?.perms?.[k];
-const isCoach = () => isAdmin() || hasRole(me(), "coach") || hasRole(me(), "goalkeeper_coach") || ["Entrenador", "Entrenador de porteros"].includes(me()?.position) || hasPerm("canManageTactics");
-const canDo = (k, def = true) => isAdmin() ? true : (me()?.perms?.[k] !== undefined ? !!me().perms[k] : def);
+const isRealAdmin = () => hasRole(me(), "admin");
+const viewAsRole = () => (isRealAdmin() && S.viewAs) ? S.viewAs : null;
+const activeRoleDef = () => viewAsRole() ? (getAllRoles()[viewAsRole()] || ROLE_PRESETS.player) : null;
+const isAdmin = () => viewAsRole() ? viewAsRole() === "admin" : isRealAdmin();
+const hasPerm = (k) => {
+  const va = activeRoleDef();
+  if (va) return viewAsRole() === "admin" || !!va.perms?.[k];
+  return isAdmin() || !!me()?.perms?.[k];
+};
+const isHeadCoach = () => viewAsRole() ? viewAsRole() === "coach" : (S.me === "toni-dt" || hasRole(me(), "coach") || me()?.position === "Entrenador");
+const isGkCoach = () => viewAsRole() ? viewAsRole() === "goalkeeper_coach" : (hasRole(me(), "goalkeeper_coach") || me()?.position === "Entrenador de porteros");
+const canReadCoachBook = () => {
+  const va = viewAsRole();
+  if (va) return va === "coach" || !!activeRoleDef()?.perms?.canReadCoachBook;
+  return isHeadCoach() || !!me()?.perms?.canReadCoachBook || (Array.isArray(S.coachAccess?.readers) && S.coachAccess.readers.includes(S.me));
+};
+const canEditCoachBook = () => isHeadCoach() && !viewAsRole();
+const isCoach = () => isAdmin() || isHeadCoach() || isGkCoach() || hasPerm("canManageTactics");
+const canDo = (k, def = true) => {
+  const va = activeRoleDef();
+  if (va) return viewAsRole() === "admin" ? true : (va.perms?.[k] !== undefined ? !!va.perms[k] : def);
+  return isAdmin() ? true : (me()?.perms?.[k] !== undefined ? !!me().perms[k] : def);
+};
 const canSeeTab = (tab) => {
+  if (tab === "cuaderno") return canReadCoachBook();
+  const va = viewAsRole();
+  if (va) {
+    if (va === "admin") return true;
+    if (["mas", "perfil"].includes(tab)) return true;
+    if (tab === "porteros") return va === "goalkeeper_coach" || va === "coach" || (activeRoleDef()?.tabs || []).includes("porteros");
+    if (tab === "tacticas") return va === "coach" || va === "goalkeeper_coach" || (activeRoleDef()?.tabs || []).includes("tacticas");
+    const list = activeRoleDef()?.tabs || [];
+    return list.includes(tab);
+  }
   if (isAdmin()) return true;
   if (["mas", "perfil"].includes(tab)) return true;
+  if (tab === "porteros") return isGkCoach() || isHeadCoach() || (Array.isArray(me()?.allowedTabs) && me().allowedTabs.includes("porteros"));
   if (tab === "tacticas") {
     if (isCoach()) return true;
     const list = me()?.allowedTabs;
@@ -152,6 +184,12 @@ const canSeeTab = (tab) => {
   const list = me()?.allowedTabs;
   return !Array.isArray(list) || !list.length || list.includes(tab);
 };
+function defaultTabForRole(rk) {
+  if (rk === "coach") return "cuaderno";
+  if (rk === "goalkeeper_coach") return "porteros";
+  if (rk === "photographer") return "fotos";
+  return "partidos";
+}
 // Staff = no juegan (entrenador, entrenador de porteros, fotógrafo e invitado): si además es jugador o portero, sigue jugando
 const STAFF = ["Entrenador", "Entrenador de porteros", "Fotógrafo", "Invitado"];
 const isStaff = (p) => {
@@ -160,7 +198,7 @@ const isStaff = (p) => {
   if (hasRole(p, "admin") && !STAFF.includes(p.position)) return false;
   return STAFF.includes(p.position) || hasRole(p, "coach") || hasRole(p, "goalkeeper_coach") || hasRole(p, "photographer") || hasRole(p, "guest");
 };
-const isPhotographer = () => me()?.position === "Fotógrafo" || hasRole(me(), "photographer") || hasPerm("canUploadPhotos");
+const isPhotographer = () => viewAsRole() ? viewAsRole() === "photographer" : (me()?.position === "Fotógrafo" || hasRole(me(), "photographer") || hasPerm("canUploadPhotos"));
 const sortedPlayers = () => [...S.players.values()].sort((a, b) =>
   isStaff(a) - isStaff(b) || (a.position === "Fotógrafo") - (b.position === "Fotógrafo") || (parseInt(a.number) || 999) - (parseInt(b.number) || 999));
 
@@ -244,6 +282,8 @@ onAuthStateChanged(auth, async (user) => {
   // Limpiar suscripciones anteriores si se cambia de cuenta
   S.unsub.forEach((u) => { try { u(); } catch (_) {} });
   S.unsub = [];
+  if (S.coachUnsub) { try { S.coachUnsub(); } catch (_) {} S.coachUnsub = null; }
+  S.coachBook = null;
   started = false;
   S.uid = user.uid;
   S.email = user.email || null;
@@ -257,6 +297,7 @@ onAuthStateChanged(auth, async (user) => {
   S.unsub.push(onSnapshot(collection(db, "players"), (snap) => {
     S.players = new Map(snap.docs.map((d) => [d.id, { id: d.id, ...d.data() }]));
     S.loaded.players = true;
+    syncCoachBookSubscription();
     if (!S.players.size) $app.innerHTML = `<div class="card empty">Todavía no hay jugadores. El administrador debe ejecutar el paso “Inicializar” de la guía.</div>`;
     route();
   }, (e) => fatal(e.message)));
@@ -278,7 +319,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "104";
+const APP_VERSION = "107";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -517,6 +558,11 @@ function startMain() {
   S.unsub.push(onSnapshot(doc(db, "config", "sync_request"), (s) => { S.syncReq = s.exists() ? s.data() : null; render(); }));
   S.unsub.push(onSnapshot(doc(db, "config", "tactics"), (s) => { S.tacticsDoc = s.exists() ? s.data() : null; render(); }));
   S.unsub.push(onSnapshot(doc(db, "config", "roles"), (s) => { S.rolesDoc = s.exists() ? s.data() : null; render(); }));
+  S.unsub.push(onSnapshot(doc(db, "config", "coach_book_access"), (s) => {
+    S.coachAccess = s.exists() ? s.data() : { readers: [] };
+    syncCoachBookSubscription();
+    render();
+  }));
   // Valoraciones ANÓNIMAS: matches/{partido}/ratings/{código aleatorio}. Solo mi móvil sabe cuál es mi código
   // (users/{uid}.ratingKeys, que solo puede leer el propio usuario).
   S.unsub.push(onSnapshot(doc(db, "users", S.uid), (s) => { S.myKeys = s.data()?.ratingKeys || {}; render(); refreshMatchModal(); }));
@@ -573,7 +619,7 @@ function startMain() {
 }
 
 function renderTabs() {
-  const all = [["partidos", "⚽", "Partidos"], ["entrenos", "🏃", "Entrenos"], ["fantasy", "🎯", "Fantasy"], ["tacticas", "📋", "Tácticas"], ["fotos", "📷", "Fotos"], ["clasif", "🏆", "Clasif."], ["mas", "☰", "Más"]];
+  const all = [["partidos", "⚽", "Partidos"], ["entrenos", "🏃", "Entrenos"], ["cuaderno", "📓", "Cuaderno"], ["porteros", "🧤", "Porteros"], ["fantasy", "🎯", "Fantasy"], ["tacticas", "📋", "Tácticas"], ["fotos", "📷", "Fotos"], ["clasif", "🏆", "Clasif."], ["mas", "☰", "Más"]];
   const tabs = all.filter(([k]) => k === "mas" || canSeeTab(k));
   const inMore = ["mas", "perfil", "multas", "admin"].includes(S.tab);
   $tabs.classList.remove("hidden");
@@ -626,15 +672,25 @@ function paint() {
   }
   if (S.tab === "admin" && !isAdmin()) S.tab = "partidos";
   if (!canSeeTab(S.tab)) {
-    const first = ["partidos", "entrenos", "fantasy", "fotos", "clasif", "mas"].find((t) => canSeeTab(t));
+    const first = ["cuaderno", "porteros", "fotos", "partidos", "entrenos", "fantasy", "tacticas", "clasif", "mas"].find((t) => canSeeTab(t));
     S.tab = first || "mas";
   }
   renderTabs();
-  const views = { partidos: viewMatches, entrenos: viewTrainings, fantasy: viewFantasy, tacticas: viewTactics, fotos: viewPhotos, clasif: viewClas, mas: viewMore, perfil: viewProfile, multas: viewFines, admin: viewAdmin };
+  const views = { partidos: viewMatches, entrenos: viewTrainings, cuaderno: viewCoachBook, porteros: viewGoalkeepers, fantasy: viewFantasy, tacticas: viewTactics, fotos: viewPhotos, clasif: viewClas, mas: viewMore, perfil: viewProfile, multas: viewFines, admin: viewAdmin };
   const ready = S.loaded.matches && S.loaded.players;
   const betaBanner = IS_BETA ? `<div class="beta-bar"><span>🧪 <b>ENTORNO BETA</b> · v${APP_VERSION} (solo pruebas)</span><a class="btn sm" href="../">Salir a oficial</a></div>` : "";
-  const viewKey = `${S.tab}|${S.matchTab || "go"}|${S.clasTab || "liga"}|${S.fxTab || "quinteto"}|${S.adminTab || ""}|${S.albumOpen || ""}|${S.leagueJornada || ""}`;
-  morph($app, betaBanner + (ready ? views[S.tab]() : skeletonView()));
+  const va = viewAsRole();
+  const viewAsBanner = va ? `<div class="viewas-bar">
+    <span>👁️ <b>Viendo como:</b> ${esc(roleLabel(va))}</span>
+    <div style="display:flex;gap:6px;align-items:center">
+      <select data-view-as style="width:auto;padding:4px 8px;font-size:12px">
+        ${Object.values(getAllRoles()).map((r) => `<option value="${esc(r.key)}" ${va === r.key ? "selected" : ""}>${esc(r.label)}</option>`).join("")}
+      </select>
+      <button type="button" class="btn sm" data-act="view-as-clear">✕ Salir</button>
+    </div>
+  </div>` : "";
+  const viewKey = `${S.tab}|${va || ""}|${S.matchTab || "go"}|${S.clasTab || "liga"}|${S.fxTab || "quinteto"}|${S.adminTab || ""}|${S.albumOpen || ""}|${S.leagueJornada || ""}`;
+  morph($app, betaBanner + viewAsBanner + (ready ? views[S.tab]() : skeletonView()));
   if (ready && S.tab === "tacticas") bindTacticsBoard({ S, render });
   if (ready && S.tab === "admin" && S.adminTab === "carteles") {
     const cv = document.getElementById("posterCanvas");
@@ -828,7 +884,7 @@ function scorersTable() {
 function playerAvatarHtml(pid, cls = "sc-av") {
   const p = S.players.get(pid);
   const num = esc(p?.number ?? "");
-  return `<span class="${cls}"><img src="players/${esc(pid)}.jpg?v=104" alt="${esc(p?.name || "")}" loading="lazy" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}"><span class="sc-av-fb" style="display:none">${num}</span></span>`;
+  return `<span class="${cls}"><img src="players/${esc(pid)}.jpg?v=107" alt="${esc(p?.name || "")}" loading="lazy" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}"><span class="sc-av-fb" style="display:none">${num}</span></span>`;
 }
 function viewScorers() {
   const t = scorersTable();
@@ -843,7 +899,7 @@ function viewScorers() {
       return `<div class="pod p${i + 1}" data-act="player" data-id="${pid}">
         <div class="pod-medal">${medal}</div>
         <div class="pod-photo">
-          <img src="players/${esc(pid)}.jpg?v=104" alt="${esc(p?.name || "")}" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';}">
+          <img src="players/${esc(pid)}.jpg?v=107" alt="${esc(p?.name || "")}" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';}">
           <span class="pod-num bebas">#${esc(p?.number ?? "")}</span>
         </div>
         <div class="pod-name bebas">${esc(p?.name || "")}</div>
@@ -2094,6 +2150,76 @@ async function saveCards(form) {
 // =====================================================================
 //  MÁS (perfil, multas, administración)
 // =====================================================================
+function syncCoachBookSubscription() {
+  if (canReadCoachBook()) {
+    if (!S.coachUnsub) {
+      S.coachUnsub = onSnapshot(doc(db, "coachBook", "main"), (s) => {
+        S.coachBook = s.exists() ? s.data() : { trainings: [], matches: [] };
+        render();
+      }, () => { S.coachBook = null; });
+    }
+  } else if (S.coachUnsub) {
+    S.coachUnsub(); S.coachUnsub = null; S.coachBook = null;
+  }
+}
+function coachBookCtx() {
+  return { S, sortedPlayers, isStaff, isHeadCoach, isAdmin, canEditCoachBook };
+}
+function viewCoachBook() {
+  if (!canReadCoachBook()) return `<div class="card empty">🔒 Este cuaderno es privado del entrenador.</div>`;
+  const previewNotice = viewAsRole() ? `<div class="banner" style="margin-bottom:10px;border-color:rgba(56,189,248,.5);background:rgba(56,189,248,.12)">👁️ <span><b>Modo vista previa del Entrenador:</b> así ve Toni su Cuaderno Privado.${!S.coachBook ? " (Sus notas privadas reales permanecen ocultas salvo que te dé permiso de lectura)." : ""}</span></div>` : "";
+  return previewNotice + renderCoachBookView(coachBookCtx());
+}
+function viewGoalkeepers() {
+  const gks = sortedPlayers().filter((p) => !isStaff(p) && (p.position === "Portero" || hasRole(p, "goalkeeper") || ["sinuhe-11", "llorens-19"].includes(p.id)));
+  const played = S.matches.filter(resultOf);
+  const nxM = nextMatch();
+  const nxT = S.trainings.find((t) => !t.suspended && toDate(t.pollDeadline) > new Date());
+  const closedT = S.trainings.filter((t) => !t.suspended && toDate(t.pollDeadline) && toDate(t.pollDeadline) < new Date());
+  const voteTag = (v) => v === "si" ? `<span class="tag ok">✅ Voy</span>` : v === "tarde" ? `<span class="tag gold">⏰ Tarde</span>` : v === "duda" ? `<span class="tag" style="color:#38bdf8">❓ Duda</span>` : v === "no" ? `<span class="tag ko">❌ No voy</span>` : `<span class="tag">⏳ Sin votar</span>`;
+
+  return `<div class="section-title"><h2>🧤 Zona Porteros</h2><span class="muted small">Seguimiento de portería</span></div>
+    <div class="card hero" style="margin-bottom:10px">
+      <div class="row-between">
+        <div>
+          <h3 style="margin:0">🧤 Panel Entrenador de Porteros</h3>
+          <div class="muted small" style="margin-top:2px">Estadísticas, disponibilidad para el próximo partido/entreno y media FIFA de los porteros.</div>
+        </div>
+        <span class="tag gold">${gks.length} porteros</span>
+      </div>
+      ${nxM ? `<div class="lab-meta" style="margin-top:10px"><div>⚽ <b>Próximo partido:</b> ${nxM.isHome !== false ? "vs" : "@"} ${esc(nxM.rival)} ${toDate(nxM.date) ? `(${fmtShort(toDate(nxM.date))}${nxM.timeKnown ? " " + fmtTime(toDate(nxM.date)) : ""})` : ""}</div></div>` : ""}
+    </div>
+    ${gks.map((p) => {
+      const f = computeFifaStats(profileCtx(), p.id);
+      const myM = played.filter((m) => (m.actaPlayers?.length ? m.actaPlayers.includes(p.id) : m.votes?.[p.id] === "si"));
+      const gcTot = myM.reduce((a, m) => a + (+m.golesRival || 0), 0);
+      const gcAvg = myM.length ? (gcTot / myM.length).toFixed(1) : "—";
+      const tYes = closedT.filter((t) => t.votes?.[p.id] === "si").length;
+      return `<div class="card gk-card" style="margin-bottom:10px">
+        <div style="display:flex;gap:12px;align-items:center">
+          <div class="gk-photo" data-act="player" data-id="${esc(p.id)}">
+            <img src="players/${esc(p.id)}.jpg?v=107" alt="${esc(p.name)}" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(p.id)}.webp';}">
+            <span class="pod-num bebas">#${esc(p.number)}</span>
+          </div>
+          <div style="flex:1;min-width:0">
+            <div class="row-between">
+              <b style="font-size:17px">${esc(p.name)}</b>
+              <span class="tag gold bebas" style="font-size:16px">OVR ${f?.ovr ?? "—"}</span>
+            </div>
+            <div class="muted small" style="margin:2px 0 6px">${myM.length} partidos · ${gcAvg} GC/part. · 🏃 ${tYes}/${closedT.length} entrenos</div>
+            <div class="cb-chips">
+              ${(f?.stats || []).map(([k, v]) => `<span class="cb-tag"><b style="color:var(--gold)">${v}</b> ${k}</span>`).join("")}
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:8px;border-top:1px dashed var(--card-b);align-items:center">
+          ${nxM ? `<span class="muted small">Partido:</span> ${voteTag(nxM.votes?.[p.id])}` : ""}
+          ${nxT ? `<span class="muted small" style="margin-left:6px">Entreno:</span> ${voteTag(nxT.votes?.[p.id])}` : ""}
+          <button type="button" class="btn sm" style="margin-left:auto" data-act="player" data-id="${esc(p.id)}">Ver carta FIFA ›</button>
+        </div>
+      </div>`;
+    }).join("") || `<div class="card empty">No hay porteros asignados todavía.</div>`}`;
+}
 function viewTactics() {
   return renderTacticsView({ S, sortedPlayers, isStaff, canEdit: isCoach() });
 }
@@ -2102,11 +2228,27 @@ function viewMore() {
   const p = me();
   const pend = finesOf(S.me).filter((f) => !f.paid).reduce((a, f) => a + (+f.price || 0), 0);
   const item = (tab, ic, title, sub) => `<div class="card more-item" data-act="tab" data-tab="${tab}"><span class="mi-ic">${ic}</span><div><b>${title}</b><div class="muted small">${sub}</div></div><span class="mi-go">›</span></div>`;
+  const roles = getAllRoles();
+  const curVa = viewAsRole();
+  const viewAsCard = isRealAdmin() ? `<div class="card" style="margin-bottom:10px;border-color:rgba(56,189,248,.4)">
+    <div class="row-between" style="margin-bottom:6px">
+      <h3 style="margin:0">👁️ Ver app como otro rol</h3>
+      ${curVa ? `<button type="button" class="btn sm primary" data-act="view-as-clear">Volver a Admin</button>` : `<span class="tag">Solo admins</span>`}
+    </div>
+    <p class="muted small" style="margin:0 0 8px">Comprueba exactamente qué barra, pestañas y pantallas ve cada perfil del club:</p>
+    <div class="perm-chips">
+      <button type="button" class="perm-chip ${!curVa ? "on" : ""}" data-act="view-as-clear">${!curVa ? "✓ " : ""}👑 Admin (normal)</button>
+      ${Object.values(roles).filter((r) => r.key !== "admin").map((r) => `<button type="button" class="perm-chip ${curVa === r.key ? "on" : ""}" data-act="view-as" data-k="${esc(r.key)}">${curVa === r.key ? "✓ " : ""}${esc(r.label)}</button>`).join("")}
+    </div>
+  </div>` : "";
   return `<div class="section-title"><h2>Más</h2></div>
-    <div data-act="tab" data-tab="multas" class="piggy-link">${piggyBank()}</div>
+    ${viewAsCard}
+    ${canSeeTab("multas") ? `<div data-act="tab" data-tab="multas" class="piggy-link">${piggyBank()}</div>` : ""}
     ${item("perfil", "👕", "Mi perfil", `${esc(p.fullName || p.name)} · ${isStaff(p) ? esc(p.position) : "Dorsal " + esc(p.number)}`)}
+    ${canSeeTab("cuaderno") ? item("cuaderno", "📓", "Cuaderno del Míster", "Historial de entrenos (30 días), jugadas y vestuario") : ""}
+    ${canSeeTab("porteros") ? item("porteros", "🧤", "Zona Porteros", "Estadísticas, disponibilidad y cartas de portería") : ""}
     ${canSeeTab("tacticas") ? item("tacticas", "📋", "Pizarra Táctica", "Campo, jugadores, balón, flechas y jugadas guardadas") : ""}
-    ${item("multas", "🐷", "Multas y hucha de la cena", `Hucha: ${money(S.fines.reduce((a, f) => a + (+f.price || 0), 0))} · ${pend ? `debes ${money(pend)}` : "estás al día 👍"}`)}
+    ${canSeeTab("multas") ? item("multas", "🐷", "Multas y hucha de la cena", `Hucha: ${money(S.fines.reduce((a, f) => a + (+f.price || 0), 0))} · ${pend ? `debes ${money(pend)}` : "estás al día 👍"}`) : ""}
     ${isAdmin() ? item("admin", "🛠️", "Administración", "Partidos, Fantasy, entrenos, jugadores, ajustes") : ""}`;
 }
 const backToMore = () => `<button class="btn sm ghost" style="margin-top:10px" data-act="tab" data-tab="mas">‹ Más</button>`;
@@ -2135,8 +2277,20 @@ function viewPhotos() {
   if (S.albumOpen) return viewAlbum(S.albumOpen);
   const ev = photoEvents();
   const all = Object.values(S.albums);
+  const nxM = nextMatch();
+  const photoHero = isPhotographer() ? `<div class="card hero" style="margin-bottom:10px">
+    <div class="row-between">
+      <div>
+        <h3 style="margin:0">📸 Panel de Fotógrafo</h3>
+        <div class="muted small" style="margin-top:2px">Sube fotos y vídeos a cualquier partido y se avisará automáticamente al equipo.</div>
+      </div>
+      <span class="tag gold">${all.reduce((a, x) => a + (x.count || 0), 0)} archivos</span>
+    </div>
+    ${nxM ? `<div class="lab-meta" style="margin-top:10px"><div>📅 <b>Próxima sesión (partido):</b> ${nxM.isHome !== false ? "vs" : "@"} ${esc(nxM.rival)} · ${toDate(nxM.date) ? `${cap(fmtDay(toDate(nxM.date)))}${nxM.timeKnown ? " · " + fmtTime(toDate(nxM.date)) : ""}` : "Por confirmar"}${nxM.venue ? ` · 📍 ${esc(nxM.venue)}` : ""}</div></div>` : ""}
+    <div style="margin-top:8px">${storageBar()}</div>
+  </div>` : "";
   return `<div class="section-title"><h2>📷 Fotos y vídeos</h2><span class="muted small">${mediaLabel({ count: all.reduce((a, x) => a + (x.count || 0), 0), videos: all.reduce((a, x) => a + (x.videos || 0), 0) })}</span></div>
-    ${isPhotographer() ? `<p class="muted small">Elige un partido para subir sus fotos y vídeos. Al subirlos se avisa a todo el equipo.</p>${storageBar()}` : ""}
+    ${photoHero}
     ${ev.length ? `<div class="albums">${ev.map((m) => {
       const a = S.albums[m.id]; const d = toDate(m.date);
       return `<div class="album" data-act="album" data-id="${m.id}">
@@ -2745,6 +2899,7 @@ function adminPermissions() {
     ["canManageFines", "💸 Multas", false],
     ["canManageBet", "🎰 Cuotas Over365", false],
     ["canManageTactics", "📋 Tácticas", false],
+    ["canReadCoachBook", "📓 Cuaderno Míster", false],
     ["canSendPush", "🔔 Avisos", false],
   ];
   const roles = getAllRoles();
@@ -3146,6 +3301,7 @@ const PERM_DEFS = [
   ["canManageFines", "💸 Puede gestionar multas y precios", false],
   ["canManageBet", "🎰 Puede poner y resolver cuotas Over 365", false],
   ["canManageTactics", "📋 Puede crear y editar tácticas en la pizarra", false],
+  ["canReadCoachBook", "📓 Puede leer el Cuaderno del Míster", false],
   ["canSendPush", "🔔 Puede enviar avisos push", false],
 ];
 
@@ -3153,8 +3309,8 @@ const ROLE_PRESETS = {
   admin: { perms: { canVote: true, canRate: true, canPlayFantasy: true, canUploadPhotos: true, canEditMatches: true, canManageFines: true, canManageBet: true, canManageTactics: true, canSendPush: true }, tabs: ["partidos", "entrenos", "fantasy", "tacticas", "fotos", "clasif", "multas"] },
   player: { perms: { canVote: true, canRate: true, canPlayFantasy: true, canUploadPhotos: false, canEditMatches: false, canManageFines: false, canManageBet: false, canManageTactics: false, canSendPush: false }, tabs: ["partidos", "entrenos", "fantasy", "fotos", "clasif", "multas"] },
   goalkeeper: { perms: { canVote: true, canRate: true, canPlayFantasy: true, canUploadPhotos: false, canEditMatches: false, canManageFines: false, canManageBet: false, canManageTactics: false, canSendPush: false }, tabs: ["partidos", "entrenos", "fantasy", "fotos", "clasif", "multas"] },
-  coach: { perms: { canVote: true, canRate: true, canPlayFantasy: true, canUploadPhotos: false, canEditMatches: true, canManageFines: false, canManageBet: false, canManageTactics: true, canSendPush: true }, tabs: ["partidos", "entrenos", "fantasy", "tacticas", "fotos", "clasif", "multas"] },
-  goalkeeper_coach: { perms: { canVote: true, canRate: true, canPlayFantasy: true, canUploadPhotos: false, canEditMatches: false, canManageFines: false, canManageBet: false, canManageTactics: true, canSendPush: false }, tabs: ["partidos", "entrenos", "fantasy", "tacticas", "fotos", "clasif", "multas"] },
+  coach: { perms: { canVote: true, canRate: true, canPlayFantasy: true, canUploadPhotos: false, canEditMatches: true, canManageFines: false, canManageBet: false, canManageTactics: true, canSendPush: true }, tabs: ["partidos", "entrenos", "tacticas", "porteros", "clasif"] },
+  goalkeeper_coach: { perms: { canVote: true, canRate: true, canPlayFantasy: true, canUploadPhotos: false, canEditMatches: false, canManageFines: false, canManageBet: false, canManageTactics: true, canSendPush: false }, tabs: ["partidos", "entrenos", "porteros", "tacticas", "clasif"] },
   photographer: { perms: { canVote: false, canRate: false, canPlayFantasy: false, canUploadPhotos: true, canEditMatches: false, canManageFines: false, canManageBet: false, canManageTactics: false, canSendPush: false }, tabs: ["partidos", "fotos", "clasif"] },
   guest: { perms: { canVote: false, canRate: false, canPlayFantasy: false, canUploadPhotos: false, canEditMatches: false, canManageFines: false, canManageBet: false, canManageTactics: false, canSendPush: false }, tabs: ["partidos", "fotos", "clasif"] },
 };
@@ -3282,10 +3438,10 @@ document.addEventListener("click", async (e) => {
         const w = $app.querySelector(".welcome-screen");
         if (w) {
           w.classList.add("leaving");
-          setTimeout(() => { S.entered = true; window.scrollTo(0, 0); route(); }, 230);
+          setTimeout(() => { S.entered = true; S.tab = defaultTabForRole(primaryRoleFrom(playerRoles(me()))); window.scrollTo(0, 0); route(); }, 230);
           return;
         }
-        S.entered = true; window.scrollTo(0, 0); route(); return;
+        S.entered = true; S.tab = defaultTabForRole(primaryRoleFrom(playerRoles(me()))); window.scrollTo(0, 0); route(); return;
       }
       case "check-update": return checkForUpdates(true).then(() => { if (isAdmin()) showPatchNotes(true); });
       case "link-email": return linkEmailModal();
@@ -3559,6 +3715,57 @@ document.addEventListener("click", async (e) => {
         const next = plays.filter((x) => x.id !== id);
         await setDoc(doc(db, "config", "tactics"), { plays: next, updatedAt: serverTimestamp() }, { merge: true });
         return toast("Jugada borrada");
+      }
+      case "tactics-sub":
+        S.tacticsSub = b.dataset.k; return render();
+      case "view-as": {
+        if (!isRealAdmin()) return;
+        const rk = b.dataset.k;
+        S.viewAs = rk && rk !== "admin" ? rk : null;
+        S.tab = S.viewAs ? defaultTabForRole(S.viewAs) : "mas";
+        window.scrollTo(0, 0);
+        toast(S.viewAs ? `👁️ Viendo como ${roleLabel(S.viewAs)}` : "👑 De vuelta en modo Admin");
+        return render();
+      }
+      case "view-as-clear": {
+        if (!isRealAdmin()) return;
+        S.viewAs = null;
+        S.tab = "mas";
+        window.scrollTo(0, 0);
+        toast("👑 De vuelta en modo Admin");
+        return render();
+      }
+      case "cb-sub":
+        S.coachSub = b.dataset.k; return render();
+      case "cb-toggle-readers":
+        S.cbShowReaders = !S.cbShowReaders; return render();
+      case "cb-reader": {
+        if (!isHeadCoach() && !isAdmin()) return;
+        const cur = Array.isArray(S.coachAccess?.readers) ? [...S.coachAccess.readers] : [];
+        const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+        await setDoc(doc(db, "config", "coach_book_access"), { readers: next, updatedAt: serverTimestamp() }, { merge: true });
+        const p = S.players.get(id);
+        return toast(next.includes(id) ? `📓 ${p?.name || "Usuario"} ya puede leer el Cuaderno` : `🔒 Acceso quitado a ${p?.name || "usuario"}`);
+      }
+      case "cb-train-edit":
+        if (!canEditCoachBook()) return toast("Solo el entrenador puede editar el cuaderno");
+        return openModal(coachTrainModalHtml(coachBookCtx(), id || null));
+      case "cb-train-del": {
+        if (!canEditCoachBook()) return;
+        if (!(await confirmBox("¿Borrar este entreno del cuaderno?", "Se eliminará del historial de 30 días."))) return;
+        const list = (S.coachBook?.trainings || []).filter((x) => x.id !== id);
+        await setDoc(doc(db, "coachBook", "main"), { trainings: list, updatedAt: serverTimestamp() }, { merge: true });
+        return toast("Entreno borrado del cuaderno");
+      }
+      case "cb-match-edit":
+        if (!canEditCoachBook()) return toast("Solo el entrenador puede editar el cuaderno");
+        return openModal(coachMatchModalHtml(coachBookCtx(), id || null));
+      case "cb-match-del": {
+        if (!canEditCoachBook()) return;
+        if (!(await confirmBox("¿Borrar esta evaluación de partido?", "Se eliminará del cuaderno privado."))) return;
+        const list = (S.coachBook?.matches || []).filter((x) => x.id !== id);
+        await setDoc(doc(db, "coachBook", "main"), { matches: list, updatedAt: serverTimestamp() }, { merge: true });
+        return toast("Evaluación borrada del cuaderno");
       }
       case "tac-export": {
         const tb = ensureTacticsState(S, sortedPlayers, isStaff);
@@ -4001,6 +4208,52 @@ document.addEventListener("submit", async (e) => {
     }
     if (kind === "training") await saveTraining(form);
     if (kind === "player") await savePlayer(form);
+    if (kind === "cb-train") {
+      if (!canEditCoachBook()) return toast("Solo el entrenador puede editar el cuaderno");
+      const fd = new FormData(form);
+      const date = String(fd.get("date") || "").trim();
+      const attendees = fd.getAll("att");
+      const plays = fd.getAll("plays");
+      const drills = String(fd.get("drills") || "").split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+      const notes = String(fd.get("notes") || "").trim().slice(0, 600);
+      const list = [...(S.coachBook?.trainings || [])];
+      const eid = form.dataset.id || `cbt-${Date.now()}`;
+      const others = list.filter((x) => x.id !== eid);
+      const dMap = buildDrillLastUsedMap(others);
+      const repeated = [...plays, ...drills].filter((nm) => {
+        const info = dMap.get(nm.toLowerCase());
+        return info && info.days < 30;
+      });
+      const entry = { id: eid, date, attendees, plays, drills, notes, updatedAt: new Date().toISOString() };
+      const idx = list.findIndex((x) => x.id === eid);
+      if (idx >= 0) list[idx] = entry; else list.push(entry);
+      await setDoc(doc(db, "coachBook", "main"), { trainings: list, updatedAt: serverTimestamp() }, { merge: true });
+      $modal.close();
+      toast(repeated.length ? `💾 Guardado (⚠️ ${repeated.length} repetido${repeated.length === 1 ? "" : "s"} en <30 días)` : "💾 Entreno guardado en el cuaderno");
+      return;
+    }
+    if (kind === "cb-match") {
+      if (!canEditCoachBook()) return toast("Solo el entrenador puede editar el cuaderno");
+      const fd = new FormData(form);
+      const matchId = String(fd.get("matchId") || "");
+      const mObj = S.matches.find((x) => x.id === matchId);
+      const plan = String(fd.get("plan") || "").trim().slice(0, 600);
+      const notes = String(fd.get("notes") || "").trim().slice(0, 600);
+      const status = {};
+      for (const [k, v] of fd.entries()) {
+        if (k.startsWith("st_") && v) status[k.slice(3)] = v;
+      }
+      const mDate = mObj ? toDate(mObj.date) : null;
+      const dateIso = mDate ? `${mDate.getFullYear()}-${String(mDate.getMonth() + 1).padStart(2, "0")}-${String(mDate.getDate()).padStart(2, "0")}` : new Date().toISOString().slice(0, 10);
+      const list = [...(S.coachBook?.matches || [])];
+      const eid = form.dataset.id || `cbm-${matchId || Date.now()}`;
+      const entry = { id: eid, matchId, date: dateIso, title: mObj ? `${mObj.jornada ? "J" + mObj.jornada + " · " : ""}${mObj.rival}` : "Partido", plan, status, notes, updatedAt: new Date().toISOString() };
+      const idx = list.findIndex((x) => x.id === eid);
+      if (idx >= 0) list[idx] = entry; else list.push(entry);
+      await setDoc(doc(db, "coachBook", "main"), { matches: list, updatedAt: serverTimestamp() }, { merge: true });
+      $modal.close();
+      return toast("💾 Seguimiento de partido guardado");
+    }
     if (kind === "settings") {
       const f = Object.fromEntries(new FormData(form));
       const newCfg = {
@@ -4090,6 +4343,14 @@ document.addEventListener("submit", async (e) => {
 });
 
 document.addEventListener("change", (e) => {
+  if (e.target.matches?.("[data-view-as]")) {
+    if (!isRealAdmin()) return;
+    const rk = e.target.value;
+    S.viewAs = rk && rk !== "admin" ? rk : null;
+    S.tab = S.viewAs ? defaultTabForRole(S.viewAs) : "mas";
+    window.scrollTo(0, 0);
+    return render();
+  }
   if (e.target.matches?.("[data-perm-role]")) {
     if (!isAdmin()) return;
     const pid = e.target.dataset.permRole;

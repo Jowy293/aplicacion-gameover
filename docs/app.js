@@ -11,16 +11,17 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=104";
+} from "./js/utils.js?v=105";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor,
   parseSpecialCount, replaceSpecialCount, recalcSpecialOdd, createOver365Engine,
-} from "./js/over365.js?v=104";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=104";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=104";
-import { fifaCardHtml, getPlayerProfile, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate, downloadTotwPosterPng, achievementsCardHtml } from "./js/profile.js?v=104";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=104";
-import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=104";
+} from "./js/over365.js?v=105";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=105";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=105";
+import { fifaCardHtml, getPlayerProfile, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate, downloadTotwPosterPng, achievementsCardHtml } from "./js/profile.js?v=105";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=105";
+import { renderCoachBookView, coachTrainModalHtml, coachMatchModalHtml, buildDrillLastUsedMap } from "./js/coachbook.js?v=105";
+import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=105";
 
 window.__gofcBooted = true;
 
@@ -40,7 +41,7 @@ const db = getFirestore(fb);
 const S = {
   uid: null, email: null, isAnon: true, me: null, players: new Map(), matches: [], trainings: [],
   cfg: { pollWeekday: 3, pollHour: 20, trainingTime: "20:00", trainingOpenHour: 21, trainingPlace: "", trainingAuto: true },
-  loaded: {}, entered: false, albums: {}, photos: new Map(), fullCache: new Map(), fines: [], fineTypes: null, clas: null, betCustom: null, syncReq: null, tacticsDoc: null, tacticsBoard: null, rolesDoc: null, permSub: "groups", ratings: new Map(), myKeys: {}, preds: new Map(), tab: "partidos", adminTab: "partidos", unsub: [], swReg: null,
+  loaded: {}, entered: false, albums: {}, photos: new Map(), fullCache: new Map(), fines: [], fineTypes: null, clas: null, betCustom: null, syncReq: null, tacticsDoc: null, tacticsBoard: null, rolesDoc: null, coachBook: null, coachAccess: null, coachSub: "entrenos", tacticsSub: null, cbShowReaders: false, coachUnsub: null, permSub: "groups", ratings: new Map(), myKeys: {}, preds: new Map(), tab: "partidos", adminTab: "partidos", unsub: [], swReg: null,
 };
 
 // ---------- utilidades (importadas desde ./js/utils.js) ----------
@@ -139,9 +140,13 @@ const ALL_TABS = [
 const me = () => S.players.get(S.me);
 const isAdmin = () => hasRole(me(), "admin");
 const hasPerm = (k) => isAdmin() || !!me()?.perms?.[k];
+const isHeadCoach = () => S.me === "toni-dt" || hasRole(me(), "coach") || me()?.position === "Entrenador";
+const canReadCoachBook = () => isHeadCoach() || !!me()?.perms?.canReadCoachBook || (Array.isArray(S.coachAccess?.readers) && S.coachAccess.readers.includes(S.me));
+const canEditCoachBook = () => isHeadCoach();
 const isCoach = () => isAdmin() || hasRole(me(), "coach") || hasRole(me(), "goalkeeper_coach") || ["Entrenador", "Entrenador de porteros"].includes(me()?.position) || hasPerm("canManageTactics");
 const canDo = (k, def = true) => isAdmin() ? true : (me()?.perms?.[k] !== undefined ? !!me().perms[k] : def);
 const canSeeTab = (tab) => {
+  if (tab === "cuaderno") return canReadCoachBook();
   if (isAdmin()) return true;
   if (["mas", "perfil"].includes(tab)) return true;
   if (tab === "tacticas") {
@@ -244,6 +249,8 @@ onAuthStateChanged(auth, async (user) => {
   // Limpiar suscripciones anteriores si se cambia de cuenta
   S.unsub.forEach((u) => { try { u(); } catch (_) {} });
   S.unsub = [];
+  if (S.coachUnsub) { try { S.coachUnsub(); } catch (_) {} S.coachUnsub = null; }
+  S.coachBook = null;
   started = false;
   S.uid = user.uid;
   S.email = user.email || null;
@@ -257,6 +264,7 @@ onAuthStateChanged(auth, async (user) => {
   S.unsub.push(onSnapshot(collection(db, "players"), (snap) => {
     S.players = new Map(snap.docs.map((d) => [d.id, { id: d.id, ...d.data() }]));
     S.loaded.players = true;
+    syncCoachBookSubscription();
     if (!S.players.size) $app.innerHTML = `<div class="card empty">Todavía no hay jugadores. El administrador debe ejecutar el paso “Inicializar” de la guía.</div>`;
     route();
   }, (e) => fatal(e.message)));
@@ -278,7 +286,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "104";
+const APP_VERSION = "105";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 let pendingUpdate = null;
@@ -517,6 +525,11 @@ function startMain() {
   S.unsub.push(onSnapshot(doc(db, "config", "sync_request"), (s) => { S.syncReq = s.exists() ? s.data() : null; render(); }));
   S.unsub.push(onSnapshot(doc(db, "config", "tactics"), (s) => { S.tacticsDoc = s.exists() ? s.data() : null; render(); }));
   S.unsub.push(onSnapshot(doc(db, "config", "roles"), (s) => { S.rolesDoc = s.exists() ? s.data() : null; render(); }));
+  S.unsub.push(onSnapshot(doc(db, "config", "coach_book_access"), (s) => {
+    S.coachAccess = s.exists() ? s.data() : { readers: [] };
+    syncCoachBookSubscription();
+    render();
+  }));
   // Valoraciones ANÓNIMAS: matches/{partido}/ratings/{código aleatorio}. Solo mi móvil sabe cuál es mi código
   // (users/{uid}.ratingKeys, que solo puede leer el propio usuario).
   S.unsub.push(onSnapshot(doc(db, "users", S.uid), (s) => { S.myKeys = s.data()?.ratingKeys || {}; render(); refreshMatchModal(); }));
@@ -573,7 +586,7 @@ function startMain() {
 }
 
 function renderTabs() {
-  const all = [["partidos", "⚽", "Partidos"], ["entrenos", "🏃", "Entrenos"], ["fantasy", "🎯", "Fantasy"], ["tacticas", "📋", "Tácticas"], ["fotos", "📷", "Fotos"], ["clasif", "🏆", "Clasif."], ["mas", "☰", "Más"]];
+  const all = [["partidos", "⚽", "Partidos"], ["entrenos", "🏃", "Entrenos"], ["cuaderno", "📓", "Cuaderno"], ["fantasy", "🎯", "Fantasy"], ["tacticas", "📋", "Tácticas"], ["fotos", "📷", "Fotos"], ["clasif", "🏆", "Clasif."], ["mas", "☰", "Más"]];
   const tabs = all.filter(([k]) => k === "mas" || canSeeTab(k));
   const inMore = ["mas", "perfil", "multas", "admin"].includes(S.tab);
   $tabs.classList.remove("hidden");
@@ -630,7 +643,7 @@ function paint() {
     S.tab = first || "mas";
   }
   renderTabs();
-  const views = { partidos: viewMatches, entrenos: viewTrainings, fantasy: viewFantasy, tacticas: viewTactics, fotos: viewPhotos, clasif: viewClas, mas: viewMore, perfil: viewProfile, multas: viewFines, admin: viewAdmin };
+  const views = { partidos: viewMatches, entrenos: viewTrainings, cuaderno: viewCoachBook, fantasy: viewFantasy, tacticas: viewTactics, fotos: viewPhotos, clasif: viewClas, mas: viewMore, perfil: viewProfile, multas: viewFines, admin: viewAdmin };
   const ready = S.loaded.matches && S.loaded.players;
   const betaBanner = IS_BETA ? `<div class="beta-bar"><span>🧪 <b>ENTORNO BETA</b> · v${APP_VERSION} (solo pruebas)</span><a class="btn sm" href="../">Salir a oficial</a></div>` : "";
   const viewKey = `${S.tab}|${S.matchTab || "go"}|${S.clasTab || "liga"}|${S.fxTab || "quinteto"}|${S.adminTab || ""}|${S.albumOpen || ""}|${S.leagueJornada || ""}`;
@@ -828,7 +841,7 @@ function scorersTable() {
 function playerAvatarHtml(pid, cls = "sc-av") {
   const p = S.players.get(pid);
   const num = esc(p?.number ?? "");
-  return `<span class="${cls}"><img src="players/${esc(pid)}.jpg?v=104" alt="${esc(p?.name || "")}" loading="lazy" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}"><span class="sc-av-fb" style="display:none">${num}</span></span>`;
+  return `<span class="${cls}"><img src="players/${esc(pid)}.jpg?v=105" alt="${esc(p?.name || "")}" loading="lazy" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}"><span class="sc-av-fb" style="display:none">${num}</span></span>`;
 }
 function viewScorers() {
   const t = scorersTable();
@@ -843,7 +856,7 @@ function viewScorers() {
       return `<div class="pod p${i + 1}" data-act="player" data-id="${pid}">
         <div class="pod-medal">${medal}</div>
         <div class="pod-photo">
-          <img src="players/${esc(pid)}.jpg?v=104" alt="${esc(p?.name || "")}" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';}">
+          <img src="players/${esc(pid)}.jpg?v=105" alt="${esc(p?.name || "")}" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';}">
           <span class="pod-num bebas">#${esc(p?.number ?? "")}</span>
         </div>
         <div class="pod-name bebas">${esc(p?.name || "")}</div>
@@ -2094,6 +2107,25 @@ async function saveCards(form) {
 // =====================================================================
 //  MÁS (perfil, multas, administración)
 // =====================================================================
+function syncCoachBookSubscription() {
+  if (canReadCoachBook()) {
+    if (!S.coachUnsub) {
+      S.coachUnsub = onSnapshot(doc(db, "coachBook", "main"), (s) => {
+        S.coachBook = s.exists() ? s.data() : { trainings: [], matches: [] };
+        render();
+      }, () => { S.coachBook = null; });
+    }
+  } else if (S.coachUnsub) {
+    S.coachUnsub(); S.coachUnsub = null; S.coachBook = null;
+  }
+}
+function coachBookCtx() {
+  return { S, sortedPlayers, isStaff, isHeadCoach, isAdmin, canEditCoachBook };
+}
+function viewCoachBook() {
+  if (!canReadCoachBook()) return `<div class="card empty">🔒 Este cuaderno es privado del entrenador.</div>`;
+  return renderCoachBookView(coachBookCtx());
+}
 function viewTactics() {
   return renderTacticsView({ S, sortedPlayers, isStaff, canEdit: isCoach() });
 }
@@ -2745,6 +2777,7 @@ function adminPermissions() {
     ["canManageFines", "💸 Multas", false],
     ["canManageBet", "🎰 Cuotas Over365", false],
     ["canManageTactics", "📋 Tácticas", false],
+    ["canReadCoachBook", "📓 Cuaderno Míster", false],
     ["canSendPush", "🔔 Avisos", false],
   ];
   const roles = getAllRoles();
@@ -3146,6 +3179,7 @@ const PERM_DEFS = [
   ["canManageFines", "💸 Puede gestionar multas y precios", false],
   ["canManageBet", "🎰 Puede poner y resolver cuotas Over 365", false],
   ["canManageTactics", "📋 Puede crear y editar tácticas en la pizarra", false],
+  ["canReadCoachBook", "📓 Puede leer el Cuaderno del Míster", false],
   ["canSendPush", "🔔 Puede enviar avisos push", false],
 ];
 
@@ -3559,6 +3593,40 @@ document.addEventListener("click", async (e) => {
         const next = plays.filter((x) => x.id !== id);
         await setDoc(doc(db, "config", "tactics"), { plays: next, updatedAt: serverTimestamp() }, { merge: true });
         return toast("Jugada borrada");
+      }
+      case "tactics-sub":
+        S.tacticsSub = b.dataset.k; return render();
+      case "cb-sub":
+        S.coachSub = b.dataset.k; return render();
+      case "cb-toggle-readers":
+        S.cbShowReaders = !S.cbShowReaders; return render();
+      case "cb-reader": {
+        if (!isHeadCoach() && !isAdmin()) return;
+        const cur = Array.isArray(S.coachAccess?.readers) ? [...S.coachAccess.readers] : [];
+        const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+        await setDoc(doc(db, "config", "coach_book_access"), { readers: next, updatedAt: serverTimestamp() }, { merge: true });
+        const p = S.players.get(id);
+        return toast(next.includes(id) ? `📓 ${p?.name || "Usuario"} ya puede leer el Cuaderno` : `🔒 Acceso quitado a ${p?.name || "usuario"}`);
+      }
+      case "cb-train-edit":
+        if (!canEditCoachBook()) return toast("Solo el entrenador puede editar el cuaderno");
+        return openModal(coachTrainModalHtml(coachBookCtx(), id || null));
+      case "cb-train-del": {
+        if (!canEditCoachBook()) return;
+        if (!(await confirmBox("¿Borrar este entreno del cuaderno?", "Se eliminará del historial de 30 días."))) return;
+        const list = (S.coachBook?.trainings || []).filter((x) => x.id !== id);
+        await setDoc(doc(db, "coachBook", "main"), { trainings: list, updatedAt: serverTimestamp() }, { merge: true });
+        return toast("Entreno borrado del cuaderno");
+      }
+      case "cb-match-edit":
+        if (!canEditCoachBook()) return toast("Solo el entrenador puede editar el cuaderno");
+        return openModal(coachMatchModalHtml(coachBookCtx(), id || null));
+      case "cb-match-del": {
+        if (!canEditCoachBook()) return;
+        if (!(await confirmBox("¿Borrar esta evaluación de partido?", "Se eliminará del cuaderno privado."))) return;
+        const list = (S.coachBook?.matches || []).filter((x) => x.id !== id);
+        await setDoc(doc(db, "coachBook", "main"), { matches: list, updatedAt: serverTimestamp() }, { merge: true });
+        return toast("Evaluación borrada del cuaderno");
       }
       case "tac-export": {
         const tb = ensureTacticsState(S, sortedPlayers, isStaff);
@@ -4001,6 +4069,52 @@ document.addEventListener("submit", async (e) => {
     }
     if (kind === "training") await saveTraining(form);
     if (kind === "player") await savePlayer(form);
+    if (kind === "cb-train") {
+      if (!canEditCoachBook()) return toast("Solo el entrenador puede editar el cuaderno");
+      const fd = new FormData(form);
+      const date = String(fd.get("date") || "").trim();
+      const attendees = fd.getAll("att");
+      const plays = fd.getAll("plays");
+      const drills = String(fd.get("drills") || "").split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+      const notes = String(fd.get("notes") || "").trim().slice(0, 600);
+      const list = [...(S.coachBook?.trainings || [])];
+      const eid = form.dataset.id || `cbt-${Date.now()}`;
+      const others = list.filter((x) => x.id !== eid);
+      const dMap = buildDrillLastUsedMap(others);
+      const repeated = [...plays, ...drills].filter((nm) => {
+        const info = dMap.get(nm.toLowerCase());
+        return info && info.days < 30;
+      });
+      const entry = { id: eid, date, attendees, plays, drills, notes, updatedAt: new Date().toISOString() };
+      const idx = list.findIndex((x) => x.id === eid);
+      if (idx >= 0) list[idx] = entry; else list.push(entry);
+      await setDoc(doc(db, "coachBook", "main"), { trainings: list, updatedAt: serverTimestamp() }, { merge: true });
+      $modal.close();
+      toast(repeated.length ? `💾 Guardado (⚠️ ${repeated.length} repetido${repeated.length === 1 ? "" : "s"} en <30 días)` : "💾 Entreno guardado en el cuaderno");
+      return;
+    }
+    if (kind === "cb-match") {
+      if (!canEditCoachBook()) return toast("Solo el entrenador puede editar el cuaderno");
+      const fd = new FormData(form);
+      const matchId = String(fd.get("matchId") || "");
+      const mObj = S.matches.find((x) => x.id === matchId);
+      const plan = String(fd.get("plan") || "").trim().slice(0, 600);
+      const notes = String(fd.get("notes") || "").trim().slice(0, 600);
+      const status = {};
+      for (const [k, v] of fd.entries()) {
+        if (k.startsWith("st_") && v) status[k.slice(3)] = v;
+      }
+      const mDate = mObj ? toDate(mObj.date) : null;
+      const dateIso = mDate ? `${mDate.getFullYear()}-${String(mDate.getMonth() + 1).padStart(2, "0")}-${String(mDate.getDate()).padStart(2, "0")}` : new Date().toISOString().slice(0, 10);
+      const list = [...(S.coachBook?.matches || [])];
+      const eid = form.dataset.id || `cbm-${matchId || Date.now()}`;
+      const entry = { id: eid, matchId, date: dateIso, title: mObj ? `${mObj.jornada ? "J" + mObj.jornada + " · " : ""}${mObj.rival}` : "Partido", plan, status, notes, updatedAt: new Date().toISOString() };
+      const idx = list.findIndex((x) => x.id === eid);
+      if (idx >= 0) list[idx] = entry; else list.push(entry);
+      await setDoc(doc(db, "coachBook", "main"), { matches: list, updatedAt: serverTimestamp() }, { merge: true });
+      $modal.close();
+      return toast("💾 Seguimiento de partido guardado");
+    }
     if (kind === "settings") {
       const f = Object.fromEntries(new FormData(form));
       const newCfg = {

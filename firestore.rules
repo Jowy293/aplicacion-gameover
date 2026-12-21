@@ -172,9 +172,25 @@ service cloud.firestore {
       let p = get(/databases/$(database)/documents/players/$(myPlayer())).data;
       return isAdmin() || p.get('role', '') in ['coach', 'goalkeeper_coach'] || p.get('position', '') in ['Entrenador', 'Entrenador de porteros'] || hasPerm('canManageTactics');
     }
+    function isHeadCoach() {
+      let p = get(/databases/$(database)/documents/players/$(myPlayer())).data;
+      return hasUser() && (myPlayer() == 'toni-dt' || p.get('role', '') == 'coach' || p.get('position', '') == 'Entrenador' || 'coach' in p.get('roles', []));
+    }
+    function hasExplicitPerm(k) {
+      return hasUser() && get(/databases/$(database)/documents/players/$(myPlayer())).data.get('perms', {}).get(k, false) == true;
+    }
+    function canReadCoachBook() {
+      return isHeadCoach()
+        || hasExplicitPerm('canReadCoachBook')
+        || (hasUser() && exists(/databases/$(database)/documents/config/coach_book_access) && myPlayer() in get(/databases/$(database)/documents/config/coach_book_access).data.get('readers', []));
+    }
+    match /coachBook/{docId} {
+      allow read: if canReadCoachBook();
+      allow create, update, delete: if isHeadCoach();
+    }
     match /config/{id} {
       allow read: if signedIn();
-      allow write: if isAdmin() || (id == 'bet_custom' && hasPerm('canManageBet')) || (id == 'fines' && hasPerm('canManageFines')) || (id == 'tactics' && hasUser() && isCoach());
+      allow write: if isAdmin() || (id == 'bet_custom' && hasPerm('canManageBet')) || (id == 'fines' && hasPerm('canManageFines')) || (id == 'tactics' && hasUser() && isCoach()) || (id == 'coach_book_access' && isHeadCoach());
     }
   }
 }
