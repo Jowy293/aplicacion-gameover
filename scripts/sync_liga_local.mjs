@@ -538,7 +538,7 @@ function newMatchId(m) {
   return `j${String(m.jornada || 0).padStart(2, "0")}-${norm(m.rival)}`;
 }
 
-async function sendPushDetailed(db, messaging, title, body, link, only = null) {
+async function sendPushDetailed(db, messaging, title, body, link, only = null, extraData = null) {
   const snap = await db.collection("tokens").get();
   const tokens = [];
   for (const doc of snap.docs) {
@@ -550,13 +550,19 @@ async function sendPushDetailed(db, messaging, title, body, link, only = null) {
     console.log("  (no hay móviles con notificaciones activadas)");
     return results;
   }
+  const dataPayload = { title, body, link: link || "" };
+  if (extraData && typeof extraData === "object") {
+    for (const [k, v] of Object.entries(extraData)) {
+      if (v !== null && v !== undefined) dataPayload[String(k)] = String(v);
+    }
+  }
   for (let i = 0; i < tokens.length; i += 500) {
     const chunk = tokens.slice(i, i + 500);
     const resp = await messaging.sendEachForMulticast({
       tokens: chunk.map((c) => c.token),
       webpush: {
         headers: { Urgency: "high", TTL: "86400" },
-        data: { title, body, link: link || "" },
+        data: dataPayload,
         notification: { title, body, icon: "icons/icon-192.png", badge: "icons/icon-96.png" },
         fcmOptions: link ? { link } : undefined,
       },
@@ -579,9 +585,14 @@ async function sendPushDetailed(db, messaging, title, body, link, only = null) {
   return results;
 }
 
-async function sendPush(db, messaging, title, body, link, only = null) {
-  const results = await sendPushDetailed(db, messaging, title, body, link, only);
+async function sendPush(db, messaging, title, body, link, only = null, extraData = null) {
+  const results = await sendPushDetailed(db, messaging, title, body, link, only, extraData);
   return Object.values(results).filter((v) => v === "ok").length;
+}
+
+function tabLink(tab) {
+  const base = (process.env.APP_URL || DEFAULT_APP_URL).replace(/\/+$/, "");
+  return `${base}/?tab=${tab}`;
 }
 
 async function processPushQueue(db, messaging) {
@@ -624,7 +635,7 @@ async function notifyPendingTrainings(db, messaging) {
     const claimed = await db.runTransaction(async (tx) => {
       const cur = await tx.get(docSnap.ref);
       if (!cur.exists || cur.data()?.notified === true || cur.data()?.suspended) return false;
-      tx.update(docSnap.ref, { notified: true });
+      tx.update(docSnap.ref, { notified: true, notifiedAt: nowDate });
       return true;
     }).catch(() => false);
     if (!claimed) continue;
@@ -636,7 +647,7 @@ async function notifyPendingTrainings(db, messaging) {
     const title = sameDay ? "🏃 ¡Encuesta de entreno de hoy abierta!" : "🏃 ¡Encuesta de entreno abierta!";
     const body = `¿Vienes al entreno del ${human(d)}${place}? Vota antes del ${human(dl)}.`;
     console.log(`🔔 Notificando entreno (${docSnap.id}): ${body}`);
-    await sendPush(db, messaging, title, body, process.env.APP_URL || DEFAULT_APP_URL);
+    await sendPush(db, messaging, title, body, tabLink("entrenos"), null, { pollKind: "training", pollId: docSnap.id });
   }
 }
 
@@ -678,7 +689,7 @@ async function notifyPendingMatches(db, messaging, cfg) {
       const title = claimed.isChange ? "🕘 Cambio de hora del partido" : "⚽ ¡Hora del partido publicada!";
       const body = `Vuestro partido contra ${m.rival} (${lugar}) es el ${human(d)}${donde}. ¡Empezad a apuntaros a la lista antes del ${human(dl)}!`;
       console.log(`🔔 Notificando partido (${docSnap.id}): ${body}`);
-      await sendPush(db, messaging, title, body, process.env.APP_URL || DEFAULT_APP_URL);
+      await sendPush(db, messaging, title, body, tabLink("partidos"), null, { pollKind: "match", pollId: docSnap.id });
     } else if (dl && dl > nowDate && !m.pollNotified && !m.notified) {
       // Encuesta de partido abierta a mano aunque todavía no tenga hora exacta
       const claimed = await db.runTransaction(async (tx) => {
@@ -696,7 +707,170 @@ async function notifyPendingMatches(db, messaging, cfg) {
       const title = "⚽ ¡Encuesta de partido abierta!";
       const body = `Ya puedes votar si vas contra ${m.rival} (${lugar})${fechaTxt}. Cierra el ${human(dl)}.`;
       console.log(`🔔 Notificando encuesta manual de partido (${docSnap.id}): ${body}`);
-      await sendPush(db, messaging, title, body, process.env.APP_URL || DEFAULT_APP_URL);
+      await sendPush(db, messaging, title, body, tabLink("partidos"), null, { pollKind: "match", pollId: docSnap.id });
+    }
+  }
+}
+
+const REM_STEPS = [
+  [24, 10 * 3600_000, "voto_24h"],
+  [12, 5 * 3600_000, "voto_12h"],
+  [6, 3 * 3600_000, "voto_6h"],
+  [3, 2 * 3600_000, "voto_3h"],
+  [1, 45 * 60_000, "voto_1h"],
+  [0.5, 25 * 60_000, "voto_30m"],
+];
+
+function pickDueReminder(dl, done) {
+  const leftMs = dl.getTime() - Date.now();
+  if (leftMs <= 0) return { hours: null, key: null, skipped: {} };
+  let hours = null, key = null;
+  const skipped = {};
+  for (const [h, winMs, k] of REM_STEPS) {
+    if (done[k]) continue;
+    const tMs = h * 3600_000;
+    if (leftMs <= tMs - winMs) skipped[k] = "saltado";
+    else if (leftMs <= tMs) { hours = h; key = k; }
+  }
+  return { hours, key, skipped };
+}
+
+async function claimReminder(db, ref, key, skipped = {}) {
+  return db.runTransaction(async (tx) => {
+    const cur = await tx.get(ref);
+    if (!cur.exists) return false;
+    const rems = cur.data()?.reminders || {};
+    if (rems[key]) return false;
+    const upd = { [`reminders.${key}`]: true };
+    for (const [sk, sv] of Object.entries(skipped)) {
+      if (!rems[sk]) upd[`reminders.${sk}`] = sv;
+    }
+    tx.update(ref, upd);
+    return true;
+  }).catch(() => false);
+}
+
+async function runReminders(db, messaging) {
+  const pSnap = await db.collection("players").get();
+  const voters = [];
+  for (const d of pSnap.docs) {
+    const p = d.data();
+    if (!(p.uid || p.email)) continue;
+    if (p.position === "Fotógrafo" || ["photographer", "guest"].includes(p.role)) continue;
+    if (p.perms?.canVote === false) continue;
+    voters.push(d.id);
+  }
+  const nowDate = new Date();
+  const np = madridParts(nowDate);
+
+  // 1) Partidos: SOLO a quien NO ha votado
+  const mSnap = await db.collection("matches").get();
+  for (const snap of mSnap.docs) {
+    const m = snap.data();
+    if (m.golesGO != null) continue;
+    const dl = m.pollDeadline?.toDate ? m.pollDeadline.toDate() : null;
+    if (!dl || dl <= nowDate) continue;
+    const done = m.reminders || {};
+    const { hours, key, skipped } = pickDueReminder(dl, done);
+    if (hours && key) {
+      if (!(await claimReminder(db, snap.ref, key, skipped))) continue;
+      const voted = new Set(Object.keys(m.votes || {}));
+      const susp = new Set(m.suspended || []);
+      const missing = voters.filter((pid) => !voted.has(pid) && !susp.has(pid));
+      if (!missing.length) continue;
+      const rival = m.rival || "el rival";
+      let title, body;
+      if (hours === 0.5) {
+        title = "🚨 ¡Últimos 30 min para votar el partido!";
+        body = `¡Corre! Contra ${rival} se cierra en 30 min. Toca ✅ Voy o ❌ No voy aquí abajo.`;
+      } else if (hours <= 1) {
+        title = "🔥 ¡Última hora para votar el partido!";
+        body = `Queda 1 hora y sigues sin responder contra ${rival}. ¡Dale al botón ya!`;
+      } else if (hours <= 3) {
+        title = "⚠️ Quedan 3 horas · ¿Vas al partido?";
+        body = `Aún falta tu voto contra ${rival}. Confirma desde aquí antes del ${human(dl)}.`;
+      } else if (hours <= 6) {
+        title = "⏳ ¡No seas perro y vota el partido! 😅";
+        body = `Quedan 6 horas para votar contra ${rival}. Pulsa ✅ Voy o ❌ No voy aquí mismo.`;
+      } else if (hours <= 12) {
+        title = "🔔 Aún falta tu voto del partido";
+        body = `Todavía no has dicho si vas contra ${rival}. Cierra el ${human(dl)}.`;
+      } else {
+        title = "⏰ ¿Vas al partido?";
+        body = `Aún no has votado si vas contra ${rival}. La votación cierra el ${human(dl)}.`;
+      }
+      console.log(`🔔 Recordatorio partido (${hours}h) vs ${rival}: ${missing.length} sin votar`);
+      await sendPush(db, messaging, title, body, tabLink("partidos"), missing, { pollKind: "match", pollId: snap.id });
+    } else if (Object.keys(skipped).length) {
+      const upd = {};
+      for (const [sk, sv] of Object.entries(skipped)) upd[`reminders.${sk}`] = sv;
+      await snap.ref.update(upd).catch(() => {});
+    }
+  }
+
+  // 2) Entrenos: SOLO a quien NO ha votado
+  const tSnap = await db.collection("trainings").get();
+  for (const snap of tSnap.docs) {
+    const t = snap.data();
+    if (t.suspended) continue;
+    const dl = t.pollDeadline?.toDate ? t.pollDeadline.toDate() : null;
+    if (!dl || dl <= nowDate) continue;
+    const d = t.date?.toDate ? t.date.toDate() : dl;
+    const dp = madridParts(d);
+    const dlp = madridParts(dl);
+    const dlHHMM = `${String(dlp.hour).padStart(2, "0")}:${String(dlp.minute).padStart(2, "0")}`;
+    const done = t.reminders || {};
+    const voted = new Set(Object.keys(t.votes || {}));
+    const missing = voters.filter((pid) => !voted.has(pid));
+    const notifAt = t.notifiedAt?.toDate ? t.notifiedAt.toDate() : null;
+    if (notifAt && (nowDate.getTime() - notifAt.getTime()) < 90 * 60_000 && (dl.getTime() - nowDate.getTime()) > 75 * 60_000) continue;
+
+    const sameDayMorning = dp.year === np.year && dp.month === np.month && dp.day === np.day && np.hour >= 9 && np.hour < 12 && !done.voto_manana;
+    if (sameDayMorning) {
+      if (await claimReminder(db, snap.ref, "voto_manana")) {
+        if (missing.length) {
+          console.log(`🔔 Recordatorio entreno (mañana): ${missing.length} sin votar`);
+          await sendPush(
+            db, messaging,
+            "🌅 ¡Vota para el entreno de hoy!",
+            `Hoy hay entreno a las ${t.time || "20:00"} y aún no has votado. Toca ✅ Voy o ❌ No voy antes de las ${dlHHMM}.`,
+            tabLink("entrenos"), missing, { pollKind: "training", pollId: snap.id }
+          );
+        }
+      }
+      continue;
+    }
+
+    const { hours, key, skipped } = pickDueReminder(dl, done);
+    if (hours && key) {
+      if (!(await claimReminder(db, snap.ref, key, skipped))) continue;
+      if (!missing.length) continue;
+      let title, body;
+      if (hours === 0.5) {
+        title = "🚨 ¡Últimos 30 min para votar el entreno!";
+        body = `¡Corre! Se cierra a las ${dlHHMM}. Toca ✅ Voy o ❌ No voy aquí mismo.`;
+      } else if (hours <= 1) {
+        title = "🔥 ¡Última hora para el entreno!";
+        body = `En 1 hora se cierra la lista (${dlHHMM}) y sigues sin votar. ¡Dale ya!`;
+      } else if (hours <= 3) {
+        title = "⚠️ Quedan 3 horas · ¿Vienes al entreno?";
+        body = `Aún falta tu voto para el entreno (${t.time || "20:00"}). Cierra a las ${dlHHMM}.`;
+      } else if (hours <= 6) {
+        title = "⏳ ¡No seas perro y vota el entreno! 😅";
+        body = `Quedan 6 horas para votar el entreno del ${human(d)}. Pulsa ✅ Voy o ❌ No voy aquí abajo.`;
+      } else if (hours <= 12) {
+        title = "🔔 Aún falta tu voto del entreno";
+        body = `Todavía no has votado el entreno del ${human(d)}. Se cierra el ${human(dl)}.`;
+      } else {
+        title = "⏰ ¿Vienes al entreno?";
+        body = `Aún no has dicho si vienes al entreno del ${human(d)}. Se cierra el ${human(dl)}.`;
+      }
+      console.log(`🔔 Recordatorio entreno (${hours}h): ${missing.length} sin votar`);
+      await sendPush(db, messaging, title, body, tabLink("entrenos"), missing, { pollKind: "training", pollId: snap.id });
+    } else if (Object.keys(skipped).length) {
+      const upd = {};
+      for (const [sk, sv] of Object.entries(skipped)) upd[`reminders.${sk}`] = sv;
+      await snap.ref.update(upd).catch(() => {});
     }
   }
 }
@@ -760,6 +934,7 @@ async function main() {
     }
     await notifyPendingTrainings(db, messaging);
     await notifyPendingMatches(db, messaging, cfgQuick);
+    await runReminders(db, messaging);
     const clasSnap = await db.collection("config").doc("clasificacion").get();
     const lastUpd = clasSnap.exists && clasSnap.data()?.updatedAt?.toDate ? clasSnap.data().updatedAt.toDate() : null;
     if (lastUpd && (Date.now() - lastUpd.getTime()) < 29 * 60_000) {
@@ -1060,9 +1235,10 @@ async function main() {
     await snap.ref.update({ resultNotified: true });
   }
 
-  // Encuesta automática del entreno (lunes >= hora apertura) + notificación de entrenos creados a mano
+  // Encuesta automática del entreno (lunes >= hora apertura) + notificación de entrenos creados a mano + recordatorios a rezagados
   await ensureAutoTraining(db, messaging, cfg);
   await notifyPendingTrainings(db, messaging);
+  await runReminders(db, messaging);
   // Aviso push automático cuando sale el Quinteto Oficial de la Semana (lunes 14:00)
   await notifyPublishedTotw(db, messaging);
   const summary = `${teams.length} equipos · ${goMatches.length} partidos · ${actasSynced} actas · ${changed} cambios`;
@@ -1141,10 +1317,10 @@ async function ensureAutoTraining(db, messaging, cfg) {
     source: "auto",
   });
   await db.collection("config").doc("app").set({ lastAutoTraining: isoDay }, { merge: true });
-  const title = p.dow === 3 ? "🏃 Entreno de hoy" : "🏃 Entreno de mañana";
+  const title = p.dow === 3 ? "🏃 Entreno de hoy" : "🏃 ¡Encuesta de entreno abierta!";
   const body = `¿Vienes al entreno del ${human(start)}? Vota antes de las ${String(dlHour).padStart(2, "0")}:00 del ${human(deadline, false)}.`;
   console.log(`✔ Encuesta de entreno creada: ${body}`);
-  await sendPush(db, messaging, title, body, process.env.APP_URL || DEFAULT_APP_URL);
+  await sendPush(db, messaging, title, body, tabLink("entrenos"), null, { pollKind: "training", pollId: `t-${isoDay}` });
 }
 
 async function notifyPublishedTotw(db, messaging) {

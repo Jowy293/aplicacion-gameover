@@ -1,7 +1,7 @@
 """Lunes a las 21:00 (hora de Madrid): abre la encuesta del entreno del miércoles (cierra el miércoles a las 14:00)."""
 from datetime import datetime, timedelta
 
-from common import TZ, get_config, human, init, now, send_push
+from common import APP_URL, TZ, get_config, human, init, now, send_push
 
 
 def main(force=False):
@@ -49,8 +49,14 @@ def main(force=False):
     })
     db.collection("config").document("app").set({"lastAutoTraining": day.isoformat()}, merge=True)
     print(f"Creada encuesta de entreno para {human(start)}")
-    send_push(db, "🏃 Entreno de hoy" if day == today.date() else "🏃 Entreno de mañana",
-              f"¿Vienes al entreno del {human(start)}? Vota antes de las {deadline:%H:%M} del {human(deadline, False)}.")
+    base_url = (APP_URL or "https://jowy293.github.io/aplicacion-gameover").rstrip("/")
+    send_push(
+        db,
+        "🏃 Entreno de hoy" if day == today.date() else "🏃 ¡Encuesta de entreno abierta!",
+        f"¿Vienes al entreno del {human(start)}? Vota antes de las {deadline:%H:%M} del {human(deadline, False)}.",
+        link=f"{base_url}/?tab=entrenos",
+        extra_data={"pollKind": "training", "pollId": f"t-{day.isoformat()}"},
+    )
 
 
 if __name__ == "__main__":

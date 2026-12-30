@@ -5,7 +5,7 @@
 //  - Seguimiento de partidos: quién cumple lo hablado en el vestuario
 //  - Control de privacidad: Toni elige quién más puede leerlo
 // =====================================================================
-import { esc, toDate, fmtDay, cap } from "./utils.js?v=1.12";
+import { esc, toDate, fmtDay, cap } from "./utils.js?v=1.13";
 
 const DAY_MS = 86400000;
 

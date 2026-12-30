@@ -11,17 +11,17 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=1.12";
+} from "./js/utils.js?v=1.13";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor,
   parseSpecialCount, replaceSpecialCount, recalcSpecialOdd, createOver365Engine,
-} from "./js/over365.js?v=1.12";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=1.12";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=1.12";
-import { fifaCardHtml, getPlayerProfile, computeFifaStats, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate, downloadTotwPosterPng, achievementsCardHtml } from "./js/profile.js?v=1.12";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=1.12";
-import { renderCoachBookView, coachTrainModalHtml, coachMatchModalHtml, buildDrillLastUsedMap } from "./js/coachbook.js?v=1.12";
-import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=1.12";
+} from "./js/over365.js?v=1.13";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=1.13";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=1.13";
+import { fifaCardHtml, getPlayerProfile, computeFifaStats, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate, downloadTotwPosterPng, achievementsCardHtml } from "./js/profile.js?v=1.13";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=1.13";
+import { renderCoachBookView, coachTrainModalHtml, coachMatchModalHtml, buildDrillLastUsedMap } from "./js/coachbook.js?v=1.13";
+import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=1.13";
 
 window.__gofcBooted = true;
 
@@ -319,7 +319,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "1.12";
+const APP_VERSION = "1.13";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 const cmpVer = (a, b) => {
@@ -545,17 +545,55 @@ async function claim(pid) {
   }
 }
 
+// Guardar credenciales mínimas en IndexedDB para votar desde el botón de la notificación sin abrir la app
+function syncSwAuth(clear = false) {
+  try {
+    const req = indexedDB.open("gofc-sw-db", 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains("kv")) req.result.createObjectStore("kv");
+    };
+    req.onsuccess = () => {
+      const idb = req.result;
+      try {
+        const tx = idb.transaction("kv", "readwrite");
+        const st = tx.objectStore("kv");
+        if (clear || !S.me || !auth.currentUser?.refreshToken) st.delete("auth");
+        else st.put({
+          playerId: S.me,
+          refreshToken: auth.currentUser.refreshToken,
+          apiKey: self.FIREBASE_CONFIG.apiKey,
+          projectId: self.FIREBASE_CONFIG.projectId,
+        }, "auth");
+        tx.oncomplete = () => idb.close();
+        tx.onerror = () => idb.close();
+      } catch (_) { idb.close(); }
+    };
+  } catch (_) {}
+}
+
+function tryPendingQuickVote() {
+  if (!S.pendingQv) return;
+  const { kind, id, v } = S.pendingQv;
+  const list = kind === "match" ? S.matches : S.trainings;
+  if (!list.find((x) => x.id === id)) return;
+  S.pendingQv = null;
+  vote(kind, id, v);
+}
+
 // ---------- pantalla principal ----------
 function startMain() {
+  syncSwAuth();
   S.unsub.push(onSnapshot(collection(db, "matches"), (s) => {
     S.matches = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) =>
       ((toDate(a.date)?.getTime() ?? 9e15) - (toDate(b.date)?.getTime() ?? 9e15)) || ((a.jornada ?? 999) - (b.jornada ?? 999)));
     S.loaded.matches = true;
+    tryPendingQuickVote();
     if ($modal.open) refreshMatchModal();
     render();
   }));
   S.unsub.push(onSnapshot(collection(db, "trainings"), (s) => {
     S.trainings = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (toDate(b.date) ?? 0) - (toDate(a.date) ?? 0));
+    tryPendingQuickVote();
     render();
   }));
   S.unsub.push(onSnapshot(doc(db, "config", "app"), (s) => { if (s.exists()) Object.assign(S.cfg, s.data()); render(); }));
@@ -611,11 +649,25 @@ function startMain() {
   setupForegroundPush();
   setTimeout(() => notifPrompt(), 1500);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(() => notifPrompt(), 800); });
-  const ack = new URLSearchParams(location.search).get("ack");
-  if (ack) {
-    updateDoc(doc(db, "pushRequests", ack), { [`acks.${S.me}`]: serverTimestamp() }).catch(() => {});
-    history.replaceState(null, "", location.pathname);
+  const qp = new URLSearchParams(location.search);
+  const ack = qp.get("ack");
+  const qTab = qp.get("tab");
+  const qv = qp.get("qv");
+  if (ack) updateDoc(doc(db, "pushRequests", ack), { [`acks.${S.me}`]: serverTimestamp() }).catch(() => {});
+  if (qTab && ["partidos", "entrenos", "fantasy", "tacticas", "fotos", "clasif", "cuaderno", "porteros"].includes(qTab) && canSeeTab(qTab)) {
+    S.tab = qTab;
+    S.entered = true;
   }
+  if (qv) {
+    const [qKind, qId, qVal] = qv.split(":");
+    if (["match", "training"].includes(qKind) && qId && ["si", "tarde", "duda", "no"].includes(qVal)) {
+      S.tab = qKind === "match" ? "partidos" : "entrenos";
+      S.entered = true;
+      S.pendingQv = { kind: qKind, id: qId, v: qVal };
+      tryPendingQuickVote();
+    }
+  }
+  if (ack || qTab || qv) history.replaceState(null, "", location.pathname);
   if (isAdmin()) {
     S.unsub.push(onSnapshot(collection(db, "tokens"), (snap) => { S.tokens = Object.fromEntries(snap.docs.map((d) => [d.data().playerId, d.data()])); render(); }, () => {}));
     S.unsub.push(onSnapshot(collection(db, "pushRequests"), (snap) => {
@@ -987,7 +1039,7 @@ function scorersTable() {
 function playerAvatarHtml(pid, cls = "sc-av") {
   const p = S.players.get(pid);
   const num = esc(p?.number ?? "");
-  return `<span class="${cls}"><img src="players/${esc(pid)}.jpg?v=1.12" alt="${esc(p?.name || "")}" loading="lazy" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}"><span class="sc-av-fb" style="display:none">${num}</span></span>`;
+  return `<span class="${cls}"><img src="players/${esc(pid)}.jpg?v=1.13" alt="${esc(p?.name || "")}" loading="lazy" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}"><span class="sc-av-fb" style="display:none">${num}</span></span>`;
 }
 function viewScorers() {
   const t = scorersTable();
@@ -1002,7 +1054,7 @@ function viewScorers() {
       return `<div class="pod p${i + 1}" data-act="player" data-id="${pid}">
         <div class="pod-medal">${medal}</div>
         <div class="pod-photo">
-          <img src="players/${esc(pid)}.jpg?v=1.12" alt="${esc(p?.name || "")}" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';}">
+          <img src="players/${esc(pid)}.jpg?v=1.13" alt="${esc(p?.name || "")}" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';}">
           <span class="pod-num bebas">#${esc(p?.number ?? "")}</span>
         </div>
         <div class="pod-name bebas">${esc(p?.name || "")}</div>
@@ -2304,7 +2356,7 @@ function viewGoalkeepers() {
       return `<div class="card gk-card" style="margin-bottom:10px">
         <div style="display:flex;gap:12px;align-items:center">
           <div class="gk-photo" data-act="player" data-id="${esc(p.id)}">
-            <img src="players/${esc(p.id)}.jpg?v=1.12" alt="${esc(p.name)}" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(p.id)}.webp';}">
+            <img src="players/${esc(p.id)}.jpg?v=1.13" alt="${esc(p.name)}" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(p.id)}.webp';}">
             <span class="pod-num bebas">#${esc(p.number)}</span>
           </div>
           <div style="flex:1;min-width:0">
@@ -3561,6 +3613,7 @@ document.addEventListener("click", async (e) => {
       case "logout": {
         if (!(await confirmBox("¿Cambiar de usuario?", "Podrás volver a entrar escribiendo tu correo cuando quieras."))) return;
         await deleteDoc(doc(db, "users", S.uid)).catch(() => {});
+        syncSwAuth(true);
         S.me = null;
         S.entered = false;
         started = false;

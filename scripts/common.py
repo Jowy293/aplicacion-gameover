@@ -56,7 +56,7 @@ def compute_deadline(match_dt, cfg):
     return match_dt if dl > match_dt else dl
 
 
-def send_push_detailed(db, title, body, link=None, only=None):
+def send_push_detailed(db, title, body, link=None, only=None, extra_data=None):
     """Envía una notificación a todos los móviles registrados (o solo a los jugadores de `only`).
     Devuelve {playerId: "ok" | "error: ..."} para saber a quién le ha llegado."""
     docs = [(d.id, d.to_dict()) for d in db.collection("tokens").stream()]
@@ -67,6 +67,11 @@ def send_push_detailed(db, title, body, link=None, only=None):
         print("  (no hay móviles con notificaciones activadas)")
         return results
     link = link or APP_URL
+    data_payload = {"title": title, "body": body, "link": link or ""}
+    if extra_data:
+        for k, v in extra_data.items():
+            if v is not None:
+                data_payload[str(k)] = str(v)
     for i in range(0, len(tokens), 500):
         chunk = tokens[i:i + 500]
         msg = messaging.MulticastMessage(
@@ -76,7 +81,7 @@ def send_push_detailed(db, title, body, link=None, only=None):
                 # si está apagado o sin conexión, se guarda hasta 24 h
                 headers={"Urgency": "high", "TTL": "86400"},
                 # el service worker de la app lee estos datos y muestra la notificación (Android e iPhone)
-                data={"title": title, "body": body, "link": link or ""},
+                data=data_payload,
                 notification=messaging.WebpushNotification(
                     title=title, body=body, icon="icons/icon-192.png", badge="icons/icon-96.png",
                 ),
@@ -97,9 +102,9 @@ def send_push_detailed(db, title, body, link=None, only=None):
     return results
 
 
-def send_push(db, title, body, link=None, only=None):
+def send_push(db, title, body, link=None, only=None, extra_data=None):
     """Igual que send_push_detailed pero devuelve cuántas se entregaron."""
-    return sum(1 for v in send_push_detailed(db, title, body, link, only).values() if v == "ok")
+    return sum(1 for v in send_push_detailed(db, title, body, link, only, extra_data).values() if v == "ok")
 
 
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]

@@ -607,7 +607,8 @@ def notify_pending(db, cfg):
                 f"¡Empezad a apuntaros a la lista antes del {human(dl)}!"
             )
             print(f"Notificando partido: {body}")
-            send_push(db, title, body)
+            base_url = (os.environ.get("APP_URL") or "https://jowy293.github.io/aplicacion-gameover").rstrip("/")
+            send_push(db, title, body, link=f"{base_url}/?tab=partidos", extra_data={"pollKind": "match", "pollId": snap.id})
         elif dl and dl.astimezone(TZ) > cur_now and not m.get("pollNotified") and not m.get("notified"):
             dl = dl.astimezone(TZ)
 
@@ -629,7 +630,8 @@ def notify_pending(db, cfg):
             title = "⚽ ¡Encuesta de partido abierta!"
             body = f"Ya puedes votar si vas contra {m.get('rival')} ({lugar}){fecha_txt}. Cierra el {human(dl)}."
             print(f"Notificando encuesta manual de partido: {body}")
-            send_push(db, title, body)
+            base_url = (os.environ.get("APP_URL") or "https://jowy293.github.io/aplicacion-gameover").rstrip("/")
+            send_push(db, title, body, link=f"{base_url}/?tab=partidos", extra_data={"pollKind": "match", "pollId": snap.id})
 
 
 def notify_trainings(db):
@@ -655,7 +657,7 @@ def notify_trainings(db):
             cd = cur.to_dict()
             if cd.get("notified") is True or cd.get("suspended"):
                 return False
-            tx.update(snap.reference, {"notified": True})
+            tx.update(snap.reference, {"notified": True, "notifiedAt": cur_now})
             return True
 
         if not claim(db.transaction()):
@@ -667,7 +669,8 @@ def notify_trainings(db):
         title = "🏃 ¡Encuesta de entreno de hoy abierta!" if same_day else "🏃 ¡Encuesta de entreno abierta!"
         body = f"¿Vienes al entreno del {human(d_local)}{place}? Vota antes del {human(dl_local)}."
         print(f"Notificando entreno ({snap.id}): {body}")
-        send_push(db, title, body)
+        base_url = (os.environ.get("APP_URL") or "https://jowy293.github.io/aplicacion-gameover").rstrip("/")
+        send_push(db, title, body, link=f"{base_url}/?tab=entrenos", extra_data={"pollKind": "training", "pollId": snap.id})
 
 
 def notify_fantasy(db):

@@ -1,18 +1,23 @@
 """Recordatorios SOLO para quien aún no ha votado asistencia (partido y entreno):
-- Votación de asistencia al partido (24 h, 6 h, 2 h y 30 min antes del cierre)
-- Encuesta del entreno (24 h antes, miércoles por la mañana a partir de las 09:00, 2 h y 30 min antes)
-
-Cada recordatorio se manda una sola vez (apuntado en el documento: reminders.<clave>)."""
+- Escalonados más insistentes para los rezagados: 24 h, 12 h, 6 h, 3 h, 1 h y 30 min antes del cierre
+  (+ mañana del entreno a las 09:00).
+- Quien ya votó (Voy / Tarde / Dudoso / No voy) NUNCA vuelve a recibir recordatorios.
+- Cada escalón se reclama con transacción atómica en Firestore (reminders.<clave>) para no duplicar nunca
+  entre GitHub Actions y el sincronizador local.
+- Incluye pollKind y pollId para mostrar botones directos «✅ Voy / ❌ No voy / ❓ Dudoso» en Android."""
 from datetime import timedelta
+from firebase_admin import firestore as fs_mod
 
-from common import TZ, human, init, now, send_push
+from common import APP_URL, TZ, human, init, now, send_push
 
-# (horas antes del cierre, ventana máxima en horas para no mandar dos seguidos)
+# (horas antes del cierre, ventana máxima para no mandar un escalón ya pasado)
 VOTE_STEPS = [
-    (24, timedelta(hours=12)),
-    (6, timedelta(hours=4)),
-    (2, timedelta(hours=1, minutes=30)),
-    (0.5, timedelta(minutes=30)),
+    (24, timedelta(hours=10)),
+    (12, timedelta(hours=5)),
+    (6, timedelta(hours=3)),
+    (3, timedelta(hours=2)),
+    (1, timedelta(minutes=45)),
+    (0.5, timedelta(minutes=25)),
 ]
 NO_VOTE_ROLES = {"photographer", "guest"}
 
@@ -22,23 +27,48 @@ def step_key(kind, hours):
     return f"{kind}_{tag}"
 
 
+def _tab_link(tab):
+    base = (APP_URL or "https://jowy293.github.io/aplicacion-gameover").rstrip("/")
+    return f"{base}/?tab={tab}"
+
+
 def due(deadline, done, kind, steps):
-    """Devuelve las horas del recordatorio que toca ahora (o None) y marca como hechos los que ya pasaron."""
+    """Devuelve (hours, key, skipped_dict) para el recordatorio que toca ahora."""
     left = deadline - now()
     if left <= timedelta(0):
-        return None, {}
-    send, mark = None, {}
+        return None, None, {}
+    send_h, send_k, skipped = None, None, {}
     for hours, window in steps:
         key = step_key(kind, hours)
         if done.get(key):
             continue
         t = timedelta(hours=hours)
         if left <= t - window:
-            mark[key] = "saltado"
+            skipped[key] = "saltado"
         elif left <= t:
-            send = hours
-            mark[key] = True
-    return send, mark
+            send_h = hours
+            send_k = key
+    return send_h, send_k, skipped
+
+
+def _claim_reminder(db, ref, key, extra_skipped=None):
+    """Reclama atómicamente reminders.<key> = True para que nunca se envíe dos veces."""
+    @fs_mod.transactional
+    def tx_fn(tx):
+        cur = ref.get(transaction=tx)
+        if not cur.exists:
+            return False
+        rems = (cur.to_dict() or {}).get("reminders") or {}
+        if rems.get(key):
+            return False
+        upd = {f"reminders.{key}": True}
+        for sk, sv in (extra_skipped or {}).items():
+            if not rems.get(sk):
+                upd[f"reminders.{sk}"] = sv
+        tx.update(ref, upd)
+        return True
+
+    return tx_fn(db.transaction())
 
 
 def players(db):
@@ -60,37 +90,51 @@ def run(db):
         and (p.get("perms") or {}).get("canVote", True) is not False
     }
 
+    # 1) Asistencia al partido (SOLO quien no ha votado todavía)
     for snap in db.collection("matches").stream():
         m = snap.to_dict()
-        done = dict(m.get("reminders") or {})
-        updates = {}
         rival = m.get("rival", "el rival")
-        played = m.get("golesGO") is not None
-
-        # 1) asistencia al partido (24 h, 6 h, 2 h y 30 min antes)
+        if m.get("golesGO") is not None:
+            continue
         dl = m.get("pollDeadline")
-        if dl and not played:
-            hours, mark = due(dl, done, "voto", VOTE_STEPS)
-            updates.update(mark)
-            if hours:
-                missing = voters - set((m.get("votes") or {}).keys()) - set(m.get("suspended") or [])
-                if missing:
-                    if hours == 0.5:
-                        title = "🚨 ¡Últimos 30 min para votar el partido!"
-                        body = f"¡Corre! Aún no has dicho si vas contra {rival}. La lista se cierra en 30 minutos."
-                    elif hours <= 2:
-                        title = "⚠️ Último aviso: ¿vas al partido?"
-                        body = f"Quedan menos de 2 horas para votar contra {rival}. ¡Entra y confirma ya!"
-                    else:
-                        title = "⏰ ¿Vas al partido?"
-                        body = f"Aún no has votado si vas contra {rival}. La votación se cierra el {human(dl)}."
-                    print(f"Recordatorio voto ({hours} h) vs {rival}: {len(missing)} sin votar")
-                    send_push(db, title, body, only=missing)
+        if not dl:
+            continue
+        done = dict(m.get("reminders") or {})
+        hours, key, skipped = due(dl, done, "voto", VOTE_STEPS)
+        if hours and key:
+            if not _claim_reminder(db, snap.reference, key, skipped):
+                continue
+            missing = voters - set((m.get("votes") or {}).keys()) - set(m.get("suspended") or [])
+            if missing:
+                if hours == 0.5:
+                    title = "🚨 ¡Últimos 30 min para votar el partido!"
+                    body = f"¡Corre! Contra {rival} se cierra en 30 min. Toca ✅ Voy o ❌ No voy aquí abajo."
+                elif hours <= 1:
+                    title = "🔥 ¡Última hora para votar el partido!"
+                    body = f"Queda 1 hora y sigues sin responder contra {rival}. ¡Dale al botón ya!"
+                elif hours <= 3:
+                    title = "⚠️ Quedan 3 horas · ¿Vas al partido?"
+                    body = f"Aún falta tu voto contra {rival}. Confirma desde aquí antes del {human(dl)}."
+                elif hours <= 6:
+                    title = "⏳ ¡No seas perro y vota el partido! 😅"
+                    body = f"Quedan 6 horas para votar contra {rival}. Pulsa ✅ Voy o ❌ No voy aquí mismo."
+                elif hours <= 12:
+                    title = "🔔 Aún falta tu voto del partido"
+                    body = f"Todavía no has dicho si vas contra {rival}. Cierra el {human(dl)}."
+                else:
+                    title = "⏰ ¿Vas al partido?"
+                    body = f"Aún no has votado si vas contra {rival}. La votación cierra el {human(dl)}."
+                print(f"Recordatorio partido ({hours}h) vs {rival}: {len(missing)} sin votar")
+                send_push(
+                    db, title, body,
+                    link=_tab_link("partidos"),
+                    only=missing,
+                    extra_data={"pollKind": "match", "pollId": snap.id},
+                )
+        elif skipped:
+            snap.reference.update({f"reminders.{k}": v for k, v in skipped.items()})
 
-        if updates:
-            snap.reference.update({f"reminders.{k}": v for k, v in updates.items()})
-
-    # 3) encuesta del entreno (24 h antes, miércoles mañana a partir de las 09:00, 2 h y 30 min antes)
+    # 2) Asistencia al entreno (SOLO quien no ha votado todavía)
     cur = now()
     for snap in db.collection("trainings").stream():
         t = snap.to_dict()
@@ -103,10 +147,12 @@ def run(db):
         if dl_local <= cur:
             continue
         done = dict(t.get("reminders") or {})
-        updates = {}
         missing = voters - set((t.get("votes") or {}).keys())
+        notif_at = t.get("notifiedAt")
+        if notif_at and (cur - notif_at.astimezone(TZ)) < timedelta(minutes=90) and (dl_local - cur) > timedelta(minutes=75):
+            continue
 
-        # Recordatorio especial el miércoles por la mañana (entre 09:00 y 11:30, mismo día del entreno)
+        # Recordatorio por la mañana el día del entreno (09:00–11:59)
         t_date = t.get("date").astimezone(TZ) if t.get("date") else dl_local
         is_same_day_morning = (
             cur.date() == t_date.date()
@@ -114,34 +160,51 @@ def run(db):
             and not done.get("voto_manana")
         )
         if is_same_day_morning:
-            updates["voto_manana"] = True
-            if missing:
-                print(f"Recordatorio entreno (mañana): {len(missing)} sin votar")
-                send_push(
-                    db,
-                    "🌅 ¡Vota para el entreno de hoy!",
-                    f"Hoy hay entreno a las {t.get('time') or '20:00'} y aún no has votado. ¡Dale a Voy o No voy antes de las {dl_local:%H:%M}!",
-                    only=missing,
-                )
+            if _claim_reminder(db, snap.reference, "voto_manana"):
+                if missing:
+                    print(f"Recordatorio entreno (mañana): {len(missing)} sin votar")
+                    send_push(
+                        db,
+                        "🌅 ¡Vota para el entreno de hoy!",
+                        f"Hoy hay entreno a las {t.get('time') or '20:00'} y aún no has votado. Toca ✅ Voy o ❌ No voy antes de las {dl_local:%H:%M}.",
+                        link=_tab_link("entrenos"),
+                        only=missing,
+                        extra_data={"pollKind": "training", "pollId": snap.id},
+                    )
+            continue
 
-        hours, mark = due(dl, done, "voto", VOTE_STEPS)
-        updates.update(mark)
-        if hours and not is_same_day_morning:
+        hours, key, skipped = due(dl, done, "voto", VOTE_STEPS)
+        if hours and key:
+            if not _claim_reminder(db, snap.reference, key, skipped):
+                continue
             if missing:
                 if hours == 0.5:
                     title = "🚨 ¡Últimos 30 min para votar el entreno!"
-                    body = f"¡Date prisa! Aún no has votado el entreno de hoy ({t.get('time') or '20:00'}). Se cierra a las {dl_local:%H:%M}."
-                elif hours <= 2:
-                    title = "⚠️ Último aviso: ¡vota el entreno!"
-                    body = f"Quedan menos de 2 horas para cerrar la lista del entreno de hoy. ¡Entra y vota!"
+                    body = f"¡Corre! Se cierra a las {dl_local:%H:%M}. Toca ✅ Voy o ❌ No voy aquí mismo."
+                elif hours <= 1:
+                    title = "🔥 ¡Última hora para el entreno!"
+                    body = f"En 1 hora se cierra la lista ({dl_local:%H:%M}) y sigues sin votar. ¡Dale ya!"
+                elif hours <= 3:
+                    title = "⚠️ Quedan 3 horas · ¿Vienes al entreno?"
+                    body = f"Aún falta tu voto para el entreno ({t.get('time') or '20:00'}). Cierra a las {dl_local:%H:%M}."
+                elif hours <= 6:
+                    title = "⏳ ¡No seas perro y vota el entreno! 😅"
+                    body = f"Quedan 6 horas para votar el entreno del {human(t_date)}. Pulsa ✅ Voy o ❌ No voy aquí abajo."
+                elif hours <= 12:
+                    title = "🔔 Aún falta tu voto del entreno"
+                    body = f"Todavía no has votado el entreno del {human(t_date)}. Se cierra el {human(dl)}."
                 else:
                     title = "⏰ ¿Vienes al entreno?"
-                    body = f"Aún no has dicho si vienes al entreno del {human(t.get('date'))}. Se cierra el {human(dl)}."
-                print(f"Recordatorio entreno ({hours} h): {len(missing)} sin votar")
-                send_push(db, title, body, only=missing)
-
-        if updates:
-            snap.reference.update({f"reminders.{k}": v for k, v in updates.items()})
+                    body = f"Aún no has dicho si vienes al entreno del {human(t_date)}. Se cierra el {human(dl)}."
+                print(f"Recordatorio entreno ({hours}h): {len(missing)} sin votar")
+                send_push(
+                    db, title, body,
+                    link=_tab_link("entrenos"),
+                    only=missing,
+                    extra_data={"pollKind": "training", "pollId": snap.id},
+                )
+        elif skipped:
+            snap.reference.update({f"reminders.{k}": v for k, v in skipped.items()})
 
 
 if __name__ == "__main__":

@@ -1,9 +1,9 @@
 {
-  "version": "1.12",
+  "version": "1.13",
   "iconsVersion": "4",
-  "notes": "Bloques de Entrenador y Amigos arriba en las encuestas + notificaciones push automáticas al abrir cualquier encuesta (manual o automática).",
+  "notes": "Voto rápido directo desde la notificación (✅ Voy / ❌ No voy / ❓ Dudoso sin abrir la app en Android) + recordatorios más insistentes SOLO para quien aún no ha votado.",
   "changes": [
-    "⬆️ Los bloques «👔 Entrenador» y «🤝 Amigos / Invitados» ahora aparecen arriba de la encuesta (y primero en WhatsApp).",
-    "🔔 Las encuestas abiertas a mano (partidos o entrenos) o desde Ajustes ya envían notificación push automática al equipo en menos de 1 minuto."
+    "⚡ Botones «✅ Voy», «❌ No voy» y «❓ Dudoso» directamente en las notificaciones de encuestas (Android vota al instante sin abrir la app; en iPhone abre la encuesta directa en 1 toque).",
+    "🔔 Aviso único al abrir encuesta (nunca repetido) y recordatorios escalonados más insistentes (24h, 12h, 6h, 3h, 1h y 30 min) SOLO a los rezagados que siguen sin votar."
   ]
 }
