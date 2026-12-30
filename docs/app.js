@@ -11,17 +11,17 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=1.11";
+} from "./js/utils.js?v=1.12";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor,
   parseSpecialCount, replaceSpecialCount, recalcSpecialOdd, createOver365Engine,
-} from "./js/over365.js?v=1.11";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=1.11";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=1.11";
-import { fifaCardHtml, getPlayerProfile, computeFifaStats, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate, downloadTotwPosterPng, achievementsCardHtml } from "./js/profile.js?v=1.11";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=1.11";
-import { renderCoachBookView, coachTrainModalHtml, coachMatchModalHtml, buildDrillLastUsedMap } from "./js/coachbook.js?v=1.11";
-import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=1.11";
+} from "./js/over365.js?v=1.12";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=1.12";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=1.12";
+import { fifaCardHtml, getPlayerProfile, computeFifaStats, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate, downloadTotwPosterPng, achievementsCardHtml } from "./js/profile.js?v=1.12";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=1.12";
+import { renderCoachBookView, coachTrainModalHtml, coachMatchModalHtml, buildDrillLastUsedMap } from "./js/coachbook.js?v=1.12";
+import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=1.12";
 
 window.__gofcBooted = true;
 
@@ -319,7 +319,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "1.11";
+const APP_VERSION = "1.12";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 const cmpVer = (a, b) => {
@@ -782,14 +782,6 @@ function pollBlock(kind, item) {
       <button class="btn doubt ${mine === "duda" ? "sel" : ""}" data-act="vote" data-kind="${kind}" data-id="${item.id}" data-v="duda" ${open ? "" : "disabled"}>❓ Dudoso</button>
       <button class="btn no ${mine === "no" ? "sel" : ""}" data-act="vote" data-kind="${kind}" data-id="${item.id}" data-v="no" ${open ? "" : "disabled"}>❌ No voy</button>
     </div>` : `<p class="countdown" style="margin:6px 0">👀 Tu rol no tiene permiso para votar asistencia.</p>`}
-    <div class="bar"><div class="y" style="width:${(yes.length / total) * 100}%"></div><div class="l" style="width:${(late.length / total) * 100}%"></div><div class="d" style="width:${(doubt.length / total) * 100}%"></div><div class="n" style="width:${(no.length / total) * 100}%"></div></div>
-    <div class="who">
-      <div class="col"><b style="color:var(--ok)">Van (${yes.length})</b>${names(yes)}</div>
-      <div class="col"><b style="color:var(--draw)">⏰ Tarde (${late.length})</b>${names(late)}</div>
-      <div class="col"><b style="color:#38bdf8">❓ Dudosos (${doubt.length})</b>${names(doubt)}</div>
-      <div class="col"><b style="color:var(--ko)">No van (${no.length})</b>${names(no)}</div>
-      <div class="col"><b class="muted">Sin votar (${none.length})</b>${names(none)}</div>
-    </div>
     ${coaches.length ? `<div class="poll-coach">
       <div class="pc-head">👔 ${coaches.length > 1 ? "Entrenadores" : "Entrenador"}</div>
       <div class="pc-list">${coaches.map((c) => `<div class="pc-row">
@@ -807,6 +799,14 @@ function pollBlock(kind, item) {
         <input name="guest" type="text" maxlength="40" placeholder="¿Traes algún amigo? Pon su nombre…" autocomplete="off">
         <button type="submit" class="btn sm primary">➕ Añadir</button>
       </form>` : ""}
+    </div>
+    <div class="bar"><div class="y" style="width:${(yes.length / total) * 100}%"></div><div class="l" style="width:${(late.length / total) * 100}%"></div><div class="d" style="width:${(doubt.length / total) * 100}%"></div><div class="n" style="width:${(no.length / total) * 100}%"></div></div>
+    <div class="who">
+      <div class="col"><b style="color:var(--ok)">Van (${yes.length})</b>${names(yes)}</div>
+      <div class="col"><b style="color:var(--draw)">⏰ Tarde (${late.length})</b>${names(late)}</div>
+      <div class="col"><b style="color:#38bdf8">❓ Dudosos (${doubt.length})</b>${names(doubt)}</div>
+      <div class="col"><b style="color:var(--ko)">No van (${no.length})</b>${names(no)}</div>
+      <div class="col"><b class="muted">Sin votar (${none.length})</b>${names(none)}</div>
     </div>
     ${kind === "match" && late.length ? `<p class="muted small" style="text-align:center;margin:6px 0 0;color:var(--draw)">⏰ Los que llegan tarde no se convocan de inicio (los mete el árbitro al llegar).</p>` : ""}
     ${suspNames.length ? `<p class="muted small" style="text-align:center;margin:8px 0 0;color:var(--ko)">🚫 Sancionados: <b>${esc(suspNames.join(", "))}</b></p>` : ""}
@@ -847,11 +847,21 @@ function sharePollWhatsApp(kind, id) {
     if (d) lines.push(`📅 ${cap(fmtDay(d))}${item.time ? " · " + item.time : ""}`);
     if (item.place) lines.push(`📍 ${item.place}`);
   }
+  if (coaches.length) {
+    lines.push("");
+    lines.push(`👔 *${coaches.length > 1 ? "ENTRENADORES" : "ENTRENADOR"}:*`);
+    lines.push(coaches.map((c) => `• ${c.name}: ${coachVoteText(votes[c.id])}`).join("\n"));
+  }
   lines.push("");
   lines.push(`✅ *VAN (${yes.length})* — 🧤 ${yesGK.length} portero${yesGK.length === 1 ? "" : "s"} · ⚽ ${yesField.length} de campo:`);
   if (yesGK.length) lines.push(yesGK.map((p) => `🧤 #${p.number} ${p.name}`).join("\n"));
   if (yesField.length) lines.push(yesField.map(fmtLine).join("\n"));
   if (!yes.length) lines.push("• Nadie todavía");
+  if (guestList.length) {
+    lines.push("");
+    lines.push(`🤝 *AMIGOS (${guestList.length}):*`);
+    lines.push(guestList.map((g) => `• ${g.name} (con ${g.host})`).join("\n"));
+  }
   if (late.length) {
     lines.push("");
     lines.push(`⏰ *LLEGAN TARDE (${late.length})*${kind === "match" ? " — _(no convocar, los mete el árbitro)_" : ""}:`);
@@ -874,16 +884,6 @@ function sharePollWhatsApp(kind, id) {
     lines.push("");
     lines.push(`⏳ *SIN RESPONDER (${none.length}):*`);
     lines.push(none.map(fmtLine).join("\n"));
-  }
-  if (coaches.length) {
-    lines.push("");
-    lines.push(`👔 *${coaches.length > 1 ? "ENTRENADORES" : "ENTRENADOR"}:*`);
-    lines.push(coaches.map((c) => `• ${c.name}: ${coachVoteText(votes[c.id])}`).join("\n"));
-  }
-  if (guestList.length) {
-    lines.push("");
-    lines.push(`🤝 *AMIGOS (${guestList.length}):*`);
-    lines.push(guestList.map((g) => `• ${g.name} (con ${g.host})`).join("\n"));
   }
   const text = lines.join("\n");
   navigator.clipboard?.writeText(text).catch(() => {});
@@ -987,7 +987,7 @@ function scorersTable() {
 function playerAvatarHtml(pid, cls = "sc-av") {
   const p = S.players.get(pid);
   const num = esc(p?.number ?? "");
-  return `<span class="${cls}"><img src="players/${esc(pid)}.jpg?v=1.11" alt="${esc(p?.name || "")}" loading="lazy" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}"><span class="sc-av-fb" style="display:none">${num}</span></span>`;
+  return `<span class="${cls}"><img src="players/${esc(pid)}.jpg?v=1.12" alt="${esc(p?.name || "")}" loading="lazy" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}"><span class="sc-av-fb" style="display:none">${num}</span></span>`;
 }
 function viewScorers() {
   const t = scorersTable();
@@ -1002,7 +1002,7 @@ function viewScorers() {
       return `<div class="pod p${i + 1}" data-act="player" data-id="${pid}">
         <div class="pod-medal">${medal}</div>
         <div class="pod-photo">
-          <img src="players/${esc(pid)}.jpg?v=1.11" alt="${esc(p?.name || "")}" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';}">
+          <img src="players/${esc(pid)}.jpg?v=1.12" alt="${esc(p?.name || "")}" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';}">
           <span class="pod-num bebas">#${esc(p?.number ?? "")}</span>
         </div>
         <div class="pod-name bebas">${esc(p?.name || "")}</div>
@@ -2304,7 +2304,7 @@ function viewGoalkeepers() {
       return `<div class="card gk-card" style="margin-bottom:10px">
         <div style="display:flex;gap:12px;align-items:center">
           <div class="gk-photo" data-act="player" data-id="${esc(p.id)}">
-            <img src="players/${esc(p.id)}.jpg?v=1.11" alt="${esc(p.name)}" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(p.id)}.webp';}">
+            <img src="players/${esc(p.id)}.jpg?v=1.12" alt="${esc(p.name)}" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(p.id)}.webp';}">
             <span class="pod-num bebas">#${esc(p.number)}</span>
           </div>
           <div style="flex:1;min-width:0">
@@ -3468,21 +3468,27 @@ async function saveMatch(form) {
     pollDeadline: dl ? Timestamp.fromDate(dl) : null, manual: !!f.manual, updatedAt: serverTimestamp(),
   };
   if (form.querySelector('input[name^="g_"]')) data.goals = readGoals(form);
-  if (!old) Object.assign(data, { votes: {}, notified: false, source: "admin" });
+  const openingPoll = Boolean(dl && dl > new Date() && data.golesGO == null && data.golesRival == null && (!old || (!old.pollDeadline && dl) || (timeKnown && dateChanged)));
+  if (!old) Object.assign(data, { votes: {}, notified: false, pollNotified: false, source: "admin" });
+  else if (!old.pollDeadline && dl && dl > new Date()) Object.assign(data, { notified: false, pollNotified: false });
   await setDoc(doc(db, "matches", id), data, { merge: true });
-  toast("Partido guardado");
+  toast(openingPoll ? "Partido guardado · 🔔 se enviará aviso al equipo" : "Partido guardado");
 }
 
 async function saveTraining(form) {
   const f = Object.fromEntries(new FormData(form));
   const id = form.dataset.id || `t-${f.date}`;
+  const old = S.trainings.find((t) => t.id === id);
+  const dl = new Date(f.pollDeadline);
   const data = {
     date: Timestamp.fromDate(new Date(`${f.date}T${f.time || "12:00"}`)), time: f.time, place: f.place.trim(), note: f.note.trim(),
-    pollDeadline: Timestamp.fromDate(new Date(f.pollDeadline)), suspended: !!f.suspended, updatedAt: serverTimestamp(),
+    pollDeadline: Timestamp.fromDate(dl), suspended: !!f.suspended, updatedAt: serverTimestamp(),
   };
-  if (!S.trainings.find((t) => t.id === id)) Object.assign(data, { votes: {}, notified: false, source: "admin" });
+  const willNotify = !data.suspended && dl > new Date() && (!old || old.suspended);
+  if (!old) Object.assign(data, { votes: {}, notified: false, source: "admin" });
+  else if (old.suspended && !data.suspended && dl > new Date()) data.notified = false;
   await setDoc(doc(db, "trainings", id), data, { merge: true });
-  toast("Entreno guardado");
+  toast(willNotify ? "Entreno guardado · 🔔 se enviará aviso al equipo" : "Entreno guardado");
 }
 
 async function savePlayer(form) {
@@ -4468,7 +4474,7 @@ document.addEventListener("submit", async (e) => {
               note: "",
               pollDeadline: Timestamp.fromDate(finalDl),
               votes: {},
-              notified: true,
+              notified: false,
               source: "auto",
             }, { merge: true });
             await setDoc(doc(db, "config", "app"), { lastAutoTraining: isoWed }, { merge: true });

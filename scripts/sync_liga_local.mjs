@@ -538,18 +538,18 @@ function newMatchId(m) {
   return `j${String(m.jornada || 0).padStart(2, "0")}-${norm(m.rival)}`;
 }
 
-async function sendPush(db, messaging, title, body, link, only = null) {
+async function sendPushDetailed(db, messaging, title, body, link, only = null) {
   const snap = await db.collection("tokens").get();
   const tokens = [];
   for (const doc of snap.docs) {
     const t = doc.data();
-    if (t.token && (!only || only.includes(t.playerId))) tokens.push({ uid: doc.id, token: t.token });
+    if (t.token && (!only || only.includes(t.playerId))) tokens.push({ uid: doc.id, token: t.token, playerId: t.playerId || doc.id });
   }
+  const results = {};
   if (!tokens.length) {
     console.log("  (no hay móviles con notificaciones activadas)");
-    return 0;
+    return results;
   }
-  let ok = 0;
   for (let i = 0; i < tokens.length; i += 500) {
     const chunk = tokens.slice(i, i + 500);
     const resp = await messaging.sendEachForMulticast({
@@ -563,14 +563,142 @@ async function sendPush(db, messaging, title, body, link, only = null) {
     });
     for (let k = 0; k < resp.responses.length; k++) {
       const r = resp.responses[k];
-      if (r.success) ok++;
-      else if (["messaging/registration-token-not-registered", "messaging/mismatched-credential"].includes(r.error?.code)) {
-        await db.collection("tokens").doc(chunk[k].uid).delete().catch(() => {});
+      const key = chunk[k].playerId || chunk[k].uid;
+      if (r.success) {
+        results[key] = "ok";
+      } else {
+        results[key] = `error: ${r.error?.code || r.error?.message || "unknown"}`;
+        if (["messaging/registration-token-not-registered", "messaging/mismatched-credential"].includes(r.error?.code)) {
+          await db.collection("tokens").doc(chunk[k].uid).delete().catch(() => {});
+        }
       }
     }
   }
+  const ok = Object.values(results).filter((v) => v === "ok").length;
   console.log(`  notificación enviada a ${ok}/${tokens.length} móviles`);
-  return ok;
+  return results;
+}
+
+async function sendPush(db, messaging, title, body, link, only = null) {
+  const results = await sendPushDetailed(db, messaging, title, body, link, only);
+  return Object.values(results).filter((v) => v === "ok").length;
+}
+
+async function processPushQueue(db, messaging) {
+  const pendingSnap = await db.collection("pushRequests").where("status", "==", "pending").get();
+  if (pendingSnap.empty) return;
+  const appUrl = (process.env.APP_URL || DEFAULT_APP_URL).replace(/\/+$/, "");
+  for (const snap of pendingSnap.docs) {
+    const claimed = await db.runTransaction(async (tx) => {
+      const cur = await tx.get(snap.ref);
+      if (!cur.exists || cur.data()?.status !== "pending") return false;
+      tx.update(snap.ref, { status: "sending" });
+      return true;
+    }).catch(() => false);
+    if (!claimed) continue;
+    const r = snap.data();
+    const link = `${appUrl}/?ack=${snap.id}`;
+    console.log(`🔔 Enviando aviso en cola: ${r.title}`);
+    const results = await sendPushDetailed(db, messaging, r.title || "Game Over FC", r.body || "", link);
+    const total = Object.keys(results).length;
+    const okCount = Object.values(results).filter((v) => v === "ok").length;
+    await snap.ref.update({ status: "sent", sentAt: new Date(), results, total, okCount });
+  }
+}
+
+async function notifyPendingTrainings(db, messaging) {
+  const nowDate = new Date();
+  const snap = await db.collection("trainings").get();
+  for (const docSnap of snap.docs) {
+    const t = docSnap.data();
+    if (t.notified === true) continue;
+    const dl = t.pollDeadline?.toDate ? t.pollDeadline.toDate() : null;
+    if (t.suspended || !dl || dl <= nowDate) {
+      // Entreno pasado, cerrado o suspendido: marcar como notificado en silencio para no spamear
+      if (!t.suspended && dl && dl <= nowDate) {
+        await docSnap.ref.update({ notified: true }).catch(() => {});
+      }
+      continue;
+    }
+    // Reclamar atómicamente para que sync local y GitHub Actions nunca dupliquen el aviso
+    const claimed = await db.runTransaction(async (tx) => {
+      const cur = await tx.get(docSnap.ref);
+      if (!cur.exists || cur.data()?.notified === true || cur.data()?.suspended) return false;
+      tx.update(docSnap.ref, { notified: true });
+      return true;
+    }).catch(() => false);
+    if (!claimed) continue;
+    const d = t.date?.toDate ? t.date.toDate() : dl;
+    const dp = madridParts(d);
+    const np = madridParts(nowDate);
+    const sameDay = dp.year === np.year && dp.month === np.month && dp.day === np.day;
+    const place = t.place ? ` en ${t.place}` : "";
+    const title = sameDay ? "🏃 ¡Encuesta de entreno de hoy abierta!" : "🏃 ¡Encuesta de entreno abierta!";
+    const body = `¿Vienes al entreno del ${human(d)}${place}? Vota antes del ${human(dl)}.`;
+    console.log(`🔔 Notificando entreno (${docSnap.id}): ${body}`);
+    await sendPush(db, messaging, title, body, process.env.APP_URL || DEFAULT_APP_URL);
+  }
+}
+
+async function notifyPendingMatches(db, messaging, cfg) {
+  const nowDate = new Date();
+  const limit = new Date(nowDate.getTime() - 3 * 3600_000);
+  const snap = await db.collection("matches").get();
+  for (const docSnap of snap.docs) {
+    const m = docSnap.data();
+    if (m.golesGO != null && m.golesRival != null) continue;
+    const d = m.date?.toDate ? m.date.toDate() : null;
+    if (d && d < limit) continue;
+
+    let dl = m.pollDeadline?.toDate ? m.pollDeadline.toDate() : null;
+    if (m.timeKnown && d) {
+      if (!dl) {
+        dl = computeDeadline(d, cfg);
+        await docSnap.ref.update({ pollDeadline: dl }).catch(() => {});
+      }
+      const dStamp = d.toISOString();
+      const prevMs = m.notifiedFor ? Date.parse(String(m.notifiedFor)) : NaN;
+      const sameInstant = Number.isFinite(prevMs) && Math.abs(prevMs - d.getTime()) < 60_000;
+      if (sameInstant) continue;
+
+      const claimed = await db.runTransaction(async (tx) => {
+        const cur = await tx.get(docSnap.ref);
+        if (!cur.exists) return null;
+        const cd = cur.data();
+        const cPrevMs = cd.notifiedFor ? Date.parse(String(cd.notifiedFor)) : NaN;
+        if (Number.isFinite(cPrevMs) && Math.abs(cPrevMs - d.getTime()) < 60_000) return null;
+        const isChange = Boolean(cd.notifiedFor);
+        tx.update(docSnap.ref, { notified: true, pollNotified: true, notifiedFor: dStamp, pollDeadline: dl });
+        return { isChange };
+      }).catch(() => null);
+      if (!claimed) continue;
+
+      const lugar = m.isHome !== false ? "en casa 🏠" : "fuera 🚌";
+      const donde = m.venue ? ` en ${m.venue}` : "";
+      const title = claimed.isChange ? "🕘 Cambio de hora del partido" : "⚽ ¡Hora del partido publicada!";
+      const body = `Vuestro partido contra ${m.rival} (${lugar}) es el ${human(d)}${donde}. ¡Empezad a apuntaros a la lista antes del ${human(dl)}!`;
+      console.log(`🔔 Notificando partido (${docSnap.id}): ${body}`);
+      await sendPush(db, messaging, title, body, process.env.APP_URL || DEFAULT_APP_URL);
+    } else if (dl && dl > nowDate && !m.pollNotified && !m.notified) {
+      // Encuesta de partido abierta a mano aunque todavía no tenga hora exacta
+      const claimed = await db.runTransaction(async (tx) => {
+        const cur = await tx.get(docSnap.ref);
+        if (!cur.exists) return false;
+        const cd = cur.data();
+        if (cd.pollNotified || cd.notified) return false;
+        tx.update(docSnap.ref, { notified: true, pollNotified: true });
+        return true;
+      }).catch(() => false);
+      if (!claimed) continue;
+
+      const lugar = m.isHome !== false ? "en casa 🏠" : "fuera 🚌";
+      const fechaTxt = d ? ` el ${human(d, false)}` : "";
+      const title = "⚽ ¡Encuesta de partido abierta!";
+      const body = `Ya puedes votar si vas contra ${m.rival} (${lugar})${fechaTxt}. Cierra el ${human(dl)}.`;
+      console.log(`🔔 Notificando encuesta manual de partido (${docSnap.id}): ${body}`);
+      await sendPush(db, messaging, title, body, process.env.APP_URL || DEFAULT_APP_URL);
+    }
+  }
 }
 
 async function main() {
@@ -619,17 +747,23 @@ async function main() {
   const forced = syncReq?.status === "pending";
 
   if (autoMode && !forced) {
-    // Comprobar apertura automática de entreno cada minuto en lun/mar/mié según la hora configurada
+    // Comprobaciones rápidas cada minuto: avisos en cola, encuestas nuevas (manuales o automáticas) y partidos con encuesta abierta
+    const cfgQuickSnap = await db.collection("config").doc("app").get();
+    const cfgQuick = {
+      pollWeekday: 3, pollHour: 20, leagueUrl: DEFAULT_LEAGUE_URL, leagueSync: true,
+      ...(cfgQuickSnap.exists ? cfgQuickSnap.data() : {}),
+    };
+    await processPushQueue(db, messaging);
     const pNow = madridParts(new Date());
     if (pNow.dow >= 1 && pNow.dow <= 3) {
-      const cfgQuickSnap = await db.collection("config").doc("app").get();
-      const cfgQuick = cfgQuickSnap.exists ? cfgQuickSnap.data() : {};
       await ensureAutoTraining(db, messaging, cfgQuick);
     }
+    await notifyPendingTrainings(db, messaging);
+    await notifyPendingMatches(db, messaging, cfgQuick);
     const clasSnap = await db.collection("config").doc("clasificacion").get();
     const lastUpd = clasSnap.exists && clasSnap.data()?.updatedAt?.toDate ? clasSnap.data().updatedAt.toDate() : null;
     if (lastUpd && (Date.now() - lastUpd.getTime()) < 29 * 60_000) {
-      return; // Aún no toca sincronizar (cada 30 min) ni hay petición manual pendiente
+      return; // Aún no toca sincronizar la web de la liga (cada 30 min) ni hay petición manual pendiente
     }
   }
 
@@ -903,36 +1037,9 @@ async function main() {
     }
   }
 
-  // Notificaciones push si hay hora publicada o cambiada
-  const limit = new Date(Date.now() - 3 * 3600_000);
-  const pendingSnap = await db.collection("matches").where("timeKnown", "==", true).get();
-  for (const snap of pendingSnap.docs) {
-    const m = snap.data();
-    const d = m.date?.toDate ? m.date.toDate() : null;
-    if (!d || d < limit) continue;
-    if (m.golesGO != null && m.golesRival != null) continue;
-    const updates = {};
-    let dl = m.pollDeadline?.toDate ? m.pollDeadline.toDate() : null;
-    if (!dl) {
-      dl = computeDeadline(d, cfg);
-      updates.pollDeadline = dl;
-    }
-    const dStamp = d.toISOString();
-    const prevMs = m.notifiedFor ? Date.parse(String(m.notifiedFor)) : NaN;
-    const sameInstant = Number.isFinite(prevMs) && Math.abs(prevMs - d.getTime()) < 60_000;
-    if (!sameInstant) {
-      const isChange = Boolean(m.notifiedFor);
-      const lugar = m.isHome !== false ? "en casa 🏠" : "fuera 🚌";
-      const donde = m.venue ? ` en ${m.venue}` : "";
-      const title = isChange ? "🕘 Cambio de hora del partido" : "⚽ ¡Hora del partido publicada!";
-      const body = `Vuestro partido contra ${m.rival} (${lugar}) es el ${human(d)}${donde}. ¡Empezad a apuntaros a la lista antes del ${human(dl)}!`;
-      console.log(`🔔 Notificando: ${body}`);
-      await sendPush(db, messaging, title, body, process.env.APP_URL || DEFAULT_APP_URL);
-      updates.notified = true;
-      updates.notifiedFor = dStamp;
-    }
-    if (Object.keys(updates).length) await snap.ref.update(updates);
-  }
+  // Notificaciones push: cola de avisos, partidos (hora publicada/cambiada o encuesta manual) y entrenos
+  await processPushQueue(db, messaging);
+  await notifyPendingMatches(db, messaging, cfg);
 
   // Push automático al terminar un partido (solo partidos terminados en las últimas 48h para no avisar de antiguos)
   const recentCutoff = new Date(Date.now() - 48 * 3600_000);
@@ -953,8 +1060,9 @@ async function main() {
     await snap.ref.update({ resultNotified: true });
   }
 
-  // Encuesta automática del entreno: lunes a partir de las 21:00 (para el miércoles a las 20:00)
+  // Encuesta automática del entreno (lunes >= hora apertura) + notificación de entrenos creados a mano
   await ensureAutoTraining(db, messaging, cfg);
+  await notifyPendingTrainings(db, messaging);
   // Aviso push automático cuando sale el Quinteto Oficial de la Semana (lunes 14:00)
   await notifyPublishedTotw(db, messaging);
   const summary = `${teams.length} equipos · ${goMatches.length} partidos · ${actasSynced} actas · ${changed} cambios`;

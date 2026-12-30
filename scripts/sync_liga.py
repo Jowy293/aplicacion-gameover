@@ -560,25 +560,45 @@ def _same_instant(prev_str, dt_obj):
 
 
 def notify_pending(db, cfg):
-    """Avisa de los partidos con hora publicada que aún no se han notificado (o cuya hora ha cambiado)."""
-    limit = now() - timedelta(hours=3)
-    for snap in db.collection("matches").where("timeKnown", "==", True).stream():
+    """Avisa de partidos con hora publicada/cambiada o con encuesta abierta manualmente (atómico para evitar duplicados)."""
+    from firebase_admin import firestore as fs_mod
+
+    cur_now = now()
+    limit = cur_now - timedelta(hours=3)
+    for snap in db.collection("matches").stream():
         m = snap.to_dict()
-        d = m.get("date")
-        if not d or d < limit:
-            continue
         if m.get("golesGO") is not None and m.get("golesRival") is not None:
             continue  # partido ya terminado
-        d = d.astimezone(TZ)
-        updates = {}
+        d = m.get("date")
+        if d and d < limit:
+            continue
+
         dl = m.get("pollDeadline")
-        if not dl:
-            dl = compute_deadline(d, cfg)
-            updates["pollDeadline"] = dl
-        dl = dl.astimezone(TZ)
-        stamp = d.isoformat()
-        if not _same_instant(m.get("notifiedFor"), d):
-            changed = bool(m.get("notifiedFor"))
+        if m.get("timeKnown") and d:
+            d = d.astimezone(TZ)
+            if not dl:
+                dl = compute_deadline(d, cfg)
+                snap.reference.update({"pollDeadline": dl})
+            dl = dl.astimezone(TZ)
+            stamp = d.isoformat()
+            if _same_instant(m.get("notifiedFor"), d):
+                continue
+
+            @fs_mod.transactional
+            def claim_time(tx):
+                cur = snap.reference.get(transaction=tx)
+                if not cur.exists:
+                    return None
+                cd = cur.to_dict()
+                if _same_instant(cd.get("notifiedFor"), d):
+                    return None
+                changed = bool(cd.get("notifiedFor"))
+                tx.update(snap.reference, {"notified": True, "pollNotified": True, "notifiedFor": stamp, "pollDeadline": dl})
+                return changed
+
+            changed = claim_time(db.transaction())
+            if changed is None:
+                continue
             lugar = "en casa 🏠" if m.get("isHome", True) else "fuera 🚌"
             donde = f" en {m['venue']}" if m.get("venue") else ""
             title = "🕘 Cambio de hora del partido" if changed else "⚽ ¡Hora del partido publicada!"
@@ -586,11 +606,68 @@ def notify_pending(db, cfg):
                 f"Vuestro partido contra {m.get('rival')} ({lugar}) es el {human(d)}{donde}. "
                 f"¡Empezad a apuntaros a la lista antes del {human(dl)}!"
             )
-            print(f"Notificando: {body}")
+            print(f"Notificando partido: {body}")
             send_push(db, title, body)
-            updates.update({"notified": True, "notifiedFor": stamp})
-        if updates:
-            snap.reference.update(updates)
+        elif dl and dl.astimezone(TZ) > cur_now and not m.get("pollNotified") and not m.get("notified"):
+            dl = dl.astimezone(TZ)
+
+            @fs_mod.transactional
+            def claim_poll(tx):
+                cur = snap.reference.get(transaction=tx)
+                if not cur.exists:
+                    return False
+                cd = cur.to_dict()
+                if cd.get("pollNotified") or cd.get("notified"):
+                    return False
+                tx.update(snap.reference, {"notified": True, "pollNotified": True})
+                return True
+
+            if not claim_poll(db.transaction()):
+                continue
+            lugar = "en casa 🏠" if m.get("isHome", True) else "fuera 🚌"
+            fecha_txt = f" el {human(d.astimezone(TZ), False)}" if d else ""
+            title = "⚽ ¡Encuesta de partido abierta!"
+            body = f"Ya puedes votar si vas contra {m.get('rival')} ({lugar}){fecha_txt}. Cierra el {human(dl)}."
+            print(f"Notificando encuesta manual de partido: {body}")
+            send_push(db, title, body)
+
+
+def notify_trainings(db):
+    """Avisa de encuestas de entreno nuevas (creadas manualmente o desde Ajustes) que aún no se han notificado."""
+    from firebase_admin import firestore as fs_mod
+
+    cur_now = now()
+    for snap in db.collection("trainings").stream():
+        t = snap.to_dict()
+        if t.get("notified") is True:
+            continue
+        dl = t.get("pollDeadline")
+        if t.get("suspended") or not dl or dl.astimezone(TZ) <= cur_now:
+            if not t.get("suspended") and dl and dl.astimezone(TZ) <= cur_now:
+                snap.reference.update({"notified": True})
+            continue
+
+        @fs_mod.transactional
+        def claim(tx):
+            cur = snap.reference.get(transaction=tx)
+            if not cur.exists:
+                return False
+            cd = cur.to_dict()
+            if cd.get("notified") is True or cd.get("suspended"):
+                return False
+            tx.update(snap.reference, {"notified": True})
+            return True
+
+        if not claim(db.transaction()):
+            continue
+        dl_local = dl.astimezone(TZ)
+        d_local = t.get("date").astimezone(TZ) if t.get("date") else dl_local
+        same_day = d_local.date() == cur_now.date()
+        place = f" en {t['place']}" if t.get("place") else ""
+        title = "🏃 ¡Encuesta de entreno de hoy abierta!" if same_day else "🏃 ¡Encuesta de entreno abierta!"
+        body = f"¿Vienes al entreno del {human(d_local)}{place}? Vota antes del {human(dl_local)}."
+        print(f"Notificando entreno ({snap.id}): {body}")
+        send_push(db, title, body)
 
 
 def notify_fantasy(db):
@@ -680,6 +757,7 @@ def main():
     if cfg.get("leagueSync") is False:
         print("Lectura de la web de la liga desactivada (config/app.leagueSync = false).")
         notify_pending(db, cfg)
+        notify_trainings(db)
         notify_fantasy(db)
         notify_photos(db)
         push_queue.process(db)
@@ -707,8 +785,9 @@ def main():
     except Exception as e:
         print(f"ERROR leyendo la web de la liga: {e}", file=sys.stderr)
 
-    # Las notificaciones se envían siempre (también para partidos metidos a mano por el admin)
+    # Las notificaciones se envían siempre (también para partidos/entrenos metidos a mano por el admin)
     notify_pending(db, cfg)
+    notify_trainings(db)
     notify_fantasy(db)
     notify_photos(db)
     push_queue.process(db)

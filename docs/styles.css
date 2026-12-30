@@ -199,7 +199,7 @@ main { max-width: 680px; margin: 0 auto; padding: 16px; }
 .who .col { background: rgba(0,0,0,.25); border-radius: 10px; padding: 8px; min-height: 40px; }
 .who .col span { display: block; line-height: 1.5; }
 .poll-coach, .poll-guests {
-  margin-top: 10px; padding: 9px 10px; border-radius: 12px;
+  margin: 0 0 10px; padding: 9px 10px; border-radius: 12px;
   background: rgba(0,0,0,.26); border: 1px solid rgba(255,255,255,.08);
   max-width: 100%; box-sizing: border-box;
 }

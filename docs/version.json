@@ -1,9 +1,9 @@
 {
-  "version": "1.11",
+  "version": "1.12",
   "iconsVersion": "4",
-  "notes": "Encuestas mejoradas: el entrenador va aparte en su propio campo sin contar como jugador y cualquier miembro puede apuntar si trae amigos/invitados.",
+  "notes": "Bloques de Entrenador y Amigos arriba en las encuestas + notificaciones push automáticas al abrir cualquier encuesta (manual o automática).",
   "changes": [
-    "👔 Campo separado «Entrenador» en todas las encuestas (partidos, entrenos y WhatsApp) para que no sume en el recuento de jugadores.",
-    "🤝 Nuevo apartado «Amigos / Invitados» en las encuestas donde cada uno puede añadir o quitar los amigos que trae."
+    "⬆️ Los bloques «👔 Entrenador» y «🤝 Amigos / Invitados» ahora aparecen arriba de la encuesta (y primero en WhatsApp).",
+    "🔔 Las encuestas abiertas a mano (partidos o entrenos) o desde Ajustes ya envían notificación push automática al equipo en menos de 1 minuto."
   ]
 }
