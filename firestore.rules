@@ -27,6 +27,20 @@ service cloud.firestore {
         && resource.data.get('pollDeadline', null) != null
         && request.time < resource.data.pollDeadline;
     }
+    // Amigos / invitados propios dentro del plazo
+    function onlyMyGuests() {
+      let before = resource.data.get('guests', {});
+      let after = request.resource.data.get('guests', {});
+      return hasUser()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['guests'])
+        && after.diff(before).affectedKeys().hasOnly([myPlayer()])
+        && (
+          !(myPlayer() in after)
+          || (after[myPlayer()] is list && after[myPlayer()].size() <= 10)
+        )
+        && resource.data.get('pollDeadline', null) != null
+        && request.time < resource.data.pollDeadline;
+    }
 
     match /players/{pid} {
       allow read: if signedIn();
@@ -86,7 +100,7 @@ service cloud.firestore {
     match /matches/{id} {
       allow read: if signedIn();
       allow create, delete: if hasPerm('canEditMatches');
-      allow update: if hasPerm('canEditMatches') || hasPerm('canManageBet') || onlyMyVote();
+      allow update: if hasPerm('canEditMatches') || hasPerm('canManageBet') || onlyMyVote() || onlyMyGuests();
     }
 
     // Valoraciones ANÓNIMAS: el documento tiene un código aleatorio; solo el usuario sabe cuál es el suyo
@@ -142,7 +156,7 @@ service cloud.firestore {
     match /trainings/{id} {
       allow read: if signedIn();
       allow create, delete: if isAdmin();
-      allow update: if isAdmin() || onlyMyVote();
+      allow update: if isAdmin() || onlyMyVote() || onlyMyGuests();
     }
 
     // Fotos: las sube el fotógrafo (posición "Fotógrafo") o un admin

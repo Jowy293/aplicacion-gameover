@@ -11,17 +11,17 @@ import { getMessaging, getToken, onMessage, isSupported } from "https://www.gsta
 import {
   TZ, esc, toDate, fmt, fmtDay, fmtShort, fmtTime, cap, pad,
   toLocalInput, toDateInput, toTimeInput, slug, parsePrice, money, downloadMatchIcs, timeAgo, skeletonView,
-} from "./js/utils.js?v=1.10";
+} from "./js/utils.js?v=1.11";
 import {
   BET_BASE_POINTS, DEFAULT_CUSTOM_SPECIALS, realScorers, betTokens, comboBoostFor,
   parseSpecialCount, replaceSpecialCount, recalcSpecialOdd, createOver365Engine,
-} from "./js/over365.js?v=1.10";
-import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=1.10";
-import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=1.10";
-import { fifaCardHtml, getPlayerProfile, computeFifaStats, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate, downloadTotwPosterPng, achievementsCardHtml } from "./js/profile.js?v=1.10";
-import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=1.10";
-import { renderCoachBookView, coachTrainModalHtml, coachMatchModalHtml, buildDrillLastUsedMap } from "./js/coachbook.js?v=1.10";
-import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=1.10";
+} from "./js/over365.js?v=1.11";
+import { renderLeagueActaHtml, viewLeaguePichichi } from "./js/league.js?v=1.11";
+import { pendingFinesBanner, renderFinesView } from "./js/fines.js?v=1.11";
+import { fifaCardHtml, getPlayerProfile, computeFifaStats, playerEvolutionCard, viewTotw, getPublishedTotwWeeks, isRatingOpen, ratingCloseDate, downloadTotwPosterPng, achievementsCardHtml } from "./js/profile.js?v=1.11";
+import { ensureTacticsState, applyFormation, renderTacticsView, bindTacticsBoard, exportTacticsPng } from "./js/tactics.js?v=1.11";
+import { renderCoachBookView, coachTrainModalHtml, coachMatchModalHtml, buildDrillLastUsedMap } from "./js/coachbook.js?v=1.11";
+import { POSTER_TAGLINES, POST_PUNCHLINES, STYLE_MAX_PLAYERS, defaultPosterState, buildInstagramCopy, buildAiPromptForMatch, buildPostMatchAiPrompt, renderPosterCanvas, renderPosterAdminView } from "./js/poster.js?v=1.11";
 
 window.__gofcBooted = true;
 
@@ -319,7 +319,7 @@ function route() {
   render();
 }
 
-const APP_VERSION = "1.10";
+const APP_VERSION = "1.11";
 const ICONS_VERSION = "4";
 const IS_BETA = /\/beta(\/|$)/.test(location.pathname);
 const cmpVer = (a, b) => {
@@ -729,6 +729,29 @@ function suspensionBanner() {
 }
 
 // ----- votación (común a partidos y entrenos) -----
+const isPollCoach = (p) => isStaff(p) && (p.id === "toni-dt" || ["Entrenador", "Entrenador de porteros"].includes(p.position) || hasRole(p, "coach") || hasRole(p, "goalkeeper_coach"));
+const coachVotePill = (v) =>
+  v === "si" ? `<span class="pc-pill ok">✅ Va</span>`
+  : v === "tarde" ? `<span class="pc-pill late">⏰ Tarde</span>`
+  : v === "duda" ? `<span class="pc-pill doubt">❓ Dudoso</span>`
+  : v === "no" ? `<span class="pc-pill no">❌ No va</span>`
+  : `<span class="pc-pill none">⏳ Sin votar</span>`;
+const coachVoteText = (v) =>
+  v === "si" ? "✅ Va" : v === "tarde" ? "⏰ Llega tarde" : v === "duda" ? "❓ Dudoso" : v === "no" ? "❌ No va" : "⏳ Sin votar";
+
+function pollGuestsList(item) {
+  const guestsMap = item.guests || {};
+  const list = [];
+  for (const [pid, arr] of Object.entries(guestsMap)) {
+    if (!Array.isArray(arr)) continue;
+    arr.forEach((gName, idx) => {
+      const clean = String(gName || "").trim();
+      if (clean) list.push({ pid, host: pname(pid), name: clean, idx });
+    });
+  }
+  return list;
+}
+
 function pollBlock(kind, item) {
   const dl = toDate(item.pollDeadline);
   const votes = item.votes || {};
@@ -737,7 +760,9 @@ function pollBlock(kind, item) {
   const suspSet = new Set(kind === "match" ? (item.suspended || []) : []);
   const amSuspended = kind === "match" && suspSet.has(S.me);
   const mySuspN = me()?.suspendedMatches || 1;
-  const players = sortedPlayers().filter((p) => p.position !== "Fotógrafo" && p.role !== "photographer" && p.role !== "guest" && p.perms?.canVote !== false && !suspSet.has(p.id));
+  const eligible = sortedPlayers().filter((p) => p.position !== "Fotógrafo" && p.role !== "photographer" && p.role !== "guest" && p.perms?.canVote !== false && !suspSet.has(p.id));
+  const coaches = eligible.filter(isPollCoach);
+  const players = eligible.filter((p) => !isPollCoach(p));
   const yes = players.filter((p) => votes[p.id] === "si");
   const late = players.filter((p) => votes[p.id] === "tarde");
   const doubt = players.filter((p) => votes[p.id] === "duda");
@@ -746,6 +771,8 @@ function pollBlock(kind, item) {
   const suspNames = [...suspSet].filter((pid) => S.players.has(pid)).map((pid) => pname(pid));
   const total = yes.length + late.length + doubt.length + no.length || 1;
   const names = (arr) => arr.map((p) => `<span>${p.id === S.me ? "<b>" : ""}${esc(p.name)}${p.id === S.me ? "</b>" : ""}</span>`).join("") || `<span class="muted">—</span>`;
+  const guestList = pollGuestsList(item);
+  const canAddGuest = open && canDo("canVote", true) && !amSuspended && !(kind === "training" && item.suspended);
   return `<div class="poll">
     <div class="bebas" style="font-size:20px">${kind === "match" ? "¿Vas al partido?" : "¿Vienes al entreno?"}</div>
     ${amSuspended ? `<div class="banner" style="margin:8px 0;border-color:rgba(255,77,109,.55);background:rgba(255,77,109,.18)">🚫 <span><b>Sancionado para este partido.</b> Te ${mySuspN === 1 ? "queda 1 partido" : `quedan ${mySuspN} partidos`} de suspensión y no puedes votar asistencia.</span></div>`
@@ -763,6 +790,24 @@ function pollBlock(kind, item) {
       <div class="col"><b style="color:var(--ko)">No van (${no.length})</b>${names(no)}</div>
       <div class="col"><b class="muted">Sin votar (${none.length})</b>${names(none)}</div>
     </div>
+    ${coaches.length ? `<div class="poll-coach">
+      <div class="pc-head">👔 ${coaches.length > 1 ? "Entrenadores" : "Entrenador"}</div>
+      <div class="pc-list">${coaches.map((c) => `<div class="pc-row">
+        <span>${c.id === S.me ? "<b>" : ""}${esc(c.name)}${c.id === S.me ? "</b>" : ""}${coaches.length > 1 && c.position ? ` <small class="muted">(${esc(c.position)})</small>` : ""}</span>
+        ${coachVotePill(votes[c.id])}
+      </div>`).join("")}</div>
+    </div>` : ""}
+    <div class="poll-guests">
+      <div class="pg-head">🤝 Amigos / Invitados ${guestList.length ? `<span class="pg-cnt">${guestList.length}</span>` : `<span class="muted small" style="font-weight:400;text-transform:none;letter-spacing:0">ninguno todavía</span>`}</div>
+      ${guestList.length ? `<div class="pg-chips">${guestList.map((g) => {
+        const canDel = (g.pid === S.me && open && !(kind === "training" && item.suspended)) || isAdmin();
+        return `<span class="guest-chip"><span><b>${esc(g.name)}</b> <small class="muted">(con ${esc(g.host)})</small></span>${canDel ? `<button type="button" class="gc-del" title="Quitar amigo" data-act="guest-del" data-kind="${kind}" data-id="${item.id}" data-pid="${esc(g.pid)}" data-idx="${g.idx}">✕</button>` : ""}</span>`;
+      }).join("")}</div>` : ""}
+      ${canAddGuest ? `<form class="guest-form" data-form="poll-guest" data-kind="${kind}" data-id="${item.id}">
+        <input name="guest" type="text" maxlength="40" placeholder="¿Traes algún amigo? Pon su nombre…" autocomplete="off">
+        <button type="submit" class="btn sm primary">➕ Añadir</button>
+      </form>` : ""}
+    </div>
     ${kind === "match" && late.length ? `<p class="muted small" style="text-align:center;margin:6px 0 0;color:var(--draw)">⏰ Los que llegan tarde no se convocan de inicio (los mete el árbitro al llegar).</p>` : ""}
     ${suspNames.length ? `<p class="muted small" style="text-align:center;margin:8px 0 0;color:var(--ko)">🚫 Sancionados: <b>${esc(suspNames.join(", "))}</b></p>` : ""}
     <p class="countdown">${countdown(dl)}</p>
@@ -776,13 +821,16 @@ function sharePollWhatsApp(kind, id) {
   if (!item) return;
   const votes = item.votes || {};
   const suspSet = new Set(kind === "match" ? (item.suspended || []) : []);
-  const players = sortedPlayers().filter((p) => p.position !== "Fotógrafo" && p.role !== "photographer" && p.role !== "guest" && p.perms?.canVote !== false && !suspSet.has(p.id));
+  const eligible = sortedPlayers().filter((p) => p.position !== "Fotógrafo" && p.role !== "photographer" && p.role !== "guest" && p.perms?.canVote !== false && !suspSet.has(p.id));
+  const coaches = eligible.filter(isPollCoach);
+  const players = eligible.filter((p) => !isPollCoach(p));
   const yes = players.filter((p) => votes[p.id] === "si");
   const late = players.filter((p) => votes[p.id] === "tarde");
   const doubt = players.filter((p) => votes[p.id] === "duda");
   const no = players.filter((p) => votes[p.id] === "no");
   const none = players.filter((p) => !votes[p.id]);
   const susp = [...suspSet].map((pid) => S.players.get(pid)).filter(Boolean);
+  const guestList = pollGuestsList(item);
   const isGKPlayer = (p) => p.position === "Portero" || hasRole(p, "goalkeeper") || ["sinuhe-11", "llorens-19"].includes(p.id);
   const yesGK = yes.filter(isGKPlayer);
   const yesField = yes.filter((p) => !isGKPlayer(p));
@@ -827,10 +875,57 @@ function sharePollWhatsApp(kind, id) {
     lines.push(`⏳ *SIN RESPONDER (${none.length}):*`);
     lines.push(none.map(fmtLine).join("\n"));
   }
+  if (coaches.length) {
+    lines.push("");
+    lines.push(`👔 *${coaches.length > 1 ? "ENTRENADORES" : "ENTRENADOR"}:*`);
+    lines.push(coaches.map((c) => `• ${c.name}: ${coachVoteText(votes[c.id])}`).join("\n"));
+  }
+  if (guestList.length) {
+    lines.push("");
+    lines.push(`🤝 *AMIGOS (${guestList.length}):*`);
+    lines.push(guestList.map((g) => `• ${g.name} (con ${g.host})`).join("\n"));
+  }
   const text = lines.join("\n");
   navigator.clipboard?.writeText(text).catch(() => {});
   window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
   toast("📲 Lista copiada y lista para pegar en WhatsApp");
+}
+
+async function savePollGuest(form) {
+  const kind = form.dataset.kind;
+  const id = form.dataset.id;
+  const col = kind === "match" ? "matches" : "trainings";
+  const item = (kind === "match" ? S.matches : S.trainings).find((x) => x.id === id);
+  if (!item || !(toDate(item.pollDeadline) > new Date())) return toast("La votación está cerrada");
+  if (kind === "training" && item.suspended) return toast("🚫 Este entreno está suspendido");
+  if (kind === "match" && (item.suspended || []).includes(S.me)) return toast("🚫 Estás sancionado para este partido");
+  const inp = form.querySelector('[name="guest"]');
+  const raw = String(inp?.value || "").trim().slice(0, 40);
+  if (!raw) return toast("Escribe el nombre del amigo que traes");
+  const cur = Array.isArray(item.guests?.[S.me]) ? [...item.guests[S.me]] : [];
+  if (cur.length >= 10) return toast("Máximo 10 amigos por jugador");
+  if (cur.some((x) => x.toLowerCase() === raw.toLowerCase())) return toast("Ese amigo ya está apuntado");
+  cur.push(raw);
+  try {
+    await updateDoc(doc(db, col, id), { [`guests.${S.me}`]: cur });
+    if (inp) inp.value = "";
+    toast(`🤝 Amigo añadido: ${raw}`);
+  } catch (e) { toast("No se pudo añadir: " + e.message); }
+}
+
+async function deletePollGuest(kind, id, pid, idx) {
+  const col = kind === "match" ? "matches" : "trainings";
+  const item = (kind === "match" ? S.matches : S.trainings).find((x) => x.id === id);
+  if (!item) return;
+  if (pid !== S.me && !isAdmin()) return toast("Solo puedes quitar tus propios invitados");
+  if (!isAdmin() && !(toDate(item.pollDeadline) > new Date())) return toast("La votación ya está cerrada");
+  const cur = Array.isArray(item.guests?.[pid]) ? [...item.guests[pid]] : [];
+  if (idx < 0 || idx >= cur.length) return;
+  const [removed] = cur.splice(idx, 1);
+  try {
+    await updateDoc(doc(db, col, id), { [`guests.${pid}`]: cur });
+    toast(`Amigo quitado: ${removed}`);
+  } catch (e) { toast("No se pudo quitar: " + e.message); }
 }
 
 async function vote(kind, id, v) {
@@ -892,7 +987,7 @@ function scorersTable() {
 function playerAvatarHtml(pid, cls = "sc-av") {
   const p = S.players.get(pid);
   const num = esc(p?.number ?? "");
-  return `<span class="${cls}"><img src="players/${esc(pid)}.jpg?v=1.10" alt="${esc(p?.name || "")}" loading="lazy" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}"><span class="sc-av-fb" style="display:none">${num}</span></span>`;
+  return `<span class="${cls}"><img src="players/${esc(pid)}.jpg?v=1.11" alt="${esc(p?.name || "")}" loading="lazy" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}"><span class="sc-av-fb" style="display:none">${num}</span></span>`;
 }
 function viewScorers() {
   const t = scorersTable();
@@ -907,7 +1002,7 @@ function viewScorers() {
       return `<div class="pod p${i + 1}" data-act="player" data-id="${pid}">
         <div class="pod-medal">${medal}</div>
         <div class="pod-photo">
-          <img src="players/${esc(pid)}.jpg?v=1.10" alt="${esc(p?.name || "")}" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';}">
+          <img src="players/${esc(pid)}.jpg?v=1.11" alt="${esc(p?.name || "")}" loading="eager" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(pid)}.webp';}else{this.style.display='none';}">
           <span class="pod-num bebas">#${esc(p?.number ?? "")}</span>
         </div>
         <div class="pod-name bebas">${esc(p?.name || "")}</div>
@@ -2209,7 +2304,7 @@ function viewGoalkeepers() {
       return `<div class="card gk-card" style="margin-bottom:10px">
         <div style="display:flex;gap:12px;align-items:center">
           <div class="gk-photo" data-act="player" data-id="${esc(p.id)}">
-            <img src="players/${esc(p.id)}.jpg?v=1.10" alt="${esc(p.name)}" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(p.id)}.webp';}">
+            <img src="players/${esc(p.id)}.jpg?v=1.11" alt="${esc(p.name)}" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='players/${esc(p.id)}.webp';}">
             <span class="pod-num bebas">#${esc(p.number)}</span>
           </div>
           <div style="flex:1;min-width:0">
@@ -3473,6 +3568,7 @@ document.addEventListener("click", async (e) => {
       }
       case "share-wa": return shareMatchWhatsApp(id);
       case "share-poll-wa": return sharePollWhatsApp(b.dataset.kind, id);
+      case "guest-del": return deletePollGuest(b.dataset.kind, id, b.dataset.pid, +b.dataset.idx);
       case "perm-sub": S.permSub = b.dataset.k; return render();
       case "role-new": {
         if (!isAdmin()) return;
@@ -4236,6 +4332,7 @@ document.addEventListener("submit", async (e) => {
       toast(`Clasificación actualizada (${teams.length} equipos) ✅`);
       return;
     }
+    if (kind === "poll-guest") { await savePollGuest(form); return; }
     if (kind === "training") await saveTraining(form);
     if (kind === "player") await savePlayer(form);
     if (kind === "cb-train") {

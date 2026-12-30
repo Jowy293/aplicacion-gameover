@@ -1,7 +1,7 @@
-{
+﻿{
   "name": "Game Over FC (BETA)",
   "short_name": "Game Over FC (BETA)",
-  "description": "App del Game Over FC – Liga Comarcal de Fútbol Sala de Alcoy",
+  "description": "App del Game Over FC â€“ Liga Comarcal de FÃºtbol Sala de Alcoy",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

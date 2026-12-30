@@ -1,9 +1,9 @@
-// Service worker: caché básica de la app + notificaciones push.
+﻿// Service worker: cachÃ© bÃ¡sica de la app + notificaciones push.
 // Las notificaciones las muestra SIEMPRE este archivo (con la app abierta o cerrada, en Android y en iPhone),
-// sin depender de la librería de Firebase en segundo plano.
+// sin depender de la librerÃ­a de Firebase en segundo plano.
 
-const CACHE = "gofc-beta-v1.10";
-const SHELL = ["./", "./index.html", "./styles.css?v=1.10", "./app.js?v=1.10", "./js/utils.js?v=1.10", "./js/over365.js?v=1.10", "./js/league.js?v=1.10", "./js/fines.js?v=1.10", "./js/profile.js?v=1.10", "./js/tactics.js?v=1.10", "./js/coachbook.js?v=1.10", "./js/poster.js?v=1.10",
+const CACHE = "gofc-beta-v1.11";
+const SHELL = ["./", "./index.html", "./styles.css?v=1.11", "./app.js?v=1.11", "./js/utils.js?v=1.11", "./js/over365.js?v=1.11", "./js/league.js?v=1.11", "./js/fines.js?v=1.11", "./js/profile.js?v=1.11", "./js/tactics.js?v=1.11", "./js/coachbook.js?v=1.11", "./js/poster.js?v=1.11",
   "./firebase-config.js", "./manifest.json?v=7", "./icons/logo.png?v=5", "./icons/icon-192.png?v=4"];
 
 self.addEventListener("message", (e) => {
@@ -17,7 +17,7 @@ self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((keys) =>
     Promise.all(keys.filter((k) => k !== CACHE && k !== "gofc-fonts").map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
-// Fuentes de Google: caché primero (cargan al instante y no hacen saltar el texto)
+// Fuentes de Google: cachÃ© primero (cargan al instante y no hacen saltar el texto)
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method === "GET" && /fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) {
@@ -25,7 +25,7 @@ self.addEventListener("fetch", (e) => {
       fetch(e.request).then((r) => { c.put(e.request, r.clone()); return r; }))));
   }
 });
-// Red primero, caché si no hay conexión (solo archivos propios; version.json nunca se cachea)
+// Red primero, cachÃ© si no hay conexiÃ³n (solo archivos propios; version.json nunca se cachea)
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== self.location.origin) return;

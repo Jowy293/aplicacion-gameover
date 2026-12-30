@@ -1,9 +1,9 @@
 {
-  "version": "1.10",
+  "version": "1.11",
   "iconsVersion": "4",
-  "notes": "Artes IA hiperrealistas ya integrados en Admin -> 🎨 Carteles: 🕹️ Recreativa CRT fotográfica estilo Bournemouth (con nombres/dorsales estampados sobre la tela real) + 🦍 Donkey Kong vs Cobra eléctrica de Tex-Textiles FS y DK Coliseo",
+  "notes": "Encuestas mejoradas: el entrenador va aparte en su propio campo sin contar como jugador y cualquier miembro puede apuntar si trae amigos/invitados.",
   "changes": [
-    "🕹️ Recreativa CRT renovada al 100% sobre base fotográfica hiperrealista (bg-cabinet.jpg): dos jugadores reales de espaldas con la camiseta negra/magenta oficial, pantalla CRT con reflejos, escudos, puntos reales del equipo local y nombres+dorsales estampados directamente en la espalda.",
-    "🦍 Arte IA de Coliseo de Fuego integrado para «DK vs Mascota»: Donkey Kong en llamas vs Serpiente Cobra eléctrica para Tex-Textiles FS (J8) + DK Coliseo para el resto de rivales."
+    "👔 Campo separado «Entrenador» en todas las encuestas (partidos, entrenos y WhatsApp) para que no sume en el recuento de jugadores.",
+    "🤝 Nuevo apartado «Amigos / Invitados» en las encuestas donde cada uno puede añadir o quitar los amigos que trae."
   ]
 }
